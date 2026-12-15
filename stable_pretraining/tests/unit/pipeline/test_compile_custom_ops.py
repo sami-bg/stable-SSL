@@ -17,6 +17,7 @@ from stable_pretraining.data.pipeline.kernels.trailing import (
 
 pytestmark = pytest.mark.unit
 
+
 class _FakeCompiler:
     """Stands in for ``torch.compile``: records every wrap and every call of the wrapped function."""
 
@@ -49,20 +50,27 @@ def _batch(n=4):
     return {"image": torch.rand(n, 3, 16, 16)}
 
 
-def test_compile_custom_ops_wraps_each_unrecognized_callable_once_and_matches_eager(fake_compile):
+def test_compile_custom_ops_wraps_each_unrecognized_callable_once_and_matches_eager(
+    fake_compile,
+):
     def _shift(x):
         return x + 1.0
 
     kw = {"warn_fusion_breaks": False}
     eager = T.Compose(T.RandomCrop(8), _double, T.Flip(p=0.0), _shift, **kw)
-    tf = T.Compose(T.RandomCrop(8), _double, T.Flip(p=0.0), _shift, compile_custom_ops=True, **kw)
+    tf = T.Compose(
+        T.RandomCrop(8), _double, T.Flip(p=0.0), _shift, compile_custom_ops=True, **kw
+    )
     batch = _batch()
     params = eager.draw(np.random.default_rng(1), np.tile([16, 16], (4, 1)))
     want = eager.apply_batch(batch, params)
     for _ in range(3):
         got = tf.apply_batch(batch, params)
         torch.testing.assert_close(got["image"], want["image"])
-    assert fake_compile.wrapped == [_double, _shift]  # cached: one wrap per callable, not per batch/sample
+    assert fake_compile.wrapped == [
+        _double,
+        _shift,
+    ]  # cached: one wrap per callable, not per batch/sample
     assert fake_compile.calls == 2 * 4 * 3
     # compiled ops also run through the slot compiler and single-sample path
     out = T.compile_pipeline(tf).apply_batch(batch, params)
@@ -98,11 +106,15 @@ def test_compile_failure_warns_and_falls_back_to_eager(monkeypatch):
     torch.testing.assert_close(out["image"], batch["image"] * 2.0)
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        out2 = tf.apply_batch(batch, rng=np.random.default_rng(0))  # one warning per callable, then plain eager
+        out2 = tf.apply_batch(
+            batch, rng=np.random.default_rng(0)
+        )  # one warning per callable, then plain eager
     torch.testing.assert_close(out2["image"], batch["image"] * 2.0)
 
 
-def test_runtime_compile_failure_falls_back_with_warning_but_real_errors_propagate(monkeypatch):
+def test_runtime_compile_failure_falls_back_with_warning_but_real_errors_propagate(
+    monkeypatch,
+):
     def _compile_to_failing(fn, **kwargs):
         def _boom(*a, **k):
             raise RuntimeError("synthetic dynamo failure")

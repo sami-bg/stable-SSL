@@ -82,17 +82,32 @@ def plan_series_site1(
     if reference or backend != "torch" or compiled is None or transform is None:
         return None
     raw = transform.transform if isinstance(transform, CompiledPipeline) else transform
-    if not isinstance(raw, Compose) or not len(raw) or getattr(raw, "record_params", False):
+    if (
+        not isinstance(raw, Compose)
+        or not len(raw)
+        or getattr(raw, "record_params", False)
+    ):
         return None
     crop = raw.ops[0]
-    if not isinstance(crop, RandomCrop1D) or len(crop.sources) != 1 or crop.targets != crop.sources:
+    if (
+        not isinstance(crop, RandomCrop1D)
+        or len(crop.sources) != 1
+        or crop.targets != crop.sources
+    ):
         return None
     column = crop.sources[0]
-    if not isinstance(dataset.features.get(column), Series) or (columns is not None and column not in columns):
+    if not isinstance(dataset.features.get(column), Series) or (
+        columns is not None and column not in columns
+    ):
         return None
-    if crop._time_axis_for(column) != 0 or any(n.cpu_only or tuple(n.sources) != (column,) for n in walk(raw)):
+    if crop._time_axis_for(column) != 0 or any(
+        n.cpu_only or tuple(n.sources) != (column,) for n in walk(raw)
+    ):
         return None
-    if dataset._cache_dir is None or getattr(dataset._backend, "_dataset", None) is None:
+    if (
+        dataset._cache_dir is None
+        or getattr(dataset._backend, "_dataset", None) is None
+    ):
         return None
 
     try:
@@ -106,7 +121,11 @@ def plan_series_site1(
             fix="store every row of the column with one dtype and trailing shape, in a writable dataset directory",
         )
         return None
-    if crop.pad_mode != "constant" and len(pack) and int(pack.index.columns["t"].min()) < crop.length:
+    if (
+        crop.pad_mode != "constant"
+        and len(pack)
+        and int(pack.index.columns["t"].min()) < crop.length
+    ):
         return None
 
     stage = None
@@ -114,11 +133,18 @@ def plan_series_site1(
         input_keys = list(dataset.features.keys()) if columns is None else list(columns)
         view_device = "cuda" if normalize_device(device) == "cuda" else "cpu"
         stage = _cuda_stage_for(
-            raw, (crop,), tuple(raw.ops[1:]), device=view_device, input_keys=input_keys, modality=modality
+            raw,
+            (crop,),
+            tuple(raw.ops[1:]),
+            device=view_device,
+            input_keys=input_keys,
+            modality=modality,
         )
         if stage is None:
             return None
-    others = tuple(k for k in (dataset.features if columns is None else columns) if k != column)
+    others = tuple(
+        k for k in (dataset.features if columns is None else columns) if k != column
+    )
     return SeriesSite1(column, pack, crop, stage, others)
 
 
@@ -148,7 +174,11 @@ def read_series_batch(spec, b: int) -> SeriesBatch:
 
     # stage_series hands over only the kept patches of a masked chain: the window is a worker-local transient, so it
     # must not take shared or page-locked memory a quarter of whose bytes is all that crosses the process boundary
-    transient = spec.cuda is not None and s.stage is not None and gathers_kept(s.stage.suffix.ops)
+    transient = (
+        spec.cuda is not None
+        and s.stage is not None
+        and gathers_kept(s.stage.suffix.ops)
+    )
     window, stats = s.pack.read(
         physical,
         params[0]["start"],
@@ -165,14 +195,22 @@ def read_series_batch(spec, b: int) -> SeriesBatch:
         raw_cols = ds.storage.read_rows(ds, physical, s.others)
         t2 = time.perf_counter()
         other_bytes = _estimate_columns_bytes(raw_cols)
-        samples = ds.storage.format_columns(ds, raw_cols, records.tolist(), columns=s.others)
+        samples = ds.storage.format_columns(
+            ds, raw_cols, records.tolist(), columns=s.others
+        )
     t3 = time.perf_counter()
-    return SeriesBatch(rows, window, params[1:], samples, stats, other_bytes, t1 - t0, t2 - t1, t3 - t2)
+    return SeriesBatch(
+        rows, window, params[1:], samples, stats, other_bytes, t1 - t0, t2 - t1, t3 - t2
+    )
 
 
 def finish_series_cpu(spec, sb: SeriesBatch) -> dict[str, Any]:
     """The finished batch: the view of the rest of the chain on the window (CPU), the other columns collated."""
-    from .engine import _collate_site2_extras, _finalize_batch_backend, _with_ragged_lengths
+    from .engine import (
+        _collate_site2_extras,
+        _finalize_batch_backend,
+        _with_ragged_lengths,
+    )
 
     s: SeriesSite1 = spec.series
     raw = spec.compiled.transform
@@ -187,13 +225,21 @@ def finish_series_cpu(spec, sb: SeriesBatch) -> dict[str, Any]:
             keep_unused=getattr(s.stage.suffix, "keep_unused", True),
         )
         if out is None:
-            raise RuntimeError("the view stage entry selected at loader construction is no longer available")
+            raise RuntimeError(
+                "the view stage entry selected at loader construction is no longer available"
+            )
     carry_unused(
-        out, _collate_site2_extras(sb.samples, raw, out, spec.ragged_keys, spec.pad_value), direct_multiview(raw)
+        out,
+        _collate_site2_extras(sb.samples, raw, out, spec.ragged_keys, spec.pad_value),
+        direct_multiview(raw),
     )
     _with_ragged_lengths(out, spec.ragged_keys)
     return _finalize_batch_backend(
-        out, backend="torch", layout=spec.layout, modality=spec.modality, transform=spec.transform
+        out,
+        backend="torch",
+        layout=spec.layout,
+        modality=spec.modality,
+        transform=spec.transform,
     )
 
 
@@ -208,11 +254,17 @@ def stage_series(spec, sb: SeriesBatch, b: int) -> StagedBatch:
 
     s: SeriesSite1 = spec.series
     if s.stage is None:
-        staged = StagedBatch("ready", batch=torch_default_convert(finish_series_cpu(spec, sb)))
+        staged = StagedBatch(
+            "ready", batch=torch_default_convert(finish_series_cpu(spec, sb))
+        )
     else:
         src, params = {s.column: sb.window}, sb.params
-        extras = _collate_site2_extras(sb.samples, s.stage.suffix, src, spec.ragged_keys, spec.pad_value)
-        kept = gather_kept(sb.window, s.stage.suffix.ops, params, pin=_in_main_process_with_cuda())
+        extras = _collate_site2_extras(
+            sb.samples, s.stage.suffix, src, spec.ragged_keys, spec.pad_value
+        )
+        kept = gather_kept(
+            sb.window, s.stage.suffix.ops, params, pin=_in_main_process_with_cuda()
+        )
         if kept is not None:
             src[s.column], params = kept
         staged = StagedBatch("view", src=src, params=params, extras=extras)

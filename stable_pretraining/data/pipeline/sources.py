@@ -75,7 +75,9 @@ def feature_modality(feature: Any) -> str | None:
         return "series"
     if isinstance(feature, Tokens):
         return "tokens"
-    if isinstance(feature, Text) or (isinstance(feature, Value) and feature.dtype == "string"):
+    if isinstance(feature, Text) or (
+        isinstance(feature, Value) and feature.dtype == "string"
+    ):
         return "text"
     if isinstance(feature, ClassLabel):
         return None
@@ -94,8 +96,16 @@ def _op_label(op: Op) -> str:
 
 def _candidates(op: Op, features: Mapping[str, Any], avail: Sequence[str]) -> list[str]:
     if "*" in op.modalities:
-        return [c for c in avail if c in features and feature_modality(features[c]) is not None]
-    return [c for c in avail if c in features and feature_modality(features[c]) in op.modalities]
+        return [
+            c
+            for c in avail
+            if c in features and feature_modality(features[c]) is not None
+        ]
+    return [
+        c
+        for c in avail
+        if c in features and feature_modality(features[c]) in op.modalities
+    ]
 
 
 def _explicit_sources(node: Node, written: set[str]) -> set[str]:
@@ -111,17 +121,27 @@ def _explicit_sources(node: Node, written: set[str]) -> set[str]:
     return found
 
 
-def _sibling_columns(node: Node, features: Mapping[str, Any], avail: Sequence[str]) -> set[str]:
+def _sibling_columns(
+    node: Node, features: Mapping[str, Any], avail: Sequence[str]
+) -> set[str]:
     """Columns the modality-specific ops under ``node`` read: their explicit ``source`` or, unset, their default
     column when the dataset has it. Bare callables follow them.
     """
-    leaves = [n for n in walk(node) if not n.children() and isinstance(n, Op) and "*" not in n.modalities]
+    leaves = [
+        n
+        for n in walk(node)
+        if not n.children() and isinstance(n, Op) and "*" not in n.modalities
+    ]
     renamed = {t for n in leaves for s, t in zip(n.sources, n.targets) if s != t}
     cols: set[str] = set()
     for n in leaves:
         if n.has_source:
             cols.update(c for c in n.sources if c not in renamed)
-        elif isinstance(n.default_source, str) and n.default_source in avail and n.default_source in features:
+        elif (
+            isinstance(n.default_source, str)
+            and n.default_source in avail
+            and n.default_source in features
+        ):
             cols.add(n.default_source)
     return cols
 
@@ -179,21 +199,31 @@ def _resolve(
         scope = _explicit_sources(node, written) or explicit
         hints = _sibling_columns(node, features, avail) or siblings
     if isinstance(node, MultiView):
-        new_children = tuple(_resolve(b, set(written), scope, hints, features, avail) for b in node.children())
+        new_children = tuple(
+            _resolve(b, set(written), scope, hints, features, avail)
+            for b in node.children()
+        )
         written.update(node.targets)
     elif isinstance(node, Combinator) and not isinstance(node, Compose):
-        new_children = tuple(_resolve(c, set(written), scope, hints, features, avail) for c in node.children())
+        new_children = tuple(
+            _resolve(c, set(written), scope, hints, features, avail)
+            for c in node.children()
+        )
         for c in new_children:
             written.update(c.targets)
             written.update(getattr(c, "extra_targets", ()))
     else:
-        new_children = tuple(_resolve(c, written, scope, hints, features, avail) for c in node.children())
+        new_children = tuple(
+            _resolve(c, written, scope, hints, features, avail) for c in node.children()
+        )
     if all(a is b for a, b in zip(new_children, node.children())):
         return node
     return node._with_children(new_children)
 
 
-def resolve_sources(transform: Any, *, features: Mapping[str, Any], columns: Sequence[str] | None = None) -> Any:
+def resolve_sources(
+    transform: Any, *, features: Mapping[str, Any], columns: Sequence[str] | None = None
+) -> Any:
     """``transform`` with every op that has no ``source`` bound to a column of ``features`` (see the module docstring).
 
     ``columns`` restricts the candidate columns (a loader's ``columns=[...]``). Returns ``transform`` itself when

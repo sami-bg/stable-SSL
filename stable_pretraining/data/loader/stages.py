@@ -45,7 +45,9 @@ def split_cpu_prefix(transform: Any) -> tuple[tuple[Node, ...], tuple[Node, ...]
     return ops[: last + 1], ops[last + 1 :]
 
 
-def hoist_window_ops(prefix: tuple[Node, ...], suffix: tuple[Node, ...]) -> tuple[tuple[Node, ...], tuple[Node, ...]]:
+def hoist_window_ops(
+    prefix: tuple[Node, ...], suffix: tuple[Node, ...]
+) -> tuple[tuple[Node, ...], tuple[Node, ...]]:
     """Move the 1D windowing ops (``RandomCrop1D``, ``Pad1D``, ``TokenWindow``) that open ``suffix`` into
     the CPU prefix.
 
@@ -58,7 +60,9 @@ def hoist_window_ops(prefix: tuple[Node, ...], suffix: tuple[Node, ...]) -> tupl
 
     window = (RandomCrop1D, Pad1D, TokenWindow)
     n = 0
-    while n < len(suffix) and isinstance(suffix[n], Op) and isinstance(suffix[n], window):
+    while (
+        n < len(suffix) and isinstance(suffix[n], Op) and isinstance(suffix[n], window)
+    ):
         n += 1
     return (*prefix, *suffix[:n]), suffix[n:]
 
@@ -77,14 +81,20 @@ def check_prefix_cuda_free(prefix: tuple[Node, ...], workers: int) -> None:
                 )
 
 
-def _map_leaves(obj: Any, is_leaf: Callable[[Any], bool], fn: Callable[[Any], Any]) -> Any:
+def _map_leaves(
+    obj: Any, is_leaf: Callable[[Any], bool], fn: Callable[[Any], Any]
+) -> Any:
     if is_leaf(obj):
         return fn(obj)
     if isinstance(obj, _Slot):
         return obj
     if dataclasses.is_dataclass(obj) and not isinstance(obj, type):
         return dataclasses.replace(
-            obj, **{f.name: _map_leaves(getattr(obj, f.name), is_leaf, fn) for f in dataclasses.fields(obj)}
+            obj,
+            **{
+                f.name: _map_leaves(getattr(obj, f.name), is_leaf, fn)
+                for f in dataclasses.fields(obj)
+            },
         )
     if isinstance(obj, Mapping):
         return {k: _map_leaves(v, is_leaf, fn) for k, v in obj.items()}
@@ -127,7 +137,15 @@ def check_worker_stage_cpu(staged: StagedBatch, *, stage: str) -> None:
         return
     if torch.cuda.is_initialized() or any(
         _has_cuda_tensor(x)
-        for x in (staged.batch, staged.src, staged.extras, staged.buf, staged.piece_start, staged.canvas, staged.views)
+        for x in (
+            staged.batch,
+            staged.src,
+            staged.extras,
+            staged.buf,
+            staged.piece_start,
+            staged.canvas,
+            staged.views,
+        )
     ):
         raise RuntimeError(WORKER_CUDA_MESSAGE.format(stage=stage))
 
@@ -234,7 +252,9 @@ def _numel(shape: tuple[int, ...]) -> int:
     return n
 
 
-def pack_staged(staged: StagedBatch, *, threshold: int = COALESCE_BYTES) -> StagedBatch | PackedStaged:
+def pack_staged(
+    staged: StagedBatch, *, threshold: int = COALESCE_BYTES
+) -> StagedBatch | PackedStaged:
     """``staged`` with every CPU tensor under ``threshold`` bytes moved into one buffer (see :class:`PackedStaged`).
 
     Only worth doing for a batch that crosses a process boundary, so a worker calls it and the main process (or a
@@ -268,7 +288,9 @@ def pack_staged(staged: StagedBatch, *, threshold: int = COALESCE_BYTES) -> Stag
     buf = torch.zeros(-(-end // _ALIGN) * _ALIGN, dtype=torch.uint8)
     for off, t in chunks:
         if t.numel():
-            buf[off : off + t.numel() * t.element_size()] = t.reshape(-1).view(torch.uint8)
+            buf[off : off + t.numel() * t.element_size()] = t.reshape(-1).view(
+                torch.uint8
+            )
     return PackedStaged(skeleton, buf)
 
 

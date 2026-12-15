@@ -33,9 +33,16 @@ def test_an_int_size_sets_the_shorter_edge(h, w, mode):
 
 
 def test_a_tuple_size_is_exact_and_a_one_element_tuple_is_an_int():
-    assert tuple(T.Resize((40, 90))({"image": _image(480, 640)})["image"].shape) == (3, 40, 90)
+    assert tuple(T.Resize((40, 90))({"image": _image(480, 640)})["image"].shape) == (
+        3,
+        40,
+        90,
+    )
     assert T.Resize((64,)) == T.Resize(64)
-    assert tuple(T.Resize([64])({"image": _image(100, 300)})["image"].shape[-2:]) == (64, 192)
+    assert tuple(T.Resize([64])({"image": _image(100, 300)})["image"].shape[-2:]) == (
+        64,
+        192,
+    )
 
 
 @pytest.mark.parametrize("size", [0, -4, (0, 4), (4, -1), (1, 2, 3)])
@@ -55,7 +62,9 @@ def test_out_shape_matches_what_apply_produces_per_sample():
 def test_a_batch_of_one_shape_is_resized_at_once_and_matches_per_sample():
     xs = torch.rand(4, 3, 120, 200)
     op = T.Resize(32)
-    out = T.Compose(op).apply_batch({"image": xs}, rng=np.random.default_rng(0))["image"]
+    out = T.Compose(op).apply_batch({"image": xs}, rng=np.random.default_rng(0))[
+        "image"
+    ]
     assert tuple(out.shape) == (4, 3, 32, 53)
     for i in range(4):
         torch.testing.assert_close(out[i], op.apply(xs[i], {}, i))
@@ -63,9 +72,13 @@ def test_a_batch_of_one_shape_is_resized_at_once_and_matches_per_sample():
 
 def test_a_batch_of_mixed_aspect_ratios_returns_a_list_of_exact_outputs():
     items = [_image(h, w) for h, w in SHAPES]
-    out = T.Compose(T.Resize(32)).apply_batch({"image": items}, rng=np.random.default_rng(0))["image"]
+    out = T.Compose(T.Resize(32)).apply_batch(
+        {"image": items}, rng=np.random.default_rng(0)
+    )["image"]
     assert isinstance(out, list)
-    assert [tuple(t.shape[-2:]) for t in out] == [_shorter_edge(32, h, w) for h, w in SHAPES]
+    assert [tuple(t.shape[-2:]) for t in out] == [
+        _shorter_edge(32, h, w) for h, w in SHAPES
+    ]
 
 
 def test_a_video_clip_keeps_its_frames_and_resizes_each_to_the_shorter_edge():
@@ -75,8 +88,17 @@ def test_a_video_clip_keeps_its_frames_and_resizes_each_to_the_shorter_edge():
 
 
 def test_an_image_and_its_mask_resize_to_the_same_shape():
-    tf = T.Compose(T.Resize(32, source=["image", "mask"], interpolation={"image": "bilinear", "mask": "nearest"}))
-    sample = {"image": _image(100, 300), "mask": torch.randint(0, 3, (1, 100, 300), dtype=torch.uint8)}
+    tf = T.Compose(
+        T.Resize(
+            32,
+            source=["image", "mask"],
+            interpolation={"image": "bilinear", "mask": "nearest"},
+        )
+    )
+    sample = {
+        "image": _image(100, 300),
+        "mask": torch.randint(0, 3, (1, 100, 300), dtype=torch.uint8),
+    }
     out = tf(sample)
     assert out["image"].shape[-2:] == out["mask"].shape[-2:] == (32, 96)
     assert out["mask"].dtype == torch.uint8
@@ -130,5 +152,50 @@ def test_compiled_and_reference_pipelines_agree_on_a_shorter_edge_resize():
 def test_the_dct_downscale_follows_the_shorter_edge():
     from stable_pretraining.data.pipeline.dct import select_dct_scales
 
-    scales = select_dct_scales(T.Compose(T.Resize(100)), [{}], np.array([[800, 1600], [200, 4000], [450, 450]]))
+    scales = select_dct_scales(
+        T.Compose(T.Resize(100)), [{}], np.array([[800, 1600], [200, 4000], [450, 450]])
+    )
     assert scales.tolist() == [8, 2, 4]
+
+
+def test_dct_denominators_follow_crops_choices_and_opaque_ops():
+    from stable_pretraining.data.pipeline.dct import select_dct_scales
+
+    shapes = np.array([[256.0, 256.0], [64.0, 64.0]])
+    assert select_dct_scales(None, None, shapes).tolist() == [1, 1]
+    compiled = T.compile_pipeline(T.Resize((32, 32)))
+    inner = compiled.transform
+    compiled_params = [{}] if isinstance(inner, T.Compose) else {}
+    assert select_dct_scales(compiled, compiled_params, shapes).tolist() == [8, 2]
+    crop = select_dct_scales(
+        T.RandomResizedCrop((16, 16)),
+        {"box": np.array([[0, 0, 128, 128], [0, 0, 16, 16]], np.float64)},
+        shapes,
+    )
+    assert crop.tolist() == [8, 1]
+    views = select_dct_scales(
+        T.MultiView([T.Resize((32, 32)), T.Resize((64, 64))]),
+        {"branches": [[{}], [{}]]},
+        shapes,
+    )
+    assert views.tolist() == [4, 1]
+    applied = select_dct_scales(
+        T.RandomApply(T.Resize((32, 32)), p=1),
+        {"apply": np.array([True, False]), "inner": {}},
+        shapes,
+    )
+    assert applied.tolist() == [8, 1]
+    chosen = select_dct_scales(
+        T.RandomChoice([T.Resize((32, 32)), T.Resize((128, 128))]),
+        {"choice": np.array([0, 1]), "inner": [{}, {}]},
+        shapes,
+    )
+    assert chosen.tolist() == [8, 1]
+    flipped = select_dct_scales(
+        T.Compose(T.Flip(p=0), T.Resize((32, 32))), [{}, {}], shapes
+    )
+    assert flipped.tolist() == [8, 2]
+    blocked = select_dct_scales(
+        T.Compose(T.RandomCrop((16, 16)), T.Resize((8, 8))), [{}, {}], shapes
+    )
+    assert blocked.tolist() == [1, 1]

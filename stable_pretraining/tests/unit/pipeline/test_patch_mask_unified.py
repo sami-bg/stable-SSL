@@ -12,7 +12,13 @@ import torch
 
 import stable_pretraining.data.pipeline as T
 from stable_pretraining.data.loader._rng import CounterRng, SampleRngs, draw_params
-from stable_pretraining.data.pipeline import PatchMask, PatchMask1D, PatchMask2D, PatchMask3D, Regions
+from stable_pretraining.data.pipeline import (
+    PatchMask,
+    PatchMask1D,
+    PatchMask2D,
+    PatchMask3D,
+    Regions,
+)
 
 
 pytestmark = pytest.mark.unit
@@ -50,7 +56,10 @@ def test_the_kept_indices_are_written_under_mask_visible_by_default(cls):
 def test_a_default_patch_mask_adds_mask_visible_to_the_sample():
     op = PatchMask(4, keep_ratio=0.5)
     out = T.Compose(op)({"image": torch.rand(3, 8, 8)}, rng=np.random.default_rng(0))
-    assert out["mask_visible"].dtype == torch.int64 and out["image"].shape[0] == out["mask_visible"].shape[0] == 2
+    assert (
+        out["mask_visible"].dtype == torch.int64
+        and out["image"].shape[0] == out["mask_visible"].shape[0] == 2
+    )
 
 
 # -- the same op on every modality -------------------------------------------------------------------------------------
@@ -59,7 +68,12 @@ def test_a_default_patch_mask_adds_mask_visible_to_the_sample():
 def test_1d_series_windows_both_layouts():
     x = torch.arange(64 * 3, dtype=torch.float32).view(64, 3)
     for cls in (PatchMask1D, PatchMask):
-        op = cls(8, num_keep=3, mask_target="idx", **({} if cls is PatchMask1D else {"dims": 1}))
+        op = cls(
+            8,
+            num_keep=3,
+            mask_target="idx",
+            **({} if cls is PatchMask1D else {"dims": 1}),
+        )
         p = _draw(op, [[64]])
         got = op.apply(x, p, 0)
         idx = p["patch_idx"][0]
@@ -68,7 +82,9 @@ def test_1d_series_windows_both_layouts():
         assert idx.tolist() == sorted(set(idx.tolist()))
     ct = PatchMask1D(8, num_keep=3, time_axis=-1)
     p = _draw(ct, [[64]])
-    assert torch.equal(ct.apply(x.T.contiguous(), p, 0), PatchMask1D(8, num_keep=3).apply(x, p, 0))
+    assert torch.equal(
+        ct.apply(x.T.contiguous(), p, 0), PatchMask1D(8, num_keep=3).apply(x, p, 0)
+    )
     out = PatchMask1D(8, num_keep=3, flatten=False).apply(x, p, 0)
     assert tuple(out.shape) == (3, 3, 8)
 
@@ -78,11 +94,20 @@ def test_2d_images_and_the_alias_equal_the_base_class():
     base, alias = PatchMask(4, num_keep=5), PatchMask2D(4, num_keep=5)
     p = _draw(base, [[16, 24]], seed=3)
     assert tuple(_draw(alias, [[16, 24]], seed=3)["patch_idx"].shape) == (1, 5)
-    np.testing.assert_array_equal(_draw(alias, [[16, 24]], seed=3)["patch_idx"], p["patch_idx"])
+    np.testing.assert_array_equal(
+        _draw(alias, [[16, 24]], seed=3)["patch_idx"], p["patch_idx"]
+    )
     got = base.apply(x, p, 0)
-    np.testing.assert_array_equal(got.numpy(), _gather_nd(x.numpy(), (4, 4), p["patch_idx"][0]))
+    np.testing.assert_array_equal(
+        got.numpy(), _gather_nd(x.numpy(), (4, 4), p["patch_idx"][0])
+    )
     assert torch.equal(alias.apply(x, p, 0), got)
-    assert tuple(PatchMask2D(4, num_keep=5, flatten=False).apply(x, p, 0).shape) == (5, 2, 4, 4)
+    assert tuple(PatchMask2D(4, num_keep=5, flatten=False).apply(x, p, 0).shape) == (
+        5,
+        2,
+        4,
+        4,
+    )
 
 
 def test_video_tubelets():
@@ -96,7 +121,11 @@ def test_video_tubelets():
         gt, gh, gw = 2, 2, 2
         t0, rem = divmod(int(idx[0]), gh * gw)
         r, c = divmod(rem, gw)
-        want = clip[t0 * 2 : t0 * 2 + 2, :, r * 4 : r * 4 + 4, c * 4 : c * 4 + 4].permute(1, 0, 2, 3).reshape(-1)
+        want = (
+            clip[t0 * 2 : t0 * 2 + 2, :, r * 4 : r * 4 + 4, c * 4 : c * 4 + 4]
+            .permute(1, 0, 2, 3)
+            .reshape(-1)
+        )
         assert torch.equal(out[0], want) and gt * gh * gw == 8
 
 
@@ -116,7 +145,9 @@ def test_3d_volumes_single_and_batched_apply_agree_with_numpy():
         np.testing.assert_array_equal(batched[i].numpy(), want)
     unflat = PatchMask3D((4, 4, 8), num_keep=7, flatten=False)
     assert tuple(unflat.apply_batch_tensor(xs, p).shape) == (3, 7, 2, 4, 4, 8)
-    np.testing.assert_array_equal(unflat.apply_batch_tensor(xs, p).flatten(2).numpy(), batched.numpy())
+    np.testing.assert_array_equal(
+        unflat.apply_batch_tensor(xs, p).flatten(2).numpy(), batched.numpy()
+    )
 
 
 def test_3d_patches_must_tile_the_volume():
@@ -148,19 +179,27 @@ def test_block_masking_keeps_whole_aligned_blocks_in_every_dimension():
     cases = (
         (PatchMask1D(4, num_keep=6, block_size=3), [[48]], (3,)),
         (PatchMask2D(4, keep_ratio=0.25, block_size=2), [[16, 24]], (2, 2)),
-        (PatchMask3D(4, keep_ratio=0.25, block_size=(1, 2, 2)), [[8, 16, 16]], (1, 2, 2)),
+        (
+            PatchMask3D(4, keep_ratio=0.25, block_size=(1, 2, 2)),
+            [[8, 16, 16]],
+            (1, 2, 2),
+        ),
         (PatchMask3D(4, num_keep=16, block_size=2), [[16, 16, 16]], (2, 2, 2)),
     )
     for op, shape, block in cases:
         p = _draw(op, shape, seed=11)
         idx = p["patch_idx"][0]
         grid = np.asarray(shape[0]) // np.asarray(op._patch_shape())
-        assert len(idx) % int(np.prod(block)) == 0 and idx.tolist() == sorted(set(idx.tolist()))
+        assert len(idx) % int(np.prod(block)) == 0 and idx.tolist() == sorted(
+            set(idx.tolist())
+        )
         coords = np.stack(np.unravel_index(idx, tuple(grid)), 1)
         blocks = {}
         for c in coords:
             blocks.setdefault(tuple(c // block), set()).add(tuple(c % block))
-        assert all(len(v) == int(np.prod(block)) for v in blocks.values()), "every kept block is complete"
+        assert all(len(v) == int(np.prod(block)) for v in blocks.values()), (
+            "every kept block is complete"
+        )
         assert len(blocks) == len(idx) // int(np.prod(block))
 
 
@@ -197,7 +236,9 @@ def test_3d_regions_flow_back_through_flip_and_crop():
     start = params[0]["start"]
     assert r.kind == "sparse_patches" and r.num_boxes == 4
     for i in range(2):
-        kept = pm.regions(params[2], Regions.full(np.full((2, 3), 8)), np.full((2, 3), 8)).of(i)
+        kept = pm.regions(
+            params[2], Regions.full(np.full((2, 3), 8)), np.full((2, 3), 8)
+        ).of(i)
         mirrored = kept.copy()
         mirrored[:, 2], mirrored[:, 5] = 8 - kept[:, 5], 8 - kept[:, 2]
         np.testing.assert_array_equal(r.of(i), mirrored + np.tile(start[i], 2))
@@ -210,8 +251,12 @@ def test_counter_rng_draws_are_independent_of_batch_composition():
     op = PatchMask3D(4, keep_ratio=0.3, block_size=(1, 2, 2))
     shapes = np.tile([8, 16, 16], (4, 1))
     whole = draw_params(SampleRngs(7, 0, np.arange(4)), op.draw, shapes)["patch_idx"]
-    tail = draw_params(SampleRngs(7, 0, np.arange(2, 4)), op.draw, shapes[:2])["patch_idx"]
+    tail = draw_params(SampleRngs(7, 0, np.arange(2, 4)), op.draw, shapes[:2])[
+        "patch_idx"
+    ]
     np.testing.assert_array_equal(whole[2:], tail)
     assert not np.array_equal(whole[0], whole[1])
     again = op.draw(CounterRng(7, 0, np.arange(4)), shapes)["patch_idx"]
-    np.testing.assert_array_equal(again, op.draw(CounterRng(7, 0, np.arange(4)), shapes)["patch_idx"])
+    np.testing.assert_array_equal(
+        again, op.draw(CounterRng(7, 0, np.arange(4)), shapes)["patch_idx"]
+    )

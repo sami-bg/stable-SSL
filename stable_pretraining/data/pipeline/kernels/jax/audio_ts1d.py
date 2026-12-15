@@ -20,8 +20,22 @@ import numpy as np
 
 from ...audio import FreqMask, LogMelSpectrogram, PolarityInvert, RandomGain, TimeMask
 from ...ops import Normalize, PatchMask, PercentileScaler, ZScoreScaler
-from ...timeseries import ChannelMask, GaussianNoise, InstanceNorm1D, NanFill, Pad1D, RandomCrop1D, RandomScale
-from ._core import require_jax, stateless_randn_jax, stateless_uniform_jax, to_jax_array, to_unit_float
+from ...timeseries import (
+    ChannelMask,
+    GaussianNoise,
+    InstanceNorm1D,
+    NanFill,
+    Pad1D,
+    RandomCrop1D,
+    RandomScale,
+)
+from ._core import (
+    require_jax,
+    stateless_randn_jax,
+    stateless_uniform_jax,
+    to_jax_array,
+    to_unit_float,
+)
 
 
 _MEL_FB_CACHE: dict[tuple[Any, ...], np.ndarray] = {}
@@ -74,7 +88,9 @@ def _resolve_channel_axis(
 # ===============================================================================================================
 # 1. Pure jax.jit + jax.vmap 1D Time-Series & Audio Primitives
 # ===============================================================================================================
-def _pad_1d_jax(x, pad_left: int, pad_right: int, axis: int, mode: str, value: float | int):
+def _pad_1d_jax(
+    x, pad_left: int, pad_right: int, axis: int, mode: str, value: float | int
+):
     """Pad a JAX array along ``axis`` with ``mode`` in ``('constant', 'edge', 'reflect')``."""
     _, jnp = require_jax()
     if pad_left == 0 and pad_right == 0:
@@ -85,14 +101,29 @@ def _pad_1d_jax(x, pad_left: int, pad_right: int, axis: int, mode: str, value: f
     pad_width[ax] = (pad_left, pad_right)
 
     if mode == "constant":
-        return jnp.pad(x, pad_width, mode="constant", constant_values=jnp.asarray(value, dtype=x.dtype))
+        return jnp.pad(
+            x,
+            pad_width,
+            mode="constant",
+            constant_values=jnp.asarray(value, dtype=x.dtype),
+        )
     if mode == "edge":
         if t_len == 0:
-            return jnp.pad(x, pad_width, mode="constant", constant_values=jnp.asarray(value, dtype=x.dtype))
+            return jnp.pad(
+                x,
+                pad_width,
+                mode="constant",
+                constant_values=jnp.asarray(value, dtype=x.dtype),
+            )
         return jnp.pad(x, pad_width, mode="edge")
     if mode == "reflect":
         if t_len == 0:
-            return jnp.pad(x, pad_width, mode="constant", constant_values=jnp.asarray(value, dtype=x.dtype))
+            return jnp.pad(
+                x,
+                pad_width,
+                mode="constant",
+                constant_values=jnp.asarray(value, dtype=x.dtype),
+            )
         if t_len == 1:
             idx = jnp.zeros(pad_left + 1 + pad_right, dtype=jnp.int32)
         else:
@@ -100,7 +131,9 @@ def _pad_1d_jax(x, pad_left: int, pad_right: int, axis: int, mode: str, value: f
             pos = jnp.arange(-pad_left, t_len + pad_right, dtype=jnp.int32) % period
             idx = jnp.where(pos >= t_len, period - pos, pos)
         return jnp.take(x, idx, axis=ax)
-    raise ValueError(f"Unsupported pad mode {mode!r}; expected 'constant', 'edge', or 'reflect'")
+    raise ValueError(
+        f"Unsupported pad mode {mode!r}; expected 'constant', 'edge', or 'reflect'"
+    )
 
 
 def jax_pad_1d(
@@ -119,7 +152,9 @@ def jax_pad_1d(
     ax = _resolve_time_axis(arr.ndim, time_axis, batched=True)
     t_len = arr.shape[ax]
     if pad is not None:
-        pl, pr = (int(pad), int(pad)) if isinstance(pad, int) else (int(pad[0]), int(pad[1]))
+        pl, pr = (
+            (int(pad), int(pad)) if isinstance(pad, int) else (int(pad[0]), int(pad[1]))
+        )
     elif length is not None:
         deficit = max(0, int(length) - t_len)
         if side == "right":
@@ -142,7 +177,9 @@ def jax_pad_1d(
     return fn(arr)
 
 
-def jax_patch_mask_1d(xs, patch_idx, *, patch_size: int, time_axis: int = 0, flatten: bool = True):
+def jax_patch_mask_1d(
+    xs, patch_idx, *, patch_size: int, time_axis: int = 0, flatten: bool = True
+):
     """Kept 1D patch tokens ``(B, S, C * patch_size)`` (or ``(B, S, C, patch_size)``) from windows ``(B, T[, C])``."""
     _, jnp = require_jax()
     x = to_jax_array(xs)
@@ -199,7 +236,9 @@ def jax_window_1d(
                 slice_sizes = list(x_i.shape)
                 start_indices[sample_ax] = st_c
                 slice_sizes[sample_ax] = length
-                return jax.lax.dynamic_slice(x_i, tuple(start_indices), tuple(slice_sizes))
+                return jax.lax.dynamic_slice(
+                    x_i, tuple(start_indices), tuple(slice_sizes)
+                )
 
             return jax.vmap(_one)(x, s)
 
@@ -245,7 +284,9 @@ def jax_nan_fill(
             if strategy == "mean":
                 valid = ~jnp.isnan(y)
                 count = jnp.sum(valid, axis=ax, keepdims=True)
-                total = jnp.sum(jnp.where(valid, y, jnp.zeros_like(y)), axis=ax, keepdims=True)
+                total = jnp.sum(
+                    jnp.where(valid, y, jnp.zeros_like(y)), axis=ax, keepdims=True
+                )
                 mean = jnp.where(count > 0, total / jnp.maximum(count, 1), fill_v)
                 return jnp.where(valid, y, mean)
             if strategy in ("ffill", "bfill"):
@@ -367,7 +408,11 @@ def jax_gaussian_noise(xs, std, seeds=None, *, rng_key=None):
 
             @jax.jit
             def _noise_jit(x, s_arr, seed_arr):
-                y = x if jnp.issubdtype(x.dtype, jnp.floating) else x.astype(jnp.float32)
+                y = (
+                    x
+                    if jnp.issubdtype(x.dtype, jnp.floating)
+                    else x.astype(jnp.float32)
+                )
                 noise = stateless_randn_jax(y.shape, seed_arr, dtype=y.dtype)
                 sb = s_arr.astype(y.dtype).reshape(y.shape[0], *([1] * (y.ndim - 1)))
                 return jnp.where(sb > 0, y + noise * sb, y)
@@ -416,7 +461,11 @@ def jax_random_scale(
 
             @jax.jit
             def _scale_jit(x, f):
-                y = x if jnp.issubdtype(x.dtype, jnp.floating) else x.astype(jnp.float32)
+                y = (
+                    x
+                    if jnp.issubdtype(x.dtype, jnp.floating)
+                    else x.astype(jnp.float32)
+                )
                 return jax.vmap(lambda xi, fi: xi * fi.astype(y.dtype))(y, f)
 
             _JIT_CACHE[key] = fn = _scale_jit
@@ -437,7 +486,9 @@ def jax_random_scale(
             y = x if jnp.issubdtype(x.dtype, jnp.floating) else x.astype(jnp.float32)
             b = y.shape[0]
             u = stateless_uniform_jax((b, c_dim), seed_arr, dtype=y.dtype)
-            facs = jnp.asarray(lo, dtype=y.dtype) + u * jnp.asarray(hi - lo, dtype=y.dtype)
+            facs = jnp.asarray(lo, dtype=y.dtype) + u * jnp.asarray(
+                hi - lo, dtype=y.dtype
+            )
             facs = jnp.where(mask_arr[:, None], facs, jnp.ones_like(facs))
             sh = [1] * y.ndim
             sh[0] = b
@@ -449,7 +500,9 @@ def jax_random_scale(
     return fn(arr, am, sd)
 
 
-def _apply_band_mask_jax(xs, starts, widths, active, *, axis: int, mask_value: float = 0.0):
+def _apply_band_mask_jax(
+    xs, starts, widths, active, *, axis: int, mask_value: float = 0.0
+):
     """Pure ``jax.jit`` + ``jax.vmap`` 1D band masking along ``axis`` (for TimeMask, FreqMask, ChannelMask)."""
     jax, jnp = require_jax()
     arr = to_jax_array(xs)
@@ -470,10 +523,17 @@ def _apply_band_mask_jax(xs, starts, widths, active, *, axis: int, mask_value: f
 
             def _one(x_i, st_i, wd_i, act_i):
                 # st_i, wd_i: (M,)
-                covered = jnp.any((pos >= st_i[:, None]) & (pos < (st_i + wd_i)[:, None]), axis=0) & act_i
+                covered = (
+                    jnp.any(
+                        (pos >= st_i[:, None]) & (pos < (st_i + wd_i)[:, None]), axis=0
+                    )
+                    & act_i
+                )
                 sh = [1] * x_i.ndim
                 sh[sample_ax] = length
-                return jnp.where(covered.reshape(sh), jnp.asarray(mask_value, dtype=x_i.dtype), x_i)
+                return jnp.where(
+                    covered.reshape(sh), jnp.asarray(mask_value, dtype=x_i.dtype), x_i
+                )
 
             return jax.vmap(_one)(x, s_arr, w_arr, a_arr)
 
@@ -496,22 +556,32 @@ def jax_channel_mask(
     c_ax = _resolve_channel_axis(arr.ndim, channel_axis, time_axis, batched=True)
     if c_ax is None:
         return arr
-    return _apply_band_mask_jax(arr, starts, widths, active, axis=c_ax, mask_value=mask_value)
+    return _apply_band_mask_jax(
+        arr, starts, widths, active, axis=c_ax, mask_value=mask_value
+    )
 
 
-def jax_time_mask(xs, starts, widths, active, *, mask_value: float = 0.0, time_axis: int = -1):
+def jax_time_mask(
+    xs, starts, widths, active, *, mask_value: float = 0.0, time_axis: int = -1
+):
     """Pure ``jax.jit`` + ``jax.vmap`` SpecAugment ``TimeMask`` along ``time_axis``."""
     arr = to_jax_array(xs)
     t_ax = _resolve_time_axis(arr.ndim, time_axis, batched=True)
-    return _apply_band_mask_jax(arr, starts, widths, active, axis=t_ax, mask_value=mask_value)
+    return _apply_band_mask_jax(
+        arr, starts, widths, active, axis=t_ax, mask_value=mask_value
+    )
 
 
-def jax_freq_mask(xs, starts, widths, active, *, mask_value: float = 0.0, freq_axis: int = -2):
+def jax_freq_mask(
+    xs, starts, widths, active, *, mask_value: float = 0.0, freq_axis: int = -2
+):
     """Pure ``jax.jit`` + ``jax.vmap`` SpecAugment ``FreqMask`` along ``freq_axis``."""
     arr = to_jax_array(xs)
     sample_ndim = arr.ndim - 1
     f_ax = 1 + (freq_axis % sample_ndim)
-    return _apply_band_mask_jax(arr, starts, widths, active, axis=f_ax, mask_value=mask_value)
+    return _apply_band_mask_jax(
+        arr, starts, widths, active, axis=f_ax, mask_value=mask_value
+    )
 
 
 # ===============================================================================================================
@@ -528,7 +598,12 @@ def _hz_to_mel_np(freq_hz: np.ndarray, scale: str) -> np.ndarray:
         logstep = math.log(6.4) / 27.0
         mels = (freq_hz - f_min) / f_sp
         above = freq_hz >= min_log_hz
-        return np.where(above, min_log_mel + np.log(np.maximum(freq_hz, min_log_hz) / min_log_hz) / logstep, mels)
+        return np.where(
+            above,
+            min_log_mel
+            + np.log(np.maximum(freq_hz, min_log_hz) / min_log_hz) / logstep,
+            mels,
+        )
     raise ValueError(f"mel_scale must be 'htk' or 'slaney', got {scale!r}")
 
 
@@ -543,7 +618,9 @@ def _mel_to_hz_np(mels: np.ndarray, scale: str) -> np.ndarray:
         logstep = math.log(6.4) / 27.0
         freqs = f_min + f_sp * mels
         above = mels >= min_log_mel
-        return np.where(above, min_log_hz * np.exp(logstep * (mels - min_log_mel)), freqs)
+        return np.where(
+            above, min_log_hz * np.exp(logstep * (mels - min_log_mel)), freqs
+        )
     raise ValueError(f"mel_scale must be 'htk' or 'slaney', got {scale!r}")
 
 
@@ -608,15 +685,31 @@ def jax_log_mel_spectrogram(
     f_hi = sample_rate / 2.0 if f_max is None else float(f_max)
     t_ax = _resolve_time_axis(arr.ndim, time_axis, batched=True)
 
-    fb_np = build_mel_filterbank_np(n_fft // 2 + 1, sample_rate, n_mels, f_min, f_hi, mel_scale=mel_scale, norm=norm)
+    fb_np = build_mel_filterbank_np(
+        n_fft // 2 + 1, sample_rate, n_mels, f_min, f_hi, mel_scale=mel_scale, norm=norm
+    )
 
-    key = ("log_mel", n_fft, hop, win, n_mels, float(power), float(log_eps), bool(center), t_ax)
+    key = (
+        "log_mel",
+        n_fft,
+        hop,
+        win,
+        n_mels,
+        float(power),
+        float(log_eps),
+        bool(center),
+        t_ax,
+    )
     fn = _JIT_CACHE.get(key)
     if fn is None:
 
         @jax.jit
         def _mel_jit(wav, fb):
-            y = wav if jnp.issubdtype(wav.dtype, jnp.floating) else wav.astype(jnp.float32)
+            y = (
+                wav
+                if jnp.issubdtype(wav.dtype, jnp.floating)
+                else wav.astype(jnp.float32)
+            )
             if t_ax != y.ndim - 1:
                 y = jnp.moveaxis(y, t_ax, -1)
             lead = y.shape[:-1]
@@ -635,7 +728,9 @@ def jax_log_mel_spectrogram(
 
             # Periodic Hann window matching torch.hann_window(win, periodic=True), center-padded to n_fft
             w_core = jnp.float32(0.5) - jnp.float32(0.5) * jnp.cos(
-                jnp.float32(2.0 * math.pi) * jnp.arange(win, dtype=jnp.float32) / jnp.float32(win)
+                jnp.float32(2.0 * math.pi)
+                * jnp.arange(win, dtype=jnp.float32)
+                / jnp.float32(win)
             )
             if win < n_fft:
                 p_left = (n_fft - win) // 2
@@ -658,7 +753,9 @@ def jax_log_mel_spectrogram(
                 else:
                     spec = jnp.abs(stft) ** jnp.float32(power)
                 # HIGHEST: XLA's default float32 matmul on Ampere+ GPUs is TF32, which would cost ~3 decimal digits
-                mel = jnp.matmul(fb, spec, precision=jax.lax.Precision.HIGHEST)  # (n_mels, n_frames)
+                mel = jnp.matmul(
+                    fb, spec, precision=jax.lax.Precision.HIGHEST
+                )  # (n_mels, n_frames)
                 return jnp.log(jnp.maximum(mel, jnp.float32(log_eps)))
 
             out = jax.vmap(_one_stft)(flat)
@@ -703,7 +800,14 @@ def jax_zscore_scaler_inverse(xs, mean, scale):
     return fn(to_jax_array(xs), to_jax_array(mean), to_jax_array(scale))
 
 
-def jax_percentile_scaler(xs, q_low, scale, *, out_range: tuple[float, float] = (-1.0, 1.0), clip: bool = False):
+def jax_percentile_scaler(
+    xs,
+    q_low,
+    scale,
+    *,
+    out_range: tuple[float, float] = (-1.0, 1.0),
+    clip: bool = False,
+):
     """Pure ``jax.jit`` forward ``PercentileScaler`` mapping ``[q_low, q_low + scale] -> out_range``."""
     jax, jnp = require_jax()
     lo_out, hi_out = float(out_range[0]), float(out_range[1])
@@ -715,18 +819,24 @@ def jax_percentile_scaler(xs, q_low, scale, *, out_range: tuple[float, float] = 
         @jax.jit
         def _fwd(x, ql, sc):
             t = x if jnp.issubdtype(x.dtype, jnp.floating) else x.astype(jnp.float32)
-            y = (t - ql.astype(t.dtype)) / sc.astype(t.dtype) * jnp.asarray(span, dtype=t.dtype) + jnp.asarray(
-                lo_out, dtype=t.dtype
-            )
+            y = (t - ql.astype(t.dtype)) / sc.astype(t.dtype) * jnp.asarray(
+                span, dtype=t.dtype
+            ) + jnp.asarray(lo_out, dtype=t.dtype)
             if clip:
-                y = jnp.clip(y, jnp.asarray(lo_out, dtype=t.dtype), jnp.asarray(hi_out, dtype=t.dtype))
+                y = jnp.clip(
+                    y,
+                    jnp.asarray(lo_out, dtype=t.dtype),
+                    jnp.asarray(hi_out, dtype=t.dtype),
+                )
             return y
 
         _JIT_CACHE[key] = fn = _fwd
     return fn(to_jax_array(xs), to_jax_array(q_low), to_jax_array(scale))
 
 
-def jax_percentile_scaler_inverse(xs, q_low, scale, *, out_range: tuple[float, float] = (-1.0, 1.0)):
+def jax_percentile_scaler_inverse(
+    xs, q_low, scale, *, out_range: tuple[float, float] = (-1.0, 1.0)
+):
     """Pure ``jax.jit`` inverse ``PercentileScaler`` mapping ``out_range -> [q_low, q_low + scale]``."""
     jax, jnp = require_jax()
     lo_out, hi_out = float(out_range[0]), float(out_range[1])
@@ -738,9 +848,9 @@ def jax_percentile_scaler_inverse(xs, q_low, scale, *, out_range: tuple[float, f
         @jax.jit
         def _inv(x, ql, sc):
             t = x if jnp.issubdtype(x.dtype, jnp.floating) else x.astype(jnp.float32)
-            return (t - jnp.asarray(lo_out, dtype=t.dtype)) / jnp.asarray(span, dtype=t.dtype) * sc.astype(
-                t.dtype
-            ) + ql.astype(t.dtype)
+            return (t - jnp.asarray(lo_out, dtype=t.dtype)) / jnp.asarray(
+                span, dtype=t.dtype
+            ) * sc.astype(t.dtype) + ql.astype(t.dtype)
 
         _JIT_CACHE[key] = fn = _inv
     return fn(to_jax_array(xs), to_jax_array(q_low), to_jax_array(scale))
@@ -764,7 +874,11 @@ def _run_1d_op_jax(op: Any, val: Any, p: Mapping[str, Any], *, key: str | None =
         )
     if isinstance(op, PatchMask) and op.ndim == 1:
         return jax_patch_mask_1d(
-            val, p["patch_idx"], patch_size=op._patch_shape()[0], time_axis=op.time_axis, flatten=op.flatten
+            val,
+            p["patch_idx"],
+            patch_size=op._patch_shape()[0],
+            time_axis=op.time_axis,
+            flatten=op.flatten,
         )
     if isinstance(op, Pad1D):
         return jax_pad_1d(
@@ -777,7 +891,9 @@ def _run_1d_op_jax(op: Any, val: Any, p: Mapping[str, Any], *, key: str | None =
             time_axis=op._time_axis_for(key),
         )
     if isinstance(op, NanFill):
-        return jax_nan_fill(val, strategy=op.strategy, value=op.value, time_axis=op.time_axis)
+        return jax_nan_fill(
+            val, strategy=op.strategy, value=op.value, time_axis=op.time_axis
+        )
     if isinstance(op, InstanceNorm1D):
         return jax_instance_norm_1d(
             val,
@@ -806,7 +922,9 @@ def _run_1d_op_jax(op: Any, val: Any, p: Mapping[str, Any], *, key: str | None =
             )
         return jax_random_scale(val, factor=p["factor"], per_channel=False)
     if isinstance(op, ChannelMask):
-        c_ax = _resolve_channel_axis(val.ndim, op.channel_axis, op.time_axis, batched=True)
+        c_ax = _resolve_channel_axis(
+            val.ndim, op.channel_axis, op.time_axis, batched=True
+        )
         if c_ax is None or op.max_channels == 0:
             return to_jax_array(val)
         starts, widths = op._resolve_spans(p["u_width"], p["u_start"], val.shape[c_ax])
@@ -838,25 +956,47 @@ def _run_1d_op_jax(op: Any, val: Any, p: Mapping[str, Any], *, key: str | None =
         )
     if isinstance(op, TimeMask):
         starts, widths = op._resolve_spans(
-            p["u_width"], p["u_start"], val.shape[_resolve_time_axis(val.ndim, op.time_axis, batched=True)]
+            p["u_width"],
+            p["u_start"],
+            val.shape[_resolve_time_axis(val.ndim, op.time_axis, batched=True)],
         )
-        return jax_time_mask(val, starts, widths, p["apply"], mask_value=op.mask_value, time_axis=op.time_axis)
+        return jax_time_mask(
+            val,
+            starts,
+            widths,
+            p["apply"],
+            mask_value=op.mask_value,
+            time_axis=op.time_axis,
+        )
     if isinstance(op, FreqMask):
-        starts, widths = op._resolve_spans(p["u_width"], p["u_start"], val.shape[1 + (op.freq_axis % (val.ndim - 1))])
-        return jax_freq_mask(val, starts, widths, p["apply"], mask_value=op.mask_value, freq_axis=op.freq_axis)
+        starts, widths = op._resolve_spans(
+            p["u_width"], p["u_start"], val.shape[1 + (op.freq_axis % (val.ndim - 1))]
+        )
+        return jax_freq_mask(
+            val,
+            starts,
+            widths,
+            p["apply"],
+            mask_value=op.mask_value,
+            freq_axis=op.freq_axis,
+        )
     if isinstance(op, ZScoreScaler):
         op._require_fitted()
         return jax_zscore_scaler(val, op.mean_, op.scale_)
     if isinstance(op, PercentileScaler):
         op._require_fitted()
-        return jax_percentile_scaler(val, op.q_low_, op.scale_, out_range=op.out_range, clip=op.clip)
+        return jax_percentile_scaler(
+            val, op.q_low_, op.scale_, out_range=op.out_range, clip=op.clip
+        )
     if isinstance(op, Normalize):
         y = to_unit_float(to_jax_array(val))
         if len(op.mean) == 1:
             return (y - jnp.float32(op.mean[0])) / jnp.float32(op.std[0])
         sh = [1] * y.ndim
         sh[op.channel_axis % y.ndim] = len(op.mean)
-        return (y - jnp.asarray(op.mean, dtype=y.dtype).reshape(sh)) / jnp.asarray(op.std, dtype=y.dtype).reshape(sh)
+        return (y - jnp.asarray(op.mean, dtype=y.dtype).reshape(sh)) / jnp.asarray(
+            op.std, dtype=y.dtype
+        ).reshape(sh)
 
     raise TypeError(f"Unsupported 1D/audio op in JAX fast path: {type(op).__name__}")
 

@@ -44,10 +44,15 @@ class SamplingIndex:
         for name in ("box", "label", "weight", "tissue"):
             v = getattr(self, name)
             if v is not None and len(v) != n:
-                raise ValueError(f"sampling index column {name} has {len(v)} rows, record has {n}")
+                raise ValueError(
+                    f"sampling index column {name} has {len(v)} rows, record has {n}"
+                )
         if self.weight is not None and (np.asarray(self.weight) < 0).any():
             raise ValueError("sampling weights must be >= 0")
-        if self.tissue is not None and not ((t := np.asarray(self.tissue)) >= 0).all() & (t <= 1).all():
+        if (
+            self.tissue is not None
+            and not ((t := np.asarray(self.tissue)) >= 0).all() & (t <= 1).all()
+        ):
             raise ValueError("tissue fractions must be in [0, 1]")
 
     def __len__(self) -> int:
@@ -68,7 +73,9 @@ class SamplingIndex:
 class Sampler:
     """Draws rows of a sampling index. Seeded: the same seed gives the same rows, so a loader can plan reads ahead."""
 
-    def draw(self, rng: np.random.Generator, index: SamplingIndex, n: int) -> np.ndarray:
+    def draw(
+        self, rng: np.random.Generator, index: SamplingIndex, n: int
+    ) -> np.ndarray:
         raise NotImplementedError
 
 
@@ -89,7 +96,10 @@ class Weighted(Sampler):
         total = w.sum()
         if total <= 0:
             raise ValueError("every sampling weight is 0")
-        return np.minimum(np.searchsorted(np.cumsum(w), rng.random(n) * total, side="right"), len(w) - 1)
+        return np.minimum(
+            np.searchsorted(np.cumsum(w), rng.random(n) * total, side="right"),
+            len(w) - 1,
+        )
 
 
 class ClassBalanced(Sampler):
@@ -103,7 +113,9 @@ class ClassBalanced(Sampler):
         starts = np.searchsorted(inverse[order], np.arange(len(labels)))
         counts = np.bincount(inverse, minlength=len(labels))
         pick = rng.integers(0, len(labels), n)
-        return order[starts[pick] + np.floor(rng.random(n) * counts[pick]).astype(np.int64)]
+        return order[
+            starts[pick] + np.floor(rng.random(n) * counts[pick]).astype(np.int64)
+        ]
 
 
 class Tissue(Sampler):
@@ -125,12 +137,16 @@ class Tissue(Sampler):
         tissue = np.asarray(index.tissue)
         tissue_rows = np.flatnonzero(tissue >= self.min_fraction)
         if len(tissue_rows) == 0:
-            raise ValueError(f"no row has {self.min_fraction:.0%} tissue (the most has {tissue.max():.0%})")
+            raise ValueError(
+                f"no row has {self.min_fraction:.0%} tissue (the most has {tissue.max():.0%})"
+            )
         rows = tissue_rows[rng.integers(0, len(tissue_rows), n)]
         background_rows = np.flatnonzero(tissue < self.min_fraction)
         if self.background > 0 and len(background_rows):
             swap = rng.random(n) < self.background
-            rows[swap] = background_rows[rng.integers(0, len(background_rows), int(swap.sum()))]
+            rows[swap] = background_rows[
+                rng.integers(0, len(background_rows), int(swap.sum()))
+            ]
         return rows
 
     def __repr__(self) -> str:
@@ -147,27 +163,45 @@ class Foreground(Sampler):
     loader takes it from the pipeline's 3D crop. ``column``: the label volume (default: the first).
     """
 
-    def __init__(self, classes, p: float = 0.33, *, size=None, column: str | None = None):
-        classes = [int(classes)] if isinstance(classes, int | np.integer) else [int(c) for c in classes]
+    def __init__(
+        self, classes, p: float = 0.33, *, size=None, column: str | None = None
+    ):
+        classes = (
+            [int(classes)]
+            if isinstance(classes, int | np.integer)
+            else [int(c) for c in classes]
+        )
         if not classes or 0 in classes:
-            raise ValueError(f"classes must be foreground classes (non-zero), got {classes!r}")
+            raise ValueError(
+                f"classes must be foreground classes (non-zero), got {classes!r}"
+            )
         if not 0.0 <= p <= 1.0:
             raise ValueError(f"p must be in [0, 1], got {p!r}")
         self.classes = tuple(classes)
         self.p = float(p)
         self.size = (
-            None if size is None else (int(size),) * 3 if isinstance(size, int) else tuple(int(s) for s in size)
+            None
+            if size is None
+            else (int(size),) * 3
+            if isinstance(size, int)
+            else tuple(int(s) for s in size)
         )
         self.column = column
 
     def draw(self, rng, index, n):
         if index.label is None:
-            raise ValueError("Foreground needs a sampling index with foreground rows (use VolumeStorage.loader)")
+            raise ValueError(
+                "Foreground needs a sampling index with foreground rows (use VolumeStorage.loader)"
+            )
         label = np.asarray(index.label)
-        foreground = [rows for c in self.classes if len(rows := np.flatnonzero(label == c))]
+        foreground = [
+            rows for c in self.classes if len(rows := np.flatnonzero(label == c))
+        ]
         whole = np.flatnonzero(label < 0)
         if not foreground:
-            raise ValueError(f"no volume has foreground voxels of classes {list(self.classes)}")
+            raise ValueError(
+                f"no volume has foreground voxels of classes {list(self.classes)}"
+            )
         take = np.ones(n, bool) if not len(whole) else rng.random(n) < self.p
         which = rng.integers(0, len(foreground), n)
         out = np.empty(n, np.int64)
@@ -211,13 +245,23 @@ class ClipWindows:
 
     def __post_init__(self):
         if self.frames < 1 or self.stride < 1 or self.clips < 1:
-            raise ValueError(f"frames, stride and clips must be >= 1, got {self.frames}, {self.stride}, {self.clips}")
+            raise ValueError(
+                f"frames, stride and clips must be >= 1, got {self.frames}, {self.stride}, {self.clips}"
+            )
         if self.mode not in ("random", "uniform", "strided"):
-            raise ValueError(f"mode must be 'random', 'uniform' or 'strided', got {self.mode!r}")
+            raise ValueError(
+                f"mode must be 'random', 'uniform' or 'strided', got {self.mode!r}"
+            )
         if self.hop is not None and self.hop < 1:
             raise ValueError(f"hop must be >= 1, got {self.hop}")
-        if not (self.align is None or self.align == "keyframe" or (isinstance(self.align, int) and self.align >= 1)):
-            raise ValueError(f"align must be None, 'keyframe' or an int >= 1, got {self.align!r}")
+        if not (
+            self.align is None
+            or self.align == "keyframe"
+            or (isinstance(self.align, int) and self.align >= 1)
+        ):
+            raise ValueError(
+                f"align must be None, 'keyframe' or an int >= 1, got {self.align!r}"
+            )
 
     def resolve(self, keyint: int = 1) -> ClipWindows:
         """These windows with ``align="keyframe"`` turned into the store's keyframe interval ``keyint``."""
@@ -229,7 +273,9 @@ class ClipWindows:
     def grid(self) -> int:
         """The frame multiple a window starts on (1: any frame)."""
         if self.align == "keyframe":
-            raise ValueError("align='keyframe' needs the store's keyframe interval: call resolve(keyint) first")
+            raise ValueError(
+                "align='keyframe' needs the store's keyframe interval: call resolve(keyint) first"
+            )
         return int(self.align or 1)
 
     @property
@@ -247,7 +293,11 @@ class ClipWindows:
         else:
             if self.mode == "uniform":
                 count = np.where(room >= 0, self.clips, 0)
-                k = np.concatenate([np.arange(c) for c in count]) if count.sum() else np.empty(0, np.int64)
+                k = (
+                    np.concatenate([np.arange(c) for c in count])
+                    if count.sum()
+                    else np.empty(0, np.int64)
+                )
                 record = np.repeat(np.arange(len(lengths)), count)
                 frac = k / (self.clips - 1) if self.clips > 1 else np.full(len(k), 0.5)
                 start = np.rint(frac * room[record]).astype(np.int64)
@@ -280,11 +330,18 @@ class ClipWindows:
             return start
         first = -(-lo // a) * a
         count = (hi - self.span) // a - (first // a) + 1
-        return np.where(count > 0, first + np.floor(draw * np.maximum(count, 1)).astype(np.int64) * a, start)
+        return np.where(
+            count > 0,
+            first + np.floor(draw * np.maximum(count, 1)).astype(np.int64) * a,
+            start,
+        )
 
     def frame_ids(self, start) -> np.ndarray:
         """(n, frames) the frame numbers of windows starting at ``start``."""
-        return np.asarray(start, np.int64)[:, None] + self.stride * np.arange(self.frames, dtype=np.int64)[None, :]
+        return (
+            np.asarray(start, np.int64)[:, None]
+            + self.stride * np.arange(self.frames, dtype=np.int64)[None, :]
+        )
 
 
 def _resolve_distributed(rank: int | None, world_size: int | None) -> tuple[int, int]:
@@ -324,7 +381,9 @@ def _order_mode(shuffle) -> str:
         )
     if shuffle in ("uniform", "windowed"):
         return str(shuffle)
-    raise ValueError(f"shuffle must be a bool, 'uniform' or 'windowed', got {shuffle!r}")
+    raise ValueError(
+        f"shuffle must be a bool, 'uniform' or 'windowed', got {shuffle!r}"
+    )
 
 
 class EpochSampler(Sampler):
@@ -379,20 +438,37 @@ class EpochSampler(Sampler):
         self.layout = resolve_layout(shards)
         self.num_streams = None if num_streams is None else int(num_streams)
         self.window = int(window)
-        if ranks_per_node is not None and (int(ranks_per_node) < 1 or self.world_size % int(ranks_per_node)):
-            raise ValueError(f"ranks_per_node={ranks_per_node} must divide world_size={self.world_size}")
-        self.ranks_per_node = int(ranks_per_node or detect_ranks_per_node(self.world_size) or 1)
+        if ranks_per_node is not None and (
+            int(ranks_per_node) < 1 or self.world_size % int(ranks_per_node)
+        ):
+            raise ValueError(
+                f"ranks_per_node={ranks_per_node} must divide world_size={self.world_size}"
+            )
+        self.ranks_per_node = int(
+            ranks_per_node or detect_ranks_per_node(self.world_size) or 1
+        )
         if self.order == "windowed":
             if self.layout is None:
                 raise ValueError(
                     'shuffle="windowed" needs the shards (which rows sit together): pass shards=ShardLayout.from_sizes(...)'
                 )
-            if self._num_samples is not None and self.layout.num_rows != self._num_samples:
-                raise ValueError(f"the shards hold {self.layout.num_rows} rows, num_samples is {self._num_samples}")
-            if self.window < 1 or (self.num_streams is not None and self.num_streams < 1):
-                raise ValueError(f"window and num_streams must be at least 1, got {self.window}, {self.num_streams}")
+            if (
+                self._num_samples is not None
+                and self.layout.num_rows != self._num_samples
+            ):
+                raise ValueError(
+                    f"the shards hold {self.layout.num_rows} rows, num_samples is {self._num_samples}"
+                )
+            if self.window < 1 or (
+                self.num_streams is not None and self.num_streams < 1
+            ):
+                raise ValueError(
+                    f"window and num_streams must be at least 1, got {self.window}, {self.num_streams}"
+                )
         self.slot = (
-            rank_slot(self.rank, self.world_size, self.ranks_per_node) if self.order == "windowed" else self.rank
+            rank_slot(self.rank, self.world_size, self.ranks_per_node)
+            if self.order == "windowed"
+            else self.rank
         )
 
     @property
@@ -421,9 +497,15 @@ class EpochSampler(Sampler):
             return 0
         if self.drop_last:
             return remaining // self.world_size
-        return (remaining - self.slot + self.world_size - 1) // self.world_size if self.slot < remaining else 0
+        return (
+            (remaining - self.slot + self.world_size - 1) // self.world_size
+            if self.slot < remaining
+            else 0
+        )
 
-    def num_batches(self, n: int, batch_size: int, *, drop_last: bool | None = None, cursor: int = 0) -> int:
+    def num_batches(
+        self, n: int, batch_size: int, *, drop_last: bool | None = None, cursor: int = 0
+    ) -> int:
         """Number of batches this rank yields for an index of length ``n`` after ``cursor`` consumed samples."""
         if batch_size <= 0:
             raise ValueError(f"batch_size must be positive, got {batch_size}")
@@ -457,7 +539,11 @@ class EpochSampler(Sampler):
             have = None if self.layout is None else self.layout.num_rows
             raise ValueError(f"a windowed order over {have} rows cannot order {n}")
         ids = windowed_epoch_order(
-            self.layout.sizes, self.seed, self.epoch, num_streams=self.num_streams, window=self.window
+            self.layout.sizes,
+            self.seed,
+            self.epoch,
+            num_streams=self.num_streams,
+            window=self.window,
         )
         return ids if self.layout.row_of_id is None else self.layout.row_of_id[ids]
 
@@ -482,7 +568,9 @@ class EpochSampler(Sampler):
             stop = n
             if self.drop_last:
                 stop = cursor + (remaining // self.world_size) * self.world_size
-            rows = np.ascontiguousarray(order[cursor + self.slot : stop : self.world_size], dtype=np.int64)
+            rows = np.ascontiguousarray(
+                order[cursor + self.slot : stop : self.world_size], dtype=np.int64
+            )
         self._cache_key = key
         self._cache_rows = rows
         return rows
@@ -492,10 +580,20 @@ class EpochSampler(Sampler):
         return self._positions(cursor, 0, self.shard_size(n, cursor))
 
     def _positions(self, cursor: int, lo: int, hi: int) -> np.ndarray:
-        return int(cursor) + self.slot + self.world_size * np.arange(lo, hi, dtype=np.int64)
+        return (
+            int(cursor)
+            + self.slot
+            + self.world_size * np.arange(lo, hi, dtype=np.int64)
+        )
 
     def batch_rows(
-        self, n: int, batch_size: int, batch_index: int, *, drop_last: bool | None = None, cursor: int = 0
+        self,
+        n: int,
+        batch_size: int,
+        batch_index: int,
+        *,
+        drop_last: bool | None = None,
+        cursor: int = 0,
     ) -> np.ndarray:
         """Exact row indices for batch ``batch_index`` on this rank, counted from ``cursor`` consumed samples."""
         rows = self.epoch_rows(n, cursor)
@@ -507,7 +605,13 @@ class EpochSampler(Sampler):
         return rows[start:stop]
 
     def batch_positions(
-        self, n: int, batch_size: int, batch_index: int, *, drop_last: bool | None = None, cursor: int = 0
+        self,
+        n: int,
+        batch_size: int,
+        batch_index: int,
+        *,
+        drop_last: bool | None = None,
+        cursor: int = 0,
     ) -> np.ndarray:
         """Epoch-order positions of :meth:`batch_rows`, in O(batch) without touching the order."""
         shard = self.shard_size(n, cursor)
@@ -520,15 +624,21 @@ class EpochSampler(Sampler):
 
     def __len__(self) -> int:
         if self._num_samples is None:
-            raise TypeError("EpochSampler length is unknown until bound to a dataset or size")
+            raise TypeError(
+                "EpochSampler length is unknown until bound to a dataset or size"
+            )
         return self.shard_size(self._num_samples)
 
     def __iter__(self):
         if self._num_samples is None:
-            raise TypeError("Cannot iterate an unbound EpochSampler without num_samples")
+            raise TypeError(
+                "Cannot iterate an unbound EpochSampler without num_samples"
+            )
         return iter(self.epoch_rows(self._num_samples).tolist())
 
-    def draw(self, rng: np.random.Generator, index: SamplingIndex, n: int) -> np.ndarray:
+    def draw(
+        self, rng: np.random.Generator, index: SamplingIndex, n: int
+    ) -> np.ndarray:
         """Draw ``n`` without-replacement rows from this rank's epoch permutation (wraps only if ``n > shard``)."""
         rows = self.epoch_rows(len(index))
         if len(rows) == 0 or n <= 0:
@@ -563,7 +673,12 @@ class EpochSampler(Sampler):
         self.rank = state["rank"]
         self.world_size = state["world_size"]
         self.drop_last = state["drop_last"]
-        self._init_locality(state["layout"], state["num_streams"], state["window"], state["ranks_per_node"])
+        self._init_locality(
+            state["layout"],
+            state["num_streams"],
+            state["window"],
+            state["ranks_per_node"],
+        )
         self._cache_key = None
         self._cache_rows = None
 
@@ -571,7 +686,11 @@ class EpochSampler(Sampler):
         shuffle = {"sequential": False, "uniform": True}.get(self.order, self.order)
         extra = ""
         if self.order == "windowed":
-            streams = default_num_streams(self.layout.num_shards) if self.num_streams is None else self.num_streams
+            streams = (
+                default_num_streams(self.layout.num_shards)
+                if self.num_streams is None
+                else self.num_streams
+            )
             extra = (
                 f", shards={self.layout.num_shards}, num_streams={streams}, window={self.window}, "
                 f"ranks_per_node={self.ranks_per_node}"
@@ -604,7 +723,13 @@ def _epoch_sampler(
     layout = None
     if shuffle == "windowed" or shuffle == "auto":
         layout = resolve_layout(shards)
-    mode = resolve_shuffle(shuffle, source=source, dataset_bytes=dataset_bytes, world_size=w, ranks_per_node=g)
+    mode = resolve_shuffle(
+        shuffle,
+        source=source,
+        dataset_bytes=dataset_bytes,
+        world_size=w,
+        ranks_per_node=g,
+    )
     if mode == "windowed" and layout is None and shuffle == "auto":
         mode = "uniform"
     return EpochSampler(
@@ -656,13 +781,24 @@ def coerce_sampler(
         "window": window,
         "ranks_per_node": ranks_per_node,
     }
-    common = {"seed": seed, "epoch": epoch, "rank": rank, "world_size": world_size, "drop_last": drop_last}
+    common = {
+        "seed": seed,
+        "epoch": epoch,
+        "rank": rank,
+        "world_size": world_size,
+        "drop_last": drop_last,
+    }
     if sampler is None:
         return _epoch_sampler(num_samples, shuffle, **common, **locality)
     if isinstance(sampler, str):
         key = sampler.lower().replace("-", "_")
         if key == "epoch":
-            return _epoch_sampler(num_samples, True if shuffle in (False, None) else shuffle, **common, **locality)
+            return _epoch_sampler(
+                num_samples,
+                True if shuffle in (False, None) else shuffle,
+                **common,
+                **locality,
+            )
         if key == "sequential":
             return _epoch_sampler(num_samples, False, **common, **locality)
         if key == "uniform":

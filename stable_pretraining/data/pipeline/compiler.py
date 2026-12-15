@@ -4,9 +4,13 @@ hot loop performs zero Python dict lookups.
 Usage::
 
     compiled = compile_pipeline(tf, input_keys=["image", "mask", "label"])
-    slots = compiled.ingest(sample)                     # boundary: read input dict once into flat list
-    out_slots = compiled.run_slots(slots, params, i)    # hot loop: pure integer indexing, zero dict lookups
-    out_dict = compiled.materialize(out_slots)          # boundary: build output plain dict from static template
+    slots = compiled.ingest(sample)  # boundary: read input dict once into flat list
+    out_slots = compiled.run_slots(
+        slots, params, i
+    )  # hot loop: pure integer indexing, zero dict lookups
+    out_dict = compiled.materialize(
+        out_slots
+    )  # boundary: build output plain dict from static template
 """
 
 from __future__ import annotations
@@ -46,10 +50,17 @@ def unflat_patch_target_keys(transform: Any) -> set[str]:
     raw = node_of(transform)
     if not isinstance(raw, Node):
         return set()
-    return {t for n in walk(raw) if isinstance(n, PatchMask) and not n.flatten for t in n.targets}
+    return {
+        t
+        for n in walk(raw)
+        if isinstance(n, PatchMask) and not n.flatten
+        for t in n.targets
+    }
 
 
-def apply_torch_layout(batch: dict[str, Any], layout: str, modality: str | None, unflat: set[str]) -> dict[str, Any]:
+def apply_torch_layout(
+    batch: dict[str, Any], layout: str, modality: str | None, unflat: set[str]
+) -> dict[str, Any]:
     """``batch`` with its NCHW tensors moved to the channels-last ``layout`` (a no-op for ``"NCHW"`` and 1D modalities).
 
     ``unflat`` are the targets of non-flattened ``PatchMask`` ops (:func:`unflat_patch_target_keys`), whose patch grids
@@ -86,7 +97,11 @@ def apply_torch_layout(batch: dict[str, Any], layout: str, modality: str | None,
 def draw_root(transform: Any, rng: Any, shapes: Any) -> Any:
     """``transform.draw(rng, shapes)``; a bare ``Op`` root draws on its source key's shapes and records them as ``_in``."""
     if isinstance(transform, Op) and isinstance(shapes, Mapping):
-        arr = shapes[transform.sources[0]] if transform.sources[0] in shapes else next(iter(shapes.values()))
+        arr = (
+            shapes[transform.sources[0]]
+            if transform.sources[0] in shapes
+            else next(iter(shapes.values()))
+        )
         p = transform.draw(rng, arr)
         if isinstance(p, dict) and "_in" not in p:
             p["_in"] = arr
@@ -226,13 +241,19 @@ def _compile_steps(node: Any, table: _SlotTable) -> tuple[Any, ...]:
         in_slots = tuple(table.intern(s) for s in node.sources)
         out_slots = tuple(table.intern(t) for t in node.targets)
         extra_slots = tuple(table.intern(et) for et in node.extra_targets)
-        interps = tuple(node.interpolation_for(s, i) for i, s in enumerate(node.sources))
+        interps = tuple(
+            node.interpolation_for(s, i) for i, s in enumerate(node.sources)
+        )
         return (_OpStep(node, in_slots, out_slots, extra_slots, interps, node.ndim),)
 
-    raise TypeError(f"Unsupported transform node in slot compiler: {type(node).__name__}")
+    raise TypeError(
+        f"Unsupported transform node in slot compiler: {type(node).__name__}"
+    )
 
 
-def _build_nested_template(key_slots: Sequence[tuple[str, int]], list_prefixes: set[str] | None = None) -> _OutputNode:
+def _build_nested_template(
+    key_slots: Sequence[tuple[str, int]], list_prefixes: set[str] | None = None
+) -> _OutputNode:
     """Compile ``(key_path, slot_id)`` pairs into a static ``_OutputNode`` tree."""
     list_prefixes = list_prefixes or set()
     tree: dict[str, Any] = {}
@@ -251,9 +272,14 @@ def _build_nested_template(key_slots: Sequence[tuple[str, int]], list_prefixes: 
             return _OutputNode(kind="slot", slot=node)
         if path_prefix in list_prefixes and node and all(k.isdigit() for k in node):
             max_i = max(int(k) for k in node)
-            items = tuple(_freeze(node[str(j)], f"{path_prefix}.{j}") for j in range(max_i + 1))
+            items = tuple(
+                _freeze(node[str(j)], f"{path_prefix}.{j}") for j in range(max_i + 1)
+            )
             return _OutputNode(kind="list", items=items)
-        entries = tuple((k, _freeze(v, f"{path_prefix}.{k}" if path_prefix else k)) for k, v in node.items())
+        entries = tuple(
+            (k, _freeze(v, f"{path_prefix}.{k}" if path_prefix else k))
+            for k, v in node.items()
+        )
         return _OutputNode(kind="dict", entries=entries)
 
     return _freeze(tree)
@@ -290,9 +316,15 @@ def _run_steps(
                 val = slots[s_idx]
                 orig = None if origins is None else origins[s_idx]
                 in_spatial = (
-                    tuple(int(d) for d in val.shape[-nd:]) if (orig is not None and hasattr(val, "shape")) else ()
+                    tuple(int(d) for d in val.shape[-nd:])
+                    if (orig is not None and hasattr(val, "shape"))
+                    else ()
                 )
-                if is_compose and isinstance(op, ColorJitter) and op.contrast_pivot == "view":
+                if (
+                    is_compose
+                    and isinstance(op, ColorJitter)
+                    and op.contrast_pivot == "view"
+                ):
                     cm = sparse_contrast_mask(
                         ops_list,
                         params,
@@ -303,15 +335,32 @@ def _run_steps(
                         sample_idx=i,
                     )
                     res = op.apply(
-                        val, p, i, origin=orig, key=op.sources[k], interpolation=interps[k], contrast_mask=cm
+                        val,
+                        p,
+                        i,
+                        origin=orig,
+                        key=op.sources[k],
+                        interpolation=interps[k],
+                        contrast_mask=cm,
                     )
                 else:
-                    res = op.apply(val, p, i, origin=orig, key=op.sources[k], interpolation=interps[k])
+                    res = op.apply(
+                        val,
+                        p,
+                        i,
+                        origin=orig,
+                        key=op.sources[k],
+                        interpolation=interps[k],
+                    )
                 if first_val is None:
                     first_val = val
                 slots[t_idx] = res
                 if origins is not None:
-                    origins[t_idx] = op.out_origin(p, i, orig, in_spatial) if orig is not None else None
+                    origins[t_idx] = (
+                        op.out_origin(p, i, orig, in_spatial)
+                        if orig is not None
+                        else None
+                    )
             if step.extra_out_slots:
                 extras = op.extra_outputs(p, i, first_val)
                 for ek_idx in range(len(step.extra_out_slots)):
@@ -319,7 +368,14 @@ def _run_steps(
 
         elif isinstance(step, _RandomApplyStep):
             if p["apply"][i]:
-                _run_steps(step.inner_steps, slots, origins, p["inner"], i, is_compose=step.inner_is_compose)
+                _run_steps(
+                    step.inner_steps,
+                    slots,
+                    origins,
+                    p["inner"],
+                    i,
+                    is_compose=step.inner_is_compose,
+                )
 
         elif isinstance(step, _RandomChoiceStep):
             k = int(p["choice"][i])
@@ -344,7 +400,14 @@ def _run_steps(
                     local_slots[l_slot] = slots[p_slot]
                     if local_origins is not None and origins is not None:
                         local_origins[l_slot] = origins[p_slot]
-                _run_steps(bp.steps, local_slots, local_origins, branch_params[b_idx], i, is_compose=True)
+                _run_steps(
+                    bp.steps,
+                    local_slots,
+                    local_origins,
+                    branch_params[b_idx],
+                    i,
+                    is_compose=True,
+                )
                 for l_slot, p_slot in bp.out_copies:
                     slots[p_slot] = local_slots[l_slot]
 
@@ -372,7 +435,11 @@ def _run_steps_batch(
                 s_idx = in_slots[k]
                 t_idx = out_slots[k]
                 val = slots[s_idx]
-                if is_compose and isinstance(op, ColorJitter) and op.contrast_pivot == "view":
+                if (
+                    is_compose
+                    and isinstance(op, ColorJitter)
+                    and op.contrast_pivot == "view"
+                ):
                     cm = sparse_contrast_mask(
                         ops_list,
                         params,
@@ -382,9 +449,17 @@ def _run_steps_batch(
                         device=val.device,
                         sample_idx=None,
                     )
-                    res = op.apply_batch_tensor(val, p, key=op.sources[k], interpolation=interps[k], contrast_mask=cm)
+                    res = op.apply_batch_tensor(
+                        val,
+                        p,
+                        key=op.sources[k],
+                        interpolation=interps[k],
+                        contrast_mask=cm,
+                    )
                 else:
-                    res = op.apply_batch_tensor(val, p, key=op.sources[k], interpolation=interps[k])
+                    res = op.apply_batch_tensor(
+                        val, p, key=op.sources[k], interpolation=interps[k]
+                    )
                 if first_val is None:
                     first_val = val
                 slots[t_idx] = res
@@ -399,7 +474,13 @@ def _run_steps_batch(
             if len(on) == 0:
                 continue
             if len(off) == 0:
-                _run_steps_batch(step.inner_steps, slots, p["inner"], batch_size, is_compose=step.inner_is_compose)
+                _run_steps_batch(
+                    step.inner_steps,
+                    slots,
+                    p["inner"],
+                    batch_size,
+                    is_compose=step.inner_is_compose,
+                )
                 continue
             sub = [take_rows(v, on, batch_size) for v in slots]
             taken = list(sub)
@@ -414,7 +495,9 @@ def _run_steps_batch(
                 if new_v is taken[idx]:
                     continue
                 if slots[idx] is None:
-                    raise ValueError("RandomApply writes a key its input lacks: skipped rows would have no value")
+                    raise ValueError(
+                        "RandomApply writes a key its input lacks: skipped rows would have no value"
+                    )
                 kept = take_rows(slots[idx], off, batch_size)
                 slots[idx] = merge_rows(batch_size, [(on, new_v), (off, kept)])
 
@@ -426,12 +509,18 @@ def _run_steps_batch(
                 if not len(rows):
                     continue
                 whole = len(rows) == batch_size
-                sub = list(slots) if whole else [take_rows(v, rows, batch_size) for v in slots]
+                sub = (
+                    list(slots)
+                    if whole
+                    else [take_rows(v, rows, batch_size) for v in slots]
+                )
                 taken = list(sub)
                 _run_steps_batch(
                     step.branch_steps[k],
                     sub,
-                    p["inner"][k] if whole else slice_params(p["inner"][k], rows, batch_size),
+                    p["inner"][k]
+                    if whole
+                    else slice_params(p["inner"][k], rows, batch_size),
                     len(rows),
                     is_compose=step.branch_is_compose[k],
                 )
@@ -446,7 +535,9 @@ def _run_steps_batch(
                     elif slots[idx] is not None:
                         parts.append((rows, taken[idx]))
                     else:
-                        raise ValueError("RandomChoice branches disagree: one writes a key another leaves unset")
+                        raise ValueError(
+                            "RandomChoice branches disagree: one writes a key another leaves unset"
+                        )
                 slots[idx] = merge_rows(batch_size, parts)
 
         elif isinstance(step, _MultiViewStep):
@@ -456,7 +547,13 @@ def _run_steps_batch(
                 local_slots: list[Any] = [None] * bp.num_local_slots
                 for p_slot, l_slot in bp.in_copies:
                     local_slots[l_slot] = slots[p_slot]
-                _run_steps_batch(bp.steps, local_slots, branch_params[b_idx], batch_size, is_compose=True)
+                _run_steps_batch(
+                    bp.steps,
+                    local_slots,
+                    branch_params[b_idx],
+                    batch_size,
+                    is_compose=True,
+                )
                 for l_slot, p_slot in bp.out_copies:
                     slots[p_slot] = local_slots[l_slot]
 
@@ -490,7 +587,12 @@ class CompiledPipeline:
         """
         from .storage_spec import inferred_storage
 
-        return inferred_storage(self.transform, frames=self.frames, stride=self.stride, modality=self.modality)
+        return inferred_storage(
+            self.transform,
+            frames=self.frames,
+            stride=self.stride,
+            modality=self.modality,
+        )
 
     def draw(self, rng: np.random.Generator, shapes: Any) -> Any:
         return draw_root(self.transform, rng, shapes)
@@ -521,10 +623,14 @@ class CompiledPipeline:
         """Hot loop: execute all compiled ops using ONLY integer slot indexing (zero dict lookups)."""
         work = list(slots)
         work_origins = None if origins is None else list(origins)
-        _run_steps(self.steps, work, work_origins, params, i, is_compose=self.root_is_compose)
+        _run_steps(
+            self.steps, work, work_origins, params, i, is_compose=self.root_is_compose
+        )
         return work
 
-    def materialize(self, slots: list[Any], *, params_record: Any = None) -> dict[str, Any]:
+    def materialize(
+        self, slots: list[Any], *, params_record: Any = None
+    ) -> dict[str, Any]:
         """Boundary step: construct a plain Python output dict from the static output template."""
         out: dict[str, Any] = self.output_template.build(slots)
         if params_record is not None:
@@ -548,7 +654,9 @@ class CompiledPipeline:
             if isinstance(origin, Mapping):
                 for k, v in origin.items():
                     if k in self.slot_names:
-                        origins[self.slot_names.index(k)] = None if v is None else np.asarray(v, dtype=np.int64)
+                        origins[self.slot_names.index(k)] = (
+                            None if v is None else np.asarray(v, dtype=np.int64)
+                        )
             elif self.input_bindings:
                 origins[self.input_bindings[0][1]] = np.asarray(origin, dtype=np.int64)
         out_slots = self.run_slots(slots, params, i, origins=origins)
@@ -583,7 +691,10 @@ class CompiledPipeline:
             if params is None:
                 rng = np.random.default_rng() if rng is None else rng
                 per_shapes = [shapes_from_sample(self.transform, s) for s in samples]
-                shapes = {k: np.concatenate([ps[k] for ps in per_shapes], axis=0) for k in per_shapes[0]}
+                shapes = {
+                    k: np.concatenate([ps[k] for ps in per_shapes], axis=0)
+                    for k in per_shapes[0]
+                }
                 params = self.draw(rng, shapes)
         items = [
             self.execute_sample(
@@ -602,7 +713,11 @@ class CompiledPipeline:
         from .signatures import match_ops_signature
 
         raw = self.transform
-        ops_to_check = raw.ops if isinstance(raw, Compose) else ((raw,) if isinstance(raw, Op) else ())
+        ops_to_check = (
+            raw.ops
+            if isinstance(raw, Compose)
+            else ((raw,) if isinstance(raw, Op) else ())
+        )
         matched = match_ops_signature(ops_to_check) if ops_to_check else None
         if matched is not None:
             return matched[0]
@@ -618,7 +733,9 @@ class CompiledPipeline:
     def _unflat_patch_target_keys(self) -> set[str]:
         return unflat_patch_target_keys(self.transform)
 
-    def _shapes_from_batch_any_layout(self, batch: Mapping[str, Any]) -> dict[str, np.ndarray]:
+    def _shapes_from_batch_any_layout(
+        self, batch: Mapping[str, Any]
+    ) -> dict[str, np.ndarray]:
         """Infer ``(B, ndim)`` spatial shapes for both NCHW and NHWC batched tensors/arrays."""
         from ._paths import get_path, has_path
 
@@ -630,7 +747,11 @@ class CompiledPipeline:
                 for src in node.sources:
                     if src not in ndim_by_key and has_path(batch, src):
                         val = get_path(batch, src)
-                        sample0 = val[0] if (hasattr(val, "__len__") and len(val) > 0) else val
+                        sample0 = (
+                            val[0]
+                            if (hasattr(val, "__len__") and len(val) > 0)
+                            else val
+                        )
                         ndim_by_key[src] = node._spatial_ndim(sample0)
                         if node.ndim == 1:
                             timeline[src] = node
@@ -643,9 +764,19 @@ class CompiledPipeline:
                 out[k] = timeline[k]._batch_shapes(val, key=k)
             elif hasattr(val, "shape") and len(val.shape) > nd:
                 sh = val.shape
-                if nd == 2 and len(sh) == 4 and sh[-1] in (1, 3, 4) and sh[1] not in (1, 3, 4):
+                if (
+                    nd == 2
+                    and len(sh) == 4
+                    and sh[-1] in (1, 3, 4)
+                    and sh[1] not in (1, 3, 4)
+                ):
                     sp = (int(sh[1]), int(sh[2]))
-                elif nd == 2 and len(sh) == 5 and sh[-1] in (1, 3, 4) and sh[2] not in (1, 3, 4):
+                elif (
+                    nd == 2
+                    and len(sh) == 5
+                    and sh[-1] in (1, 3, 4)
+                    and sh[2] not in (1, 3, 4)
+                ):
                     sp = (int(sh[2]), int(sh[3]))
                 elif nd == 3 and len(sh) == 5 and sh[-1] <= 16 and sh[1] > 16:
                     sp = (int(sh[1]), int(sh[2]), int(sh[3]))
@@ -656,7 +787,9 @@ class CompiledPipeline:
                 return shapes_from_batch(self.transform, batch)
         return out
 
-    def _to_torch_nchw_batch(self, batch: Mapping[str, Any], modality: str | None) -> dict[str, Any]:
+    def _to_torch_nchw_batch(
+        self, batch: Mapping[str, Any], modality: str | None
+    ) -> dict[str, Any]:
         """Convert JAX/numpy arrays in ``batch`` into NCHW PyTorch tensors for reference fallback execution."""
         import torch
 
@@ -670,11 +803,26 @@ class CompiledPipeline:
             if is_jax_array(node) or isinstance(node, np.ndarray):
                 arr = np.ascontiguousarray(to_numpy(node))
                 t = torch.from_numpy(arr)
-                if modality == "vol3d" and t.ndim == 5 and t.shape[-1] <= 16 and t.shape[1] > 16:
+                if (
+                    modality == "vol3d"
+                    and t.ndim == 5
+                    and t.shape[-1] <= 16
+                    and t.shape[1] > 16
+                ):
                     t = t.permute(0, 4, 1, 2, 3).contiguous()
-                elif modality == "video" and t.ndim == 5 and t.shape[-1] in (1, 3, 4) and t.shape[2] not in (1, 3, 4):
+                elif (
+                    modality == "video"
+                    and t.ndim == 5
+                    and t.shape[-1] in (1, 3, 4)
+                    and t.shape[2] not in (1, 3, 4)
+                ):
                     t = t.permute(0, 1, 4, 2, 3).contiguous()
-                elif modality != "vol3d" and t.ndim == 4 and t.shape[-1] in (1, 3, 4) and t.shape[1] not in (1, 3, 4):
+                elif (
+                    modality != "vol3d"
+                    and t.ndim == 4
+                    and t.shape[-1] in (1, 3, 4)
+                    and t.shape[1] not in (1, 3, 4)
+                ):
                     t = t.permute(0, 3, 1, 2).contiguous()
                 return t
             return node
@@ -745,13 +893,28 @@ class CompiledPipeline:
             if eff_backend == "jax":
                 from .kernels.jax import convert_batch_to_jax_layout
 
-                mod = self._infer_modality_for_batch(batch) if isinstance(batch, Mapping) else None
-                work = self._to_torch_nchw_batch(batch, mod) if isinstance(batch, Mapping) else batch
-                out = self.execute_batch(work, params, origins=origins, rng=rng, record_params=record_params)
-                return convert_batch_to_jax_layout(
-                    out, eff_layout, modality=mod, unflat_patch_keys=self._unflat_patch_target_keys()
+                mod = (
+                    self._infer_modality_for_batch(batch)
+                    if isinstance(batch, Mapping)
+                    else None
                 )
-            return self.execute_batch(batch, params, origins=origins, rng=rng, record_params=record_params)
+                work = (
+                    self._to_torch_nchw_batch(batch, mod)
+                    if isinstance(batch, Mapping)
+                    else batch
+                )
+                out = self.execute_batch(
+                    work, params, origins=origins, rng=rng, record_params=record_params
+                )
+                return convert_batch_to_jax_layout(
+                    out,
+                    eff_layout,
+                    modality=mod,
+                    unflat_patch_keys=self._unflat_patch_target_keys(),
+                )
+            return self.execute_batch(
+                batch, params, origins=origins, rng=rng, record_params=record_params
+            )
 
         n = batch_size_of(batch)
         if params is None:
@@ -764,15 +927,23 @@ class CompiledPipeline:
 
         if not reference and self.transform.sources:
             if eff_backend == "jax":
-                fast_out = self._execute_fast(batch, params, n, rec, mod, device="jax", layout=eff_layout)
+                fast_out = self._execute_fast(
+                    batch, params, n, rec, mod, device="jax", layout=eff_layout
+                )
                 if fast_out is not None:
                     return fast_out
             else:
                 from ._paths import get_path
 
                 first_t = get_path(batch, self.transform.sources[0])
-                if mod is not None and hasattr(first_t, "ndim") and hasattr(first_t, "device"):
-                    fast_out = self._execute_fast(batch, params, n, rec, mod, device=str(first_t.device))
+                if (
+                    mod is not None
+                    and hasattr(first_t, "ndim")
+                    and hasattr(first_t, "device")
+                ):
+                    fast_out = self._execute_fast(
+                        batch, params, n, rec, mod, device=str(first_t.device)
+                    )
                     if fast_out is not None:
                         return self._apply_torch_layout(fast_out, eff_layout, mod)
 
@@ -810,8 +981,14 @@ class CompiledPipeline:
 
         # Preserve extra passthrough keys not bound at compile time (unless MultiView drops unused keys).
         mv = direct_multiview(self.transform)
-        consumed_roots = {s.split(".", 1)[0] for s in self.transform.sources} if mv is not None else set()
-        unused = {k: v for k, v in batch.items() if k != "_params" and k not in consumed_roots}
+        consumed_roots = (
+            {s.split(".", 1)[0] for s in self.transform.sources}
+            if mv is not None
+            else set()
+        )
+        unused = {
+            k: v for k, v in batch.items() if k != "_params" and k not in consumed_roots
+        }
         carry_unused(out, unused, mv)
         return self._apply_torch_layout(out, eff_layout, mod)
 
@@ -844,11 +1021,17 @@ class CompiledPipeline:
         )
         if out is not None and rec:
             p_rec = [self.transform.sample_params(params, i) for i in range(n)]
-            out["_params"] = [[p] for p in p_rec] if isinstance(self.transform, Op) else p_rec
+            out["_params"] = (
+                [[p] for p in p_rec] if isinstance(self.transform, Op) else p_rec
+            )
         return out
 
-    def _apply_torch_layout(self, batch: dict[str, Any], layout: str, modality: str | None) -> dict[str, Any]:
-        return apply_torch_layout(batch, layout, modality, self._unflat_patch_target_keys())
+    def _apply_torch_layout(
+        self, batch: dict[str, Any], layout: str, modality: str | None
+    ) -> dict[str, Any]:
+        return apply_torch_layout(
+            batch, layout, modality, self._unflat_patch_target_keys()
+        )
 
     def __call__(
         self,
@@ -951,11 +1134,17 @@ def compile_pipeline(
 
     if isinstance(node, MultiView) and not node.keep_unused:
         allowed_prefixes = set(node.names) if node.is_named else {node.target}
-        out_key_slots = [(k, s) for k, s in out_key_slots if k.split(".", 1)[0] in allowed_prefixes]
+        out_key_slots = [
+            (k, s) for k, s in out_key_slots if k.split(".", 1)[0] in allowed_prefixes
+        ]
 
     template = _build_nested_template(out_key_slots, list_prefixes=list_prefixes)
     bindings = tuple((parse_path(k), table.intern(k)) for k in req_inputs)
-    rec = getattr(node, "record_params", False) if record_params is None else bool(record_params)
+    rec = (
+        getattr(node, "record_params", False)
+        if record_params is None
+        else bool(record_params)
+    )
 
     return CompiledPipeline(
         transform=node,

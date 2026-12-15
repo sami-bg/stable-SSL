@@ -67,7 +67,10 @@ class CounterRng:
 
     def __init__(self, seed: int, epoch: int, positions: Any):
         self.positions = np.asarray(positions, dtype=np.int64)
-        key = _mix_int(_mix_int(_mix_int(int(seed) + 0x9E3779B97F4A7C15) ^ (int(epoch) & _MASK)) + _STREAM_TAG)
+        key = _mix_int(
+            _mix_int(_mix_int(int(seed) + 0x9E3779B97F4A7C15) ^ (int(epoch) & _MASK))
+            + _STREAM_TAG
+        )
         pos = self.positions.astype(np.uint64)
         self._base = _mix(np.uint64(key) + (pos + np.uint64(1)) * _GAMMA)
         self.counter = 0
@@ -81,7 +84,9 @@ class CounterRng:
             raise UnsupportedRngCall("scalar draws are not per-sample")
         shape = (int(size),) if np.isscalar(size) else tuple(int(v) for v in size)
         if not shape or shape[0] != self.n:
-            raise UnsupportedRngCall(f"size {size!r} does not lead with the batch axis ({self.n} samples)")
+            raise UnsupportedRngCall(
+                f"size {size!r} does not lead with the batch axis ({self.n} samples)"
+            )
         return shape
 
     def _u64(self, shape: tuple[int, ...]) -> np.ndarray:
@@ -92,23 +97,36 @@ class CounterRng:
         first = (self.counter << _SUB_BITS) + 1
         self.counter += 1
         if k == 1:
-            return _mix(self._base + np.uint64((first * 0x9E3779B97F4A7C15) & _MASK)).reshape(shape)
+            return _mix(
+                self._base + np.uint64((first * 0x9E3779B97F4A7C15) & _MASK)
+            ).reshape(shape)
         idx = np.uint64(first) + np.arange(k, dtype=np.uint64)
         return _mix(self._base[:, None] + idx[None, :] * _GAMMA).reshape(shape)
 
-    def random(self, size: Any = None, dtype: Any = np.float64, out: Any = None) -> np.ndarray:
+    def random(
+        self, size: Any = None, dtype: Any = np.float64, out: Any = None
+    ) -> np.ndarray:
         u = self._u64(self._shape(size))
         if np.dtype(dtype) == np.float32:
             return (u >> np.uint64(40)).astype(np.float32) * np.float32(_INV24)
         return (u >> np.uint64(11)).astype(np.float64) * _INV53
 
     def uniform(self, low: Any = 0.0, high: Any = 1.0, size: Any = None) -> np.ndarray:
-        low, high = np.asarray(low, dtype=np.float64), np.asarray(high, dtype=np.float64)
+        low, high = (
+            np.asarray(low, dtype=np.float64),
+            np.asarray(high, dtype=np.float64),
+        )
         return low + (high - low) * self.random(size)
 
-    def standard_normal(self, size: Any = None, dtype: Any = np.float64, out: Any = None) -> np.ndarray:
+    def standard_normal(
+        self, size: Any = None, dtype: Any = np.float64, out: Any = None
+    ) -> np.ndarray:
         shape = self._shape(size)
-        u = self.random((shape[0], 2 * int(np.prod(shape[1:], dtype=np.int64)))) if len(shape) > 1 else None
+        u = (
+            self.random((shape[0], 2 * int(np.prod(shape[1:], dtype=np.int64))))
+            if len(shape) > 1
+            else None
+        )
         if u is None:
             u = self.random((shape[0], 2))
         k = u.shape[1] // 2
@@ -119,7 +137,14 @@ class CounterRng:
     def normal(self, loc: Any = 0.0, scale: Any = 1.0, size: Any = None) -> np.ndarray:
         return np.asarray(loc) + np.asarray(scale) * self.standard_normal(size)
 
-    def integers(self, low: Any, high: Any = None, size: Any = None, dtype: Any = np.int64, endpoint: bool = False):
+    def integers(
+        self,
+        low: Any,
+        high: Any = None,
+        size: Any = None,
+        dtype: Any = np.int64,
+        endpoint: bool = False,
+    ):
         if high is None:
             low, high = 0, low
         low, high = np.asarray(low, dtype=np.int64), np.asarray(high, dtype=np.int64)
@@ -134,7 +159,9 @@ class CounterRng:
             off = u % span.astype(np.uint64)
         return (low + off.astype(np.int64)).astype(dtype, copy=False)
 
-    def choice(self, a: Any, size: Any = None, replace: bool = True, p: Any = None) -> np.ndarray:
+    def choice(
+        self, a: Any, size: Any = None, replace: bool = True, p: Any = None
+    ) -> np.ndarray:
         if not replace:
             raise UnsupportedRngCall("choice without replacement")
         items = None
@@ -146,7 +173,9 @@ class CounterRng:
             idx = self.integers(0, a, size)
         else:
             cum = np.cumsum(np.asarray(p, dtype=np.float64))
-            idx = np.minimum(np.searchsorted(cum / cum[-1], self.random(size), side="right"), a - 1).astype(np.int64)
+            idx = np.minimum(
+                np.searchsorted(cum / cum[-1], self.random(size), side="right"), a - 1
+            ).astype(np.int64)
         return idx if items is None else items[idx]
 
     def __getattr__(self, name: str) -> Any:
@@ -185,7 +214,9 @@ class SampleRngs:
     def generator(self, i: int) -> np.random.Generator:
         g = self._gens[i]
         if g is None:
-            g = self._gens[i] = sample_rng(self.seed, self.epoch, int(self.positions[i]))
+            g = self._gens[i] = sample_rng(
+                self.seed, self.epoch, int(self.positions[i])
+            )
         return g
 
     def draw(self, draw: Callable[[Any, Any], Any], shapes: Any) -> Any:
@@ -203,7 +234,9 @@ class SampleRngs:
         n = len(self)
         if n == 0:
             return draw(np.random.default_rng(0), _slice_shapes(shapes, 0, 0))
-        parts = [draw(self.generator(i), _slice_shapes(shapes, i, i + 1)) for i in range(n)]
+        parts = [
+            draw(self.generator(i), _slice_shapes(shapes, i, i + 1)) for i in range(n)
+        ]
         if n == 1:
             return parts[0]
         # Throwaway draws of 2 and 3 samples reveal which parameter leaves carry a batch axis (and which are batch
@@ -250,9 +283,14 @@ def merge_params(parts: list[Any], probe2: Any, probe3: Any) -> Any:
     """
     first = parts[0]
     if isinstance(first, Mapping):
-        return {k: merge_params([p[k] for p in parts], probe2[k], probe3[k]) for k in first}
+        return {
+            k: merge_params([p[k] for p in parts], probe2[k], probe3[k]) for k in first
+        }
     if isinstance(first, (list, tuple)) and len(probe2) == len(probe3) == len(first):
-        merged = [merge_params([p[j] for p in parts], probe2[j], probe3[j]) for j in range(len(first))]
+        merged = [
+            merge_params([p[j] for p in parts], probe2[j], probe3[j])
+            for j in range(len(first))
+        ]
         return merged if isinstance(first, list) else tuple(merged)
     if _leading(first) == 1 and _leading(probe2) == 2 and _leading(probe3) == 3:
         if isinstance(first, list):

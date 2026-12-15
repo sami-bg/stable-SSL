@@ -28,7 +28,11 @@ from .runners import (
 # ===============================================================================================================
 def _entry_kwargs(device: Any, layout: str | None, reference: bool) -> dict[str, Any]:
     """Keyword arguments every view-stage entry takes: JAX entries emit ``layout``, torch entries honour ``reference``."""
-    return {"layout": layout or "NHWC"} if normalize_device(device) == "jax" else {"reference": reference}
+    return (
+        {"layout": layout or "NHWC"}
+        if normalize_device(device) == "jax"
+        else {"reference": reference}
+    )
 
 
 def _select_branch(bp: BranchViewPlan, device: Any, reference: bool):
@@ -40,7 +44,9 @@ def _select_branch(bp: BranchViewPlan, device: Any, reference: bool):
     return sel.entry if sel.matched else None
 
 
-def branch_result(bp: BranchViewPlan, b_param: Any, res: Any, *, jax_out: bool = False) -> Any:
+def branch_result(
+    bp: BranchViewPlan, b_param: Any, res: Any, *, jax_out: bool = False
+) -> Any:
     """``res``, the output of a branch's fused entry, with the extras of its ``PatchMask``: the kept indices of an
     overwriting mask (``res`` holds the tokens), or, for a mask that keeps its source, the tokens it gathers from the
     dense ``res`` (written under its target, next to the source) and its indices. A bare tensor when there are none.
@@ -57,7 +63,9 @@ def branch_result(bp: BranchViewPlan, b_param: Any, res: Any, *, jax_out: bool =
     elif bp.patch_mask_idx is not None and bp.extra_targets:
         pm = bp.ops[bp.patch_mask_idx]
         out = set_path({}, bp.targets[0], res)
-        extras = pm.extra_outputs_batch(p_list[bp.patch_mask_idx], np.empty(0) if jax_out else res)
+        extras = pm.extra_outputs_batch(
+            p_list[bp.patch_mask_idx], np.empty(0) if jax_out else res
+        )
     else:
         return res
     if jax_out:
@@ -99,7 +107,9 @@ def execute_view_fast_canvas(
         launches = None
     else:
         if launches is None and _on_cuda(pixels):
-            launches = prepare_view_launches(canvas, view_plan, params, base_boxes=base_boxes)
+            launches = prepare_view_launches(
+                canvas, view_plan, params, base_boxes=base_boxes
+            )
         if launches is not None:
             launches = launches.to(pixels.device)
 
@@ -119,13 +129,19 @@ def execute_view_fast_canvas(
         return res if res is None else branch_result(bp, params, res, jax_out=jax_out)
 
     results: list[Any] = []
-    for i, (entry, bp, b_param) in enumerate(zip(entries, view_plan.branches, params["branches"])):
+    for i, (entry, bp, b_param) in enumerate(
+        zip(entries, view_plan.branches, params["branches"])
+    ):
         extra = {} if launches is None else {"launch": launches.launch(i)}
         res = entry.fn(canvas, bp, b_param, base_boxes=base_boxes, **kw, **extra)
         if res is None:
             return None
         results.append(branch_result(bp, b_param, res, jax_out=jax_out))
-    return dict(zip(view_plan.branch_names, results)) if view_plan.is_named_multiview else results
+    return (
+        dict(zip(view_plan.branch_names, results))
+        if view_plan.is_named_multiview
+        else results
+    )
 
 
 def prepare_view_launches(
@@ -150,7 +166,11 @@ def prepare_view_launches(
         branch_params = list(params["branches"])
     parts = []
     for bp, b_param in zip(view_plan.branches, branch_params):
-        if bp is None or bp.whole_batch or not canvas_branch_supported(geometry.channels, bp):
+        if (
+            bp is None
+            or bp.whole_batch
+            or not canvas_branch_supported(geometry.channels, bp)
+        ):
             return None
         parts.append(make_view_launch_parts(bp, b_param, geometry, base_boxes))
     return pack_launches(parts)
@@ -187,18 +207,28 @@ def execute_view_fast_dict(
         to_jax_batch = to_jax_array
     kw = _entry_kwargs(device, layout, reference)
 
-    def _run_whole_batch(bp: BranchViewPlan, b_param: Any, entry: Any) -> dict[str, Any]:
+    def _run_whole_batch(
+        bp: BranchViewPlan, b_param: Any, entry: Any
+    ) -> dict[str, Any]:
         if bp.signature == ("img2d.paired_spatial",):
             return to_jax_batch(entry.fn(batch, bp, b_param, **kw))
         if bp.gather is not None:
             b_param = b_param[: len(bp.ops)]
         n_trailing = len(bp.trailing_indices)
         if not n_trailing:
-            return to_jax_batch(entry.fn(batch, bp.ops, b_param, is_single_op=bp.is_single_op, **kw))
+            return to_jax_batch(
+                entry.fn(batch, bp.ops, b_param, is_single_op=bp.is_single_op, **kw)
+            )
         n_native = len(bp.ops) - n_trailing
-        native = entry.fn(batch, bp.ops[:n_native], b_param[:n_native], is_single_op=False, **kw)
+        native = entry.fn(
+            batch, bp.ops[:n_native], b_param[:n_native], is_single_op=False, **kw
+        )
         return run_trailing_whole_batch(
-            to_jax_batch(native), bp.ops[n_native:], b_param[n_native:], jax_out=jax_out, reference=reference
+            to_jax_batch(native),
+            bp.ops[n_native:],
+            b_param[n_native:],
+            jax_out=jax_out,
+            reference=reference,
         )
 
     def _run_branch_dict(bp: BranchViewPlan, b_param: Any) -> dict[str, Any] | None:
@@ -207,7 +237,11 @@ def execute_view_fast_dict(
             return None
         if bp.whole_batch:
             out_b = _run_whole_batch(bp, b_param, entry)
-            return out_b if bp.gather is None else branch_result(bp, b_param, out_b, jax_out=jax_out)
+            return (
+                out_b
+                if bp.gather is None
+                else branch_result(bp, b_param, out_b, jax_out=jax_out)
+            )
         res = entry.fn(get_path(batch, bp.sources[0]), bp, b_param, **kw)
         if res is None:
             return None
@@ -237,7 +271,11 @@ def execute_view_fast_dict(
         branch_dicts.append(bd)
 
     unused = (
-        {k: to_jax_batch(v) for k, v in batch.items() if k not in consumed_roots and k != "_params"}
+        {
+            k: to_jax_batch(v)
+            for k, v in batch.items()
+            if k not in consumed_roots and k != "_params"
+        }
         if keep_unused
         else {}
     )
@@ -314,4 +352,6 @@ def register_view_fast_paths() -> None:
     ]
 
     for codec, sig, name, fn, approx in specs:
-        register_view_torch(codec, sig, name, fn, approximate=approx, cuda_ok=cuda_triton_available)
+        register_view_torch(
+            codec, sig, name, fn, approximate=approx, cuda_ok=cuda_triton_available
+        )

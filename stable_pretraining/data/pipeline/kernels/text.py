@@ -100,12 +100,20 @@ def _run_op_fast(
     if isinstance(op, TokenWindow):
         out = fast_window(op, xs, p, key=key, use_compile=use_compile)
         extras: tuple[Any, ...] = ()
-        if op.attention_mask_target is not None and (key is None or key == op.sources[0]):
-            batch_t_ax = _resolve_time_axis(xs.ndim, op._time_axis_for(key), batched=True)
-            valid_lens = np.full(xs.shape[0], min(int(xs.shape[batch_t_ax]), op.length), dtype=np.int64)
+        if op.attention_mask_target is not None and (
+            key is None or key == op.sources[0]
+        ):
+            batch_t_ax = _resolve_time_axis(
+                xs.ndim, op._time_axis_for(key), batched=True
+            )
+            valid_lens = np.full(
+                xs.shape[0], min(int(xs.shape[batch_t_ax]), op.length), dtype=np.int64
+            )
             lead_mid = tuple(xs.shape[1:batch_t_ax])
             extras = (
-                _make_attention_mask_batch(valid_lens, op.length, op.pad_side, lead_mid=lead_mid, device=device),
+                _make_attention_mask_batch(
+                    valid_lens, op.length, op.pad_side, lead_mid=lead_mid, device=device
+                ),
             )
         return out, extras
 
@@ -138,7 +146,15 @@ def _run_op_fast(
         seeds_t = torch.as_tensor(p["seed"], dtype=torch.int64, device=device)
         fn = maybe_compile(
             _batch_span_mask_kernel,
-            ("span_mask", dev_tag, xs.ndim, seq_ax, op._replace_probs, op._all_special_ids, op.max_span_length),
+            (
+                "span_mask",
+                dev_tag,
+                xs.ndim,
+                seq_ax,
+                op._replace_probs,
+                op._all_special_ids,
+                op.max_span_length,
+            ),
             use_compile=use_compile,
         )
         masked, labels, selected = fn(
@@ -185,7 +201,9 @@ def tokens_window_mask(
     for op, p in zip(ops, p_list):
         collected_extras: tuple[Any, ...] = ()
         for idx, (src, tgt) in enumerate(zip(op.sources, op.targets)):
-            res, extras = _run_op_fast(op, get_path(out, src), p, key=src, use_compile=compile)
+            res, extras = _run_op_fast(
+                op, get_path(out, src), p, key=src, use_compile=compile
+            )
             out = set_path(out, tgt, res)
             if idx == 0 and extras:
                 collected_extras = extras

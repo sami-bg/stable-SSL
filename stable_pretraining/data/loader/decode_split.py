@@ -57,13 +57,21 @@ def check_cpu_decode_fraction(value) -> float | str:
     """``value`` as ``cpu_decode_fraction`` means it: a float in ``[0, 1]`` or ``"auto"``."""
     if isinstance(value, str):
         if value != "auto":
-            raise ValueError(f"cpu_decode_fraction must be a share in [0, 1] or 'auto', got {value!r}")
+            raise ValueError(
+                f"cpu_decode_fraction must be a share in [0, 1] or 'auto', got {value!r}"
+            )
         return value
-    if isinstance(value, bool) or not isinstance(value, (int, float, np.integer, np.floating)):
-        raise ValueError(f"cpu_decode_fraction must be a share in [0, 1] or 'auto', got {value!r}")
+    if isinstance(value, bool) or not isinstance(
+        value, (int, float, np.integer, np.floating)
+    ):
+        raise ValueError(
+            f"cpu_decode_fraction must be a share in [0, 1] or 'auto', got {value!r}"
+        )
     share = float(value)
     if not 0.0 <= share <= 1.0:
-        raise ValueError(f"cpu_decode_fraction must be a share in [0, 1] or 'auto', got {value!r}")
+        raise ValueError(
+            f"cpu_decode_fraction must be a share in [0, 1] or 'auto', got {value!r}"
+        )
     return share
 
 
@@ -101,11 +109,15 @@ class DecodeSplit:
         phase = float(np.random.default_rng([self.seed, epoch, 0xDEC0DE]).random())
         return (self.step(b, cursor) * _PHI + phase) % 1.0
 
-    def cpu(self, b: int, *, epoch: int, cursor: int, share: float | None = None) -> bool:
+    def cpu(
+        self, b: int, *, epoch: int, cursor: int, share: float | None = None
+    ) -> bool:
         """Whether batch ``b`` is decoded by a CPU worker: its point is below the share (the fixed one, or for an
         adaptive split the ``share`` the pacer currently asks for).
         """
-        want = self.share if self.share is not None else (0.0 if share is None else share)
+        want = (
+            self.share if self.share is not None else (0.0 if share is None else share)
+        )
         if want <= 0.0:
             return False
         if want >= 1.0:
@@ -142,9 +154,21 @@ class OffloadPacer:
     """
 
     def __init__(
-        self, *, window: int = 8, up: float = 0.1, down: float = 0.5, starved: float = 0.1, busy: float = 0.5
+        self,
+        *,
+        window: int = 8,
+        up: float = 0.1,
+        down: float = 0.5,
+        starved: float = 0.1,
+        busy: float = 0.5,
     ):
-        self.window, self.up, self.down, self.starved, self.busy = window, up, down, starved, busy
+        self.window, self.up, self.down, self.starved, self.busy = (
+            window,
+            up,
+            down,
+            starved,
+            busy,
+        )
         self.share = 0.0
         self.begin()
 

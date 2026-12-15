@@ -65,7 +65,9 @@ class RandAugment(_Warp):
         if self.num_ops < 1:
             raise ValueError(f"num_ops must be at least 1, got {self.num_ops}")
         if not 0 <= self.magnitude < self.num_magnitude_bins:
-            raise ValueError(f"magnitude must be in [0, {self.num_magnitude_bins}), got {self.magnitude}")
+            raise ValueError(
+                f"magnitude must be in [0, {self.num_magnitude_bins}), got {self.magnitude}"
+            )
 
     def _strength(self, name: str, hw: np.ndarray) -> np.ndarray | float:
         """The magnitude of ``name`` at ``self.magnitude``; ``hw`` is ``(m, 2)`` image sizes for the translations."""
@@ -77,7 +79,9 @@ class RandAugment(_Warp):
         if name in _FACTOR:
             return _ramp(0.0, 0.9, bins, k)
         if name == "Posterize":
-            return float(8 - np.round(np.arange(bins) / ((bins - 1) / 4)).astype(int)[k])
+            return float(
+                8 - np.round(np.arange(bins) / ((bins - 1) / 4)).astype(int)[k]
+            )
         if name == "Solarize":
             return _ramp(1.0, 0.0, bins, k)
         side = hw[:, 1] if name == "TranslateX" else hw[:, 0]
@@ -93,18 +97,34 @@ class RandAugment(_Warp):
         hw = np.broadcast_to(np.array([h, w], np.float64), (len(pick), 2))
         strength = strength_sign * np.select(
             [op <= 2, op == 3, op == 4],
-            [self._strength("ShearX", hw), self._strength("TranslateX", hw), self._strength("TranslateY", hw)],
+            [
+                self._strength("ShearX", hw),
+                self._strength("TranslateX", hw),
+                self._strength("TranslateY", hw),
+            ],
             self._strength("Rotate", hw),
         )
-        shift = np.stack((np.where(op == 3, np.trunc(strength), 0.0), np.where(op == 4, np.trunc(strength), 0.0)), 1)
-        shear = np.degrees(np.arctan(strength))[:, None] * np.stack((op == 1, op == 2), 1)
+        shift = np.stack(
+            (
+                np.where(op == 3, np.trunc(strength), 0.0),
+                np.where(op == 4, np.trunc(strength), 0.0),
+            ),
+            1,
+        )
+        shear = np.degrees(np.arctan(strength))[:, None] * np.stack(
+            (op == 1, op == 2), 1
+        )
         corner = np.where((op <= 2)[:, None], -hw[:, ::-1] / 2.0, 0.0)
         geometric = (op >= 1) & (op <= len(_GEOMETRIC))
         matrix = np.tile(np.eye(3, dtype=np.float32), (len(pick), 1, 1))
-        matrix[geometric] = inverse_affine(np.where(op == 5, -strength, 0.0), shift, 1.0, shear, corner)[geometric]
+        matrix[geometric] = inverse_affine(
+            np.where(op == 5, -strength, 0.0), shift, 1.0, shear, corner
+        )[geometric]
         return matrix
 
-    def draw(self, rng: np.random.Generator, shapes: np.ndarray) -> dict[str, np.ndarray]:
+    def draw(
+        self, rng: np.random.Generator, shapes: np.ndarray
+    ) -> dict[str, np.ndarray]:
         n, rounds = len(shapes), self.num_ops
         pick = rng.integers(0, 2 * len(_OPS), (n, rounds))
         sizes = np.asarray(shapes)
@@ -115,7 +135,11 @@ class RandAugment(_Warp):
             for size in np.unique(sizes, axis=0):
                 rows = (sizes == size).all(1)
                 matrix[rows] = self._matrices(*(int(v) for v in size))[pick[rows]]
-        return {"op": pick >> 1, "sign": np.where(pick & 1, -1.0, 1.0), "matrix": matrix}
+        return {
+            "op": pick >> 1,
+            "sign": np.where(pick & 1, -1.0, 1.0),
+            "matrix": matrix,
+        }
 
     def _meta(self, params) -> np.ndarray:
         """``(B, rounds, 8)`` float32 ``(op, factor, a, b, c, d, e, f)`` of every image and round: its op id, the
@@ -125,7 +149,12 @@ class RandAugment(_Warp):
         factor = 1.0 + params["sign"] * self._strength("Brightness", None)
         shape = (*op.shape, 1)
         return np.concatenate(
-            (op.reshape(shape), factor.reshape(shape), matrix[..., :2, :].reshape(*op.shape, 6)), -1
+            (
+                op.reshape(shape),
+                factor.reshape(shape),
+                matrix[..., :2, :].reshape(*op.shape, 6),
+            ),
+            -1,
         ).astype(np.float32)
 
     def device_arrays(self, params):
@@ -134,7 +163,9 @@ class RandAugment(_Warp):
     def _apply(self, ns, sub, name: str, factor):
         """``name`` on the images ``sub``; ``factor`` is the ``1 +/- strength`` of each, for the four factor ops."""
         if name in _FACTOR:
-            return getattr(ns, {"Color": "saturation"}.get(name, name.lower()))(sub, factor)
+            return getattr(ns, {"Color": "saturation"}.get(name, name.lower()))(
+                sub, factor
+            )
         if name == "Posterize":
             return ns.posterize(sub, int(self._strength(name, None)))
         if name == "Solarize":
@@ -162,15 +193,28 @@ class RandAugment(_Warp):
             order = np.argsort(op, kind="stable")
             edge = np.searchsorted(op[order], np.arange(len(_OPS) + 1))
             factor = 1.0 + params["sign"][order, r] * self._strength("Brightness", None)
-            index, factors = ns.lift(order, cur), ns.lift(factor.astype(np.float32), cur)
+            index, factors = (
+                ns.lift(order, cur),
+                ns.lift(factor.astype(np.float32), cur),
+            )
             for lo, hi in _GROUPS:
                 start, stop = edge[lo], edge[hi]
-                step = ns.block_images(cur, CPU_BLOCK_BYTES) if lo == 1 else max(stop - start, 1)
+                step = (
+                    ns.block_images(cur, CPU_BLOCK_BYTES)
+                    if lo == 1
+                    else max(stop - start, 1)
+                )
                 for a in range(start, stop, step):
                     b = min(a + step, stop)
                     sub, rows = ns.take(cur, index[a:b]), order[a:b]
                     if lo == 1:
-                        new = ns.warp(sub, params["matrix"][rows, r], self.interpolation, self.fill, None)
+                        new = ns.warp(
+                            sub,
+                            params["matrix"][rows, r],
+                            self.interpolation,
+                            self.fill,
+                            None,
+                        )
                     else:
                         new = self._apply(ns, sub, _OPS[lo], factors[a:b])
                     cur = ns.put(cur, index[a:b], new, inplace=True)

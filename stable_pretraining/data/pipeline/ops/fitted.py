@@ -48,11 +48,17 @@ def _extract_fit_array(
             return _extract_fit_array(data["array"], None, channel_axis=channel_axis)
         if column is None:
             raise ValueError("column must be specified when fitting from a mapping")
-        return _extract_fit_array(get_path(data, column), None, channel_axis=channel_axis)
+        return _extract_fit_array(
+            get_path(data, column), None, channel_axis=channel_axis
+        )
     if isinstance(data, Iterable):
         items: list[np.ndarray] = []
         for row in data:
-            val = get_path(row, column) if (column is not None and isinstance(row, Mapping)) else row
+            val = (
+                get_path(row, column)
+                if (column is not None and isinstance(row, Mapping))
+                else row
+            )
             items.append(_to_fit_numpy(val))
         if not items:
             raise ValueError("Cannot fit FittedOp on empty data")
@@ -68,7 +74,10 @@ def _extract_fit_array(
         shapes = {it.shape for it in items}
         if len(shapes) == 1:
             return np.stack(items, axis=0)
-        if all(it.ndim >= 1 for it in items) and len({it.shape[1:] for it in items}) == 1:
+        if (
+            all(it.ndim >= 1 for it in items)
+            and len({it.shape[1:] for it in items}) == 1
+        ):
             return np.concatenate(items, axis=0)
         raise ValueError(f"Incompatible shapes for FittedOp.fit(): {sorted(shapes)}")
     raise TypeError(f"Unsupported data type for FittedOp.fit(): {type(data).__name__}")
@@ -110,7 +119,12 @@ class FittedOp(Op):
     ndim = 1
     modalities = ("series", "audio")
 
-    def __init__(self, *, source: str | Sequence[str] | None = None, target: str | Sequence[str] | None = None):
+    def __init__(
+        self,
+        *,
+        source: str | Sequence[str] | None = None,
+        target: str | Sequence[str] | None = None,
+    ):
         self.source = source  # type: ignore[assignment]
         self.target = target  # type: ignore[assignment]
         self._validate_keys()
@@ -122,7 +136,9 @@ class FittedOp(Op):
 
     def _require_fitted(self) -> None:
         if not self._fitted:
-            raise RuntimeError(f"{type(self).__name__} must be fitted via .fit(...) before apply() or inverse()")
+            raise RuntimeError(
+                f"{type(self).__name__} must be fitted via .fit(...) before apply() or inverse()"
+            )
 
     def fit(self, data: Any, *, column: str | None = None) -> FittedOp:
         raise NotImplementedError
@@ -156,7 +172,11 @@ class FittedOp(Op):
             x = x["array"]
         if not hasattr(x, "shape"):
             arr = np.asarray(x)
-            return np.ones((1, 1), dtype=np.int64) if arr.ndim == 0 else np.array([[arr.shape[0]]], dtype=np.int64)
+            return (
+                np.ones((1, 1), dtype=np.int64)
+                if arr.ndim == 0
+                else np.array([[arr.shape[0]]], dtype=np.int64)
+            )
         if len(x.shape) == 0:
             return np.ones((1, 1), dtype=np.int64)
         return np.array([[int(x.shape[0])]], dtype=np.int64)
@@ -167,7 +187,11 @@ class FittedOp(Op):
         if hasattr(xs, "shape"):
             t = int(xs.shape[1]) if len(xs.shape) > 1 else 1
             return np.full((b, 1), t, dtype=np.int64)
-        return np.concatenate([self._sample_shape(v) for v in xs], axis=0) if b > 0 else np.zeros((0, 1), np.int64)
+        return (
+            np.concatenate([self._sample_shape(v) for v in xs], axis=0)
+            if b > 0
+            else np.zeros((0, 1), np.int64)
+        )
 
     def __call__(
         self,
@@ -177,7 +201,9 @@ class FittedOp(Op):
         record_params: bool = False,
     ) -> Any:
         self._require_fitted()
-        if isinstance(sample, Mapping) and not ("array" in sample and "sample_rate" in sample):
+        if isinstance(sample, Mapping) and not (
+            "array" in sample and "sample_rate" in sample
+        ):
             return self.apply_sample(sample, {}, 0, record_params=record_params)
         return self.apply(sample, {}, 0)
 
@@ -221,7 +247,9 @@ class ZScoreScaler(FittedOp):
         std_arr = np.asarray(std, dtype=np.float64)
         all_nan = ~np.isfinite(mean_arr) | ~np.isfinite(std_arr)
         self.mean_ = np.where(all_nan, 0.0, mean_arr).astype(np.float64)
-        self.scale_ = np.where(all_nan, 1.0, np.maximum(std_arr, self.eps)).astype(np.float64)
+        self.scale_ = np.where(all_nan, 1.0, np.maximum(std_arr, self.eps)).astype(
+            np.float64
+        )
         self._fitted = True
         return self
 
@@ -230,7 +258,9 @@ class ZScoreScaler(FittedOp):
         assert self.mean_ is not None and self.scale_ is not None
         if isinstance(x, Mapping) and "array" in x and "sample_rate" in x:
             return {
-                "array": self._transform_tensor(x["array"], invert=invert, batched=batched),
+                "array": self._transform_tensor(
+                    x["array"], invert=invert, batched=batched
+                ),
                 "sample_rate": x["sample_rate"],
             }
         if isinstance(x, (int, float, np.number)):
@@ -239,19 +269,27 @@ class ZScoreScaler(FittedOp):
             v = float(x)
             return v * s_val + m_val if invert else (v - m_val) / s_val
         if isinstance(x, np.ndarray):
-            t = x.astype(np.float32, copy=False) if not np.issubdtype(x.dtype, np.floating) else x
-            m = _reshape_channel_stat(self.mean_, tuple(t.shape), self.channel_axis, batched=batched).astype(
-                t.dtype, copy=False
+            t = (
+                x.astype(np.float32, copy=False)
+                if not np.issubdtype(x.dtype, np.floating)
+                else x
             )
-            s = _reshape_channel_stat(self.scale_, tuple(t.shape), self.channel_axis, batched=batched).astype(
-                t.dtype, copy=False
-            )
+            m = _reshape_channel_stat(
+                self.mean_, tuple(t.shape), self.channel_axis, batched=batched
+            ).astype(t.dtype, copy=False)
+            s = _reshape_channel_stat(
+                self.scale_, tuple(t.shape), self.channel_axis, batched=batched
+            ).astype(t.dtype, copy=False)
             return t * s + m if invert else (t - m) / s
         import torch
 
         t = x if x.is_floating_point() else x.float()
-        m_np = _reshape_channel_stat(self.mean_, tuple(t.shape), self.channel_axis, batched=batched)
-        s_np = _reshape_channel_stat(self.scale_, tuple(t.shape), self.channel_axis, batched=batched)
+        m_np = _reshape_channel_stat(
+            self.mean_, tuple(t.shape), self.channel_axis, batched=batched
+        )
+        s_np = _reshape_channel_stat(
+            self.scale_, tuple(t.shape), self.channel_axis, batched=batched
+        )
         m = torch.as_tensor(m_np, dtype=t.dtype, device=t.device)
         s = torch.as_tensor(s_np, dtype=t.dtype, device=t.device)
         return t * s + m if invert else (t - m) / s
@@ -259,7 +297,9 @@ class ZScoreScaler(FittedOp):
     def apply(self, x, params, i, origin=None, *, key=None, interpolation=None):
         return self._transform_tensor(x, invert=False, batched=False)
 
-    def apply_batch_tensor(self, xs, params, origins=None, *, key=None, interpolation=None):
+    def apply_batch_tensor(
+        self, xs, params, origins=None, *, key=None, interpolation=None
+    ):
         return self._transform_tensor(xs, invert=False, batched=True)
 
     def inverse(self, x: Any) -> Any:
@@ -267,7 +307,9 @@ class ZScoreScaler(FittedOp):
         if isinstance(x, Mapping) and not ("array" in x and "sample_rate" in x):
             out = dict(x)
             for tgt in self.targets:
-                out = set_path(out, tgt, self._transform_tensor(get_path(x, tgt), invert=True))
+                out = set_path(
+                    out, tgt, self._transform_tensor(get_path(x, tgt), invert=True)
+                )
             return out
         return self._transform_tensor(x, invert=True)
 
@@ -288,7 +330,9 @@ class ZScoreScaler(FittedOp):
         self.eps = float(state.get("eps", self.eps))
         if "axis" in state:
             ax = state["axis"]
-            self.axis = tuple(int(v) for v in ax) if isinstance(ax, (list, tuple)) else int(ax)
+            self.axis = (
+                tuple(int(v) for v in ax) if isinstance(ax, (list, tuple)) else int(ax)
+            )
         if "channel_axis" in state:
             ca = state["channel_axis"]
             self.channel_axis = None if ca is None else int(ca)
@@ -350,7 +394,9 @@ class PercentileScaler(FittedOp):
         qh_arr = np.asarray(qh, dtype=np.float64)
         all_nan = ~np.isfinite(ql_arr) | ~np.isfinite(qh_arr)
         self.q_low_ = np.where(all_nan, 0.0, ql_arr).astype(np.float64)
-        self.scale_ = np.where(all_nan, 1.0, np.maximum(qh_arr - ql_arr, self.eps)).astype(np.float64)
+        self.scale_ = np.where(
+            all_nan, 1.0, np.maximum(qh_arr - ql_arr, self.eps)
+        ).astype(np.float64)
         self._fitted = True
         return self
 
@@ -359,7 +405,9 @@ class PercentileScaler(FittedOp):
         assert self.q_low_ is not None and self.scale_ is not None
         if isinstance(x, Mapping) and "array" in x and "sample_rate" in x:
             return {
-                "array": self._transform_tensor(x["array"], invert=invert, batched=batched),
+                "array": self._transform_tensor(
+                    x["array"], invert=invert, batched=batched
+                ),
                 "sample_rate": x["sample_rate"],
             }
         lo_out, hi_out = self.out_range
@@ -373,13 +421,17 @@ class PercentileScaler(FittedOp):
             y = (v - ql_val) / sc_val * span + lo_out
             return float(np.clip(y, lo_out, hi_out)) if self.clip else y
         if isinstance(x, np.ndarray):
-            t = x.astype(np.float32, copy=False) if not np.issubdtype(x.dtype, np.floating) else x
-            ql = _reshape_channel_stat(self.q_low_, tuple(t.shape), self.channel_axis, batched=batched).astype(
-                t.dtype, copy=False
+            t = (
+                x.astype(np.float32, copy=False)
+                if not np.issubdtype(x.dtype, np.floating)
+                else x
             )
-            sc = _reshape_channel_stat(self.scale_, tuple(t.shape), self.channel_axis, batched=batched).astype(
-                t.dtype, copy=False
-            )
+            ql = _reshape_channel_stat(
+                self.q_low_, tuple(t.shape), self.channel_axis, batched=batched
+            ).astype(t.dtype, copy=False)
+            sc = _reshape_channel_stat(
+                self.scale_, tuple(t.shape), self.channel_axis, batched=batched
+            ).astype(t.dtype, copy=False)
             if invert:
                 return (t - lo_out) / span * sc + ql
             y = (t - ql) / sc * span + lo_out
@@ -387,8 +439,12 @@ class PercentileScaler(FittedOp):
         import torch
 
         t = x if x.is_floating_point() else x.float()
-        ql_np = _reshape_channel_stat(self.q_low_, tuple(t.shape), self.channel_axis, batched=batched)
-        sc_np = _reshape_channel_stat(self.scale_, tuple(t.shape), self.channel_axis, batched=batched)
+        ql_np = _reshape_channel_stat(
+            self.q_low_, tuple(t.shape), self.channel_axis, batched=batched
+        )
+        sc_np = _reshape_channel_stat(
+            self.scale_, tuple(t.shape), self.channel_axis, batched=batched
+        )
         ql = torch.as_tensor(ql_np, dtype=t.dtype, device=t.device)
         sc = torch.as_tensor(sc_np, dtype=t.dtype, device=t.device)
         if invert:
@@ -399,7 +455,9 @@ class PercentileScaler(FittedOp):
     def apply(self, x, params, i, origin=None, *, key=None, interpolation=None):
         return self._transform_tensor(x, invert=False, batched=False)
 
-    def apply_batch_tensor(self, xs, params, origins=None, *, key=None, interpolation=None):
+    def apply_batch_tensor(
+        self, xs, params, origins=None, *, key=None, interpolation=None
+    ):
         return self._transform_tensor(xs, invert=False, batched=True)
 
     def inverse(self, x: Any) -> Any:
@@ -407,7 +465,9 @@ class PercentileScaler(FittedOp):
         if isinstance(x, Mapping) and not ("array" in x and "sample_rate" in x):
             out = dict(x)
             for tgt in self.targets:
-                out = set_path(out, tgt, self._transform_tensor(get_path(x, tgt), invert=True))
+                out = set_path(
+                    out, tgt, self._transform_tensor(get_path(x, tgt), invert=True)
+                )
             return out
         return self._transform_tensor(x, invert=True)
 
@@ -436,7 +496,9 @@ class PercentileScaler(FittedOp):
         self.eps = float(state.get("eps", self.eps))
         if "axis" in state:
             ax = state["axis"]
-            self.axis = tuple(int(v) for v in ax) if isinstance(ax, (list, tuple)) else int(ax)
+            self.axis = (
+                tuple(int(v) for v in ax) if isinstance(ax, (list, tuple)) else int(ax)
+            )
         if "channel_axis" in state:
             ca = state["channel_axis"]
             self.channel_axis = None if ca is None else int(ca)
@@ -444,7 +506,14 @@ class PercentileScaler(FittedOp):
         return self
 
     def signature(self) -> tuple:
-        return ("PercentileScaler", self.low, self.high, self.out_range, self.clip, self.channel_axis)
+        return (
+            "PercentileScaler",
+            self.low,
+            self.high,
+            self.out_range,
+            self.clip,
+            self.channel_axis,
+        )
 
     def __repr__(self) -> str:
         return (

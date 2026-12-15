@@ -67,7 +67,9 @@ def _assert_equal_tree(a, b, atol=1e-5):
 def test_compiled_hot_loop_does_zero_dict_lookups():
     interp_proxy = CountingMapping({"image": "bilinear", "mask": "nearest"})
     tf = T.Compose(
-        T.RandomResizedCrop(48, scale=(0.3, 1.0), source=["image", "mask"], interpolation=interp_proxy),
+        T.RandomResizedCrop(
+            48, scale=(0.3, 1.0), source=["image", "mask"], interpolation=interp_proxy
+        ),
         T.Flip(p=0.5, source=["image", "mask"]),
         T.ColorJitter(0.4, 0.4, 0.2, 0.1, p=0.8, source="image"),
         T.Grayscale(p=0.2, source="image"),
@@ -85,14 +87,21 @@ def test_compiled_hot_loop_does_zero_dict_lookups():
     for s in wrapped:
         assert s.getitem_count == 3  # image, mask, label
 
-    shapes = {"image": np.tile([[96, 128]], (batch_size, 1)), "mask": np.tile([[96, 128]], (batch_size, 1))}
+    shapes = {
+        "image": np.tile([[96, 128]], (batch_size, 1)),
+        "mask": np.tile([[96, 128]], (batch_size, 1)),
+    }
     params = compiled.draw(np.random.default_rng(77), shapes)
 
     # Hot loop: operates purely on flat integer-indexed lists. Zero dict lookups on samples or interpolation.
-    out_batch_slots = [compiled.run_slots(batch_slots[i], params, i) for i in range(batch_size)]
+    out_batch_slots = [
+        compiled.run_slots(batch_slots[i], params, i) for i in range(batch_size)
+    ]
     for s in wrapped:
         assert s.getitem_count == 3  # zero additional sample lookups during hot loop
-    assert interp_proxy.getitem_count == interp_lookups_after_compile  # zero interpolation dict lookups
+    assert (
+        interp_proxy.getitem_count == interp_lookups_after_compile
+    )  # zero interpolation dict lookups
 
     # Materialize outputs and verify exact match with uncompiled dict execution.
     for i in range(batch_size):
@@ -110,7 +119,13 @@ def test_slot_compiler_handles_multiview_sparse_patches_and_dotted_paths():
                 T.Flip(p=0.5, source="video"),
                 T.ColorJitter(0.4, 0.4, 0.2, 0.1, p=0.8, source="video"),
                 T.Normalize(source="video"),
-                T.PatchMask(patch_size=16, keep_ratio=0.25, source="video", target="patches", mask_target="patch_idx"),
+                T.PatchMask(
+                    patch_size=16,
+                    keep_ratio=0.25,
+                    source="video",
+                    target="patches",
+                    mask_target="patch_idx",
+                ),
             ),
             "local": T.Compose(
                 T.RandomResizedCrop(32, scale=(0.1, 0.4), source="video"),
@@ -122,7 +137,10 @@ def test_slot_compiler_handles_multiview_sparse_patches_and_dotted_paths():
     )
     compiled = levjepa.compile(input_keys=["video", "label"])
     g = torch.Generator().manual_seed(4)
-    sample = {"video": torch.randint(0, 256, (3, 96, 128), generator=g, dtype=torch.uint8), "label": 9}
+    sample = {
+        "video": torch.randint(0, 256, (3, 96, 128), generator=g, dtype=torch.uint8),
+        "label": 9,
+    }
 
     shapes = {"video": np.array([[96, 128]])}
     params = levjepa.draw(np.random.default_rng(21), shapes)
@@ -152,7 +170,9 @@ def test_slot_compiler_handles_multiview_sparse_patches_and_dotted_paths():
 def test_slot_compiler_with_random_apply_random_choice_and_origin():
     tf = T.Compose(
         T.Flip(p=1.0),
-        T.RandomChoice([T.RandomResizedCrop(32, scale=(0.2, 0.5)), T.RandomCrop((32, 32))]),
+        T.RandomChoice(
+            [T.RandomResizedCrop(32, scale=(0.2, 0.5)), T.RandomCrop((32, 32))]
+        ),
         T.RandomApply(T.Solarize(0.5, p=1.0), p=0.5),
         T.Normalize(),
     )

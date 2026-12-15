@@ -33,7 +33,9 @@ _SHARE = _WINDOW  # then the adaptive CPU-decode share in thousandths (cpu_decod
 _SLOTS = _SHARE + 1
 
 
-def make_control(epoch: int, start: int, stop: int | None, *, shared: bool, cursor: int = 0) -> torch.Tensor:
+def make_control(
+    epoch: int, start: int, stop: int | None, *, shared: bool, cursor: int = 0
+) -> torch.Tensor:
     """The ``[epoch, start, stop, cursor, share]`` control tensor (``stop = -1`` for an endless loader).
 
     ``cursor`` is the global count of epoch-permutation samples already consumed (``EpochSampler`` resume); ``start`` and
@@ -41,14 +43,23 @@ def make_control(epoch: int, start: int, stop: int | None, *, shared: bool, curs
     sets for ``cpu_decode_fraction="auto"`` while workers read it for each batch.
     """
     ctrl = torch.zeros(_SLOTS, dtype=torch.int64)
-    ctrl[:_WINDOW] = torch.tensor([epoch, start, -1 if stop is None else stop, cursor], dtype=torch.int64)
+    ctrl[:_WINDOW] = torch.tensor(
+        [epoch, start, -1 if stop is None else stop, cursor], dtype=torch.int64
+    )
     return ctrl.share_memory_() if shared else ctrl
 
 
 def write_control(
-    ctrl: torch.Tensor, epoch: int, start: int, stop: int | None, cursor: int = 0, share: float = 0.0
+    ctrl: torch.Tensor,
+    epoch: int,
+    start: int,
+    stop: int | None,
+    cursor: int = 0,
+    share: float = 0.0,
 ) -> None:
-    ctrl[:_WINDOW] = torch.tensor([epoch, start, -1 if stop is None else stop, cursor], dtype=torch.int64)
+    ctrl[:_WINDOW] = torch.tensor(
+        [epoch, start, -1 if stop is None else stop, cursor], dtype=torch.int64
+    )
     set_share(ctrl, share)
 
 
@@ -86,7 +97,9 @@ def worker_init(worker_id: int) -> None:
 
 def _handoff(staged):
     """Pack a staged batch's small tensors into one shared-memory buffer when it is about to cross a process boundary."""
-    if torch.utils.data.get_worker_info() is None or not isinstance(staged, StagedBatch):
+    if torch.utils.data.get_worker_info() is None or not isinstance(
+        staged, StagedBatch
+    ):
         return staged
     return pack_staged(staged)
 
@@ -112,15 +125,30 @@ class _Lookahead:
     """
 
     def __init__(self, data, epoch: int, cursor: int, step: int, stop: int | None):
-        self.data, self.epoch, self.cursor, self.step, self.stop = data, epoch, cursor, step, stop
-        self.depth = int(getattr(data.source, "prefetch_batches", 0)) if hasattr(data.source, "prefetch") else 0
+        self.data, self.epoch, self.cursor, self.step, self.stop = (
+            data,
+            epoch,
+            cursor,
+            step,
+            stop,
+        )
+        self.depth = (
+            int(getattr(data.source, "prefetch_batches", 0))
+            if hasattr(data.source, "prefetch")
+            else 0
+        )
         self.plans: dict = {}
         if self.depth:
             data.source.clear_prefetch()  # reads left over from an earlier epoch or iteration
 
     def _make(self, b: int):
         d = self.data
-        args = {"epoch": self.epoch, "reference": d.reference, "drop_last": d.drop_last, "cursor": self.cursor}
+        args = {
+            "epoch": self.epoch,
+            "reference": d.reference,
+            "drop_last": d.drop_last,
+            "cursor": self.cursor,
+        }
         return _plan_for_batch(d.planner, d.batch_size, d.seed, b, **args)[0]
 
     def plan(self, b: int):
@@ -181,7 +209,11 @@ class PlanBatches(torch.utils.data.IterableDataset):
         if self.stage != "dual":
             return self.stage
         share = read_share(self.ctrl) if self.split.adaptive else None
-        return "hybrid" if self.split.cpu(b, epoch=epoch, cursor=cursor, share=share) else "bytes"
+        return (
+            "hybrid"
+            if self.split.cpu(b, epoch=epoch, cursor=cursor, share=share)
+            else "bytes"
+        )
 
     def _warm_cpu_decode(self, b, epoch, cursor, decode_fast):
         """Run the CPU decode path once, in this worker, before its first batch.
@@ -216,7 +248,11 @@ class PlanBatches(torch.utils.data.IterableDataset):
             pass
 
     def __iter__(self):
-        from .engine import _infer_loader_modality, _select_site1_decode, _select_site2_view
+        from .engine import (
+            _infer_loader_modality,
+            _select_site1_decode,
+            _select_site2_view,
+        )
 
         epoch, start, stop, cursor = _read_control(self.ctrl)
         decode_fast = view_plan = None
@@ -224,19 +260,29 @@ class PlanBatches(torch.utils.data.IterableDataset):
             mod = _infer_loader_modality(self.planner, None, self.planner.chain)
             view_dev = "jax" if self.backend == "jax" else "cpu"
             decode_fast = _select_site1_decode(self.planner, "cpu", self.reference)
-            view_plan = _select_site2_view(self.planner.chain, view_dev, not self.fused_views, modality=mod)[2]
+            view_plan = _select_site2_view(
+                self.planner.chain, view_dev, not self.fused_views, modality=mod
+            )[2]
 
         info = torch.utils.data.get_worker_info()
         wid, nw = (0, 1) if info is None else (info.id, info.num_workers)
         b = start + wid
-        hybrid_decode = _select_site1_decode(self.planner, "cpu", False) if self.stage in ("hybrid", "dual") else None
+        hybrid_decode = (
+            _select_site1_decode(self.planner, "cpu", False)
+            if self.stage in ("hybrid", "dual")
+            else None
+        )
         bytes_decode = (
-            _select_site1_decode(self.planner, "cpu", self.reference) if self.stage in ("bytes", "dual") else None
+            _select_site1_decode(self.planner, "cpu", self.reference)
+            if self.stage in ("bytes", "dual")
+            else None
         )
         bytes_views = None
         if self.stage in ("bytes", "dual") and self.fused_views and not self.reference:
             mod = _infer_loader_modality(self.planner, None, self.planner.chain)
-            bytes_views = _select_site2_view(self.planner.chain, "cpu", False, modality=mod)[2]
+            bytes_views = _select_site2_view(
+                self.planner.chain, "cpu", False, modality=mod
+            )[2]
         if self.stage == "dual" and info is not None and (stop is None or b < stop):
             self._warm_cpu_decode(b, epoch, cursor, hybrid_decode)
         lookahead = _Lookahead(self, epoch, cursor, nw, stop)
@@ -281,7 +327,9 @@ class PlanBatches(torch.utils.data.IterableDataset):
                     plan=plan,
                     out=None if held is None else held.numpy(),
                 )
-                prepared = prepare_decode(plan, self.planner, buf, piece_start, bytes_decode)
+                prepared = prepare_decode(
+                    plan, self.planner, buf, piece_start, bytes_decode
+                )
                 if prepared is None:
                     staged = StagedBatch(
                         "codec",
@@ -297,7 +345,9 @@ class PlanBatches(torch.utils.data.IterableDataset):
                         plan=plan.slim(),
                         buf=held if held is not None else torch.from_numpy(buf),
                         piece_start=torch.zeros(0, dtype=torch.int64),
-                        canvas=prepared.to_tensors() if hasattr(prepared, "to_tensors") else prepared,
+                        canvas=prepared.to_tensors()
+                        if hasattr(prepared, "to_tensors")
+                        else prepared,
                         views=prepare_site2(plan, self.planner, prepared, bytes_views),
                     )
                 check_worker_stage_cpu(staged, stage="fetch")
@@ -324,7 +374,9 @@ class PlanBatches(torch.utils.data.IterableDataset):
                     plan=plan,
                 )
                 if kind == "ready":
-                    staged = StagedBatch("ready", index=b, batch=torch_default_convert(batch))
+                    staged = StagedBatch(
+                        "ready", index=b, batch=torch_default_convert(batch)
+                    )
                     check_worker_stage_cpu(staged, stage="codec batch")
                     staged = _handoff(staged)
                 else:

@@ -116,7 +116,9 @@ def extract_branch_arrays(
     if plan.patch_mask_idx is not None:
         pm_op = plan.ops[plan.patch_mask_idx]
         if not pm_op.is_tubelet:
-            patch_idx = np.asarray(p_list[plan.patch_mask_idx]["patch_idx"], dtype=np.int64)
+            patch_idx = np.asarray(
+                p_list[plan.patch_mask_idx]["patch_idx"], dtype=np.int64
+            )
         patch_hw = pm_op._patch_hw()
         patch_flatten = bool(pm_op.flatten)
 
@@ -171,10 +173,16 @@ def _apply_photometry_torch(
     dtype = x.dtype
 
     def _bcast(arr: np.ndarray, dt=None) -> torch.Tensor:
-        return torch.as_tensor(arr, device=dev, dtype=dt or dtype).view(b, *([1] * (x.ndim - 1)))
+        return torch.as_tensor(arr, device=dev, dtype=dt or dtype).view(
+            b, *([1] * (x.ndim - 1))
+        )
 
     def _lum(y: torch.Tensor) -> torch.Tensor:
-        return 0.299 * y[..., 0:1, :, :] + 0.587 * y[..., 1:2, :, :] + 0.114 * y[..., 2:3, :, :]
+        return (
+            0.299 * y[..., 0:1, :, :]
+            + 0.587 * y[..., 1:2, :, :]
+            + 0.114 * y[..., 2:3, :, :]
+        )
 
     if jit is not None:
         b_fac = jit[:, 0]
@@ -203,7 +211,9 @@ def _apply_photometry_torch(
             x = torch.where(sf != 1.0, ((x - lu) * sf + lu).clamp(0.0, 1.0), x)
 
         if hue is not None and np.any(hue != 0.0) and x.shape[-3] == 3:
-            hf = torch.as_tensor(hue, device=dev, dtype=dtype).view(b, *([1] * (x.ndim - 2)))
+            hf = torch.as_tensor(hue, device=dev, dtype=dtype).view(
+                b, *([1] * (x.ndim - 2))
+            )
             nz = _bcast(hue != 0.0, dt=torch.bool)
             x = torch.where(nz, _adjust_hue_torch(x, hf), x)
 
@@ -219,7 +229,9 @@ def _apply_photometry_torch(
     if info["apply_norm"]:
         m, s = _channel_constants(tuple(info["mean"]), tuple(info["std"]), dtype, dev)
         if info.get("norm_scalar"):
-            x = (x - m[0]) / s[0]  # a length-1 Normalize is a scalar for any channel count, as in the reference
+            x = (
+                (x - m[0]) / s[0]
+            )  # a length-1 Normalize is a scalar for any channel count, as in the reference
         else:
             x = (x - m.view(3, 1, 1)) / s.view(3, 1, 1)
 
@@ -234,7 +246,9 @@ def canvas_geometry(canvas: Any, base_boxes: np.ndarray | None):
     lx0 = (canvas.boxes[:, 1] - canvas.origins[:, 1]).astype(np.int32)
     vh = (canvas.boxes[:, 2] - canvas.boxes[:, 0]).astype(np.int32)
     vw = (canvas.boxes[:, 3] - canvas.boxes[:, 1]).astype(np.int32)
-    origins = canvas.scaled_origin_in_base(base_boxes) if base_boxes is not None else None
+    origins = (
+        canvas.scaled_origin_in_base(base_boxes) if base_boxes is not None else None
+    )
     return ly0, lx0, vh, vw, origins
 
 
@@ -246,20 +260,33 @@ def canvas_branch_supported(channels: np.ndarray, plan: BranchViewPlan) -> bool:
     ch = next(iter(ch_set))
     if ch != 3 and (plan.cj_idx is not None or plan.gray_idx is not None):
         return False
-    return not (ch != 3 and plan.norm_idx is not None and len(plan.ops[plan.norm_idx].mean) != 1)
+    return not (
+        ch != 3 and plan.norm_idx is not None and len(plan.ops[plan.norm_idx].mean) != 1
+    )
 
 
-def branch_trailing_arrays(plan: BranchViewPlan, branch_params: Any) -> dict[str, np.ndarray]:
+def branch_trailing_arrays(
+    plan: BranchViewPlan, branch_params: Any
+) -> dict[str, np.ndarray]:
     """The device arrays of a branch's trailing ops, keyed for packing next to its launch arrays."""
     ops = tuple(plan.ops[ti] for ti in plan.trailing_indices)
     if not ops:
         return {}
     p_list = [branch_params] if plan.is_single_op else branch_params
     named = trailing_arrays(ops, [p_list[ti] for ti in plan.trailing_indices])
-    return {trailing_key(j, name): a for j, arrays in named.items() for name, a in arrays.items()}
+    return {
+        trailing_key(j, name): a
+        for j, arrays in named.items()
+        for name, a in arrays.items()
+    }
 
 
-def make_view_launch_parts(plan: BranchViewPlan, branch_params: Any, geometry: Any, base_boxes: np.ndarray | None):
+def make_view_launch_parts(
+    plan: BranchViewPlan,
+    branch_params: Any,
+    geometry: Any,
+    base_boxes: np.ndarray | None,
+):
     """``(meta, arrays)`` of one branch's fused launch (see :mod:`.launch`) from its drawn params and canvas geometry.
 
     ``arrays`` also carries the branch's trailing-op parameters, so one copy stages the whole branch.
@@ -267,7 +294,10 @@ def make_view_launch_parts(plan: BranchViewPlan, branch_params: Any, geometry: A
     ly0, lx0, vh, vw, origins = canvas_geometry(geometry, base_boxes)
     info = extract_branch_arrays(plan, branch_params, origins)
     meta = launch_meta(info, vh, vw, ly0, lx0)
-    return meta, {**launch_arrays(info, meta, ly0, lx0, vh, vw), **branch_trailing_arrays(plan, branch_params)}
+    return meta, {
+        **launch_arrays(info, meta, ly0, lx0, vh, vw),
+        **branch_trailing_arrays(plan, branch_params),
+    }
 
 
 def subsample_frames(source: Any, plan: BranchViewPlan) -> Any:
@@ -283,19 +313,25 @@ def subsample_frames(source: Any, plan: BranchViewPlan) -> Any:
     canvas = is_decoded_canvas(source)
     pixels = source.canvas if canvas else source
     if getattr(pixels, "ndim", None) != 5:
-        raise ValueError(f"UniformTemporalSubsample needs a (B, T, ...) clip batch, got {tuple(np.shape(pixels))}")
+        raise ValueError(
+            f"UniformTemporalSubsample needs a (B, T, ...) clip batch, got {tuple(np.shape(pixels))}"
+        )
     picked = op.apply_batch_tensor(pixels, {})
     return dataclasses.replace(source, canvas=picked) if canvas else picked
 
 
-def _unpack_source_for_canvas(source: Any, base_boxes: np.ndarray | None = None, *, geometry: bool = True):
+def _unpack_source_for_canvas(
+    source: Any, base_boxes: np.ndarray | None = None, *, geometry: bool = True
+):
     """Normalize ``DecodedCanvas`` or 4D/5D tensor into ``(tensor, ly0, lx0, vh, vw, T, is_video, origins)``."""
     from stable_pretraining.data.sds import is_decoded_canvas
 
     if is_decoded_canvas(source):
         raw = source.canvas
         t = torch.from_numpy(raw) if isinstance(raw, np.ndarray) else raw
-        ly0, lx0, vh, vw, origins = canvas_geometry(source, base_boxes) if geometry else (None,) * 5
+        ly0, lx0, vh, vw, origins = (
+            canvas_geometry(source, base_boxes) if geometry else (None,) * 5
+        )
         if t.ndim == 5:
             return t, ly0, lx0, vh, vw, int(t.shape[1]), True, origins, True
         return t, ly0, lx0, vh, vw, 1, False, origins, True
@@ -333,15 +369,25 @@ def _unpack_source_for_canvas(source: Any, base_boxes: np.ndarray | None = None,
 
 
 def _pack_single_launch(
-    info: dict[str, Any], ly0, lx0, vh, vw, src_t: torch.Tensor, trailing: dict[str, np.ndarray] | None = None
+    info: dict[str, Any],
+    ly0,
+    lx0,
+    vh,
+    vw,
+    src_t: torch.Tensor,
+    trailing: dict[str, np.ndarray] | None = None,
 ) -> ViewLaunch:
     """One branch's launch inputs (and its trailing ops' parameters) packed and copied to ``src_t``'s device at once."""
     meta = launch_meta(info, vh, vw, ly0, lx0)
-    packed = pack_launches([(meta, {**launch_arrays(info, meta, ly0, lx0, vh, vw), **(trailing or {})})])
+    packed = pack_launches(
+        [(meta, {**launch_arrays(info, meta, ly0, lx0, vh, vw), **(trailing or {})})]
+    )
     return packed.to(src_t.device).launch(0)
 
 
-def use_tensor_core_video(m: dict[str, Any], src_t: torch.Tensor, frames_t: int, ch_last: bool, sparse: bool) -> bool:
+def use_tensor_core_video(
+    m: dict[str, Any], src_t: torch.Tensor, frames_t: int, ch_last: bool, sparse: bool
+) -> bool:
     """Whether a video launch can take the tensor-core ``view_frames`` / ``view_patches`` kernels instead of the generic
     canvas kernel.
 
@@ -368,7 +414,11 @@ def use_tensor_core_video(m: dict[str, Any], src_t: torch.Tensor, frames_t: int,
     pivot_frame = m["contrast_pivot"] != "view"
     if m["has_contrast"] and (pivot_frame == sparse):
         return False  # sparse tokens pivot per view only; dense frames per frame only
-    if not (m["zero_offsets"] and m["uniform_hw"] and (m["vh0"], m["vw0"]) == tuple(src_t.shape[2:4])):
+    if not (
+        m["zero_offsets"]
+        and m["uniform_hw"]
+        and (m["vh0"], m["vw0"]) == tuple(src_t.shape[2:4])
+    ):
         return False
     return 16 * m["max_side"] / m["out_h"] + 4 <= 64 and 64 <= min(m["vh0"], m["vw0"])
 
@@ -395,17 +445,45 @@ def _launch_canvas_triton(
 
     if src_t.ndim == 5:
         if ch_last:
-            sb, st, sy, sx, sc = src_t.stride(0), src_t.stride(1), src_t.stride(2), src_t.stride(3), src_t.stride(4)
+            sb, st, sy, sx, sc = (
+                src_t.stride(0),
+                src_t.stride(1),
+                src_t.stride(2),
+                src_t.stride(3),
+                src_t.stride(4),
+            )
         else:
-            sb, st, sc, sy, sx = src_t.stride(0), src_t.stride(1), src_t.stride(2), src_t.stride(3), src_t.stride(4)
+            sb, st, sc, sy, sx = (
+                src_t.stride(0),
+                src_t.stride(1),
+                src_t.stride(2),
+                src_t.stride(3),
+                src_t.stride(4),
+            )
     else:
         st = 0
         if ch_last:
-            sb, sy, sx, sc = src_t.stride(0), src_t.stride(1), src_t.stride(2), src_t.stride(3)
+            sb, sy, sx, sc = (
+                src_t.stride(0),
+                src_t.stride(1),
+                src_t.stride(2),
+                src_t.stride(3),
+            )
         else:
-            sb, sc, sy, sx = src_t.stride(0), src_t.stride(1), src_t.stride(2), src_t.stride(3)
+            sb, sc, sy, sx = (
+                src_t.stride(0),
+                src_t.stride(1),
+                src_t.stride(2),
+                src_t.stride(3),
+            )
 
-    sample_idx_t, ly0_t, lx0_t, vh_t, vw_t = f["sample_idx"], f["ly0"], f["lx0"], f["vh"], f["vw"]
+    sample_idx_t, ly0_t, lx0_t, vh_t, vw_t = (
+        f["sample_idx"],
+        f["ly0"],
+        f["lx0"],
+        f["vh"],
+        f["vw"],
+    )
     box_t, flip_t, sr_t = f["boxes"], f["flip"], f["sr"]
 
     has_jitter = m["has_jitter"]
@@ -438,7 +516,9 @@ def _launch_canvas_triton(
             return view_frames(src_t, views_p, mean=mean, std=std)
         sp_idx = f["patch_idx"].to(torch.int64)  # (B, S_sp)
         t_off = torch.arange(frames_t, dtype=torch.int64, device=dev) * (gh * gw)
-        st_idx = (t_off[None, :, None] + sp_idx[:, None, :]).reshape(b, frames_t * sp_idx.shape[1])
+        st_idx = (t_off[None, :, None] + sp_idx[:, None, :]).reshape(
+            b, frames_t * sp_idx.shape[1]
+        )
         piv = "view" if not pivot_frame else "frame"
         toks = view_patches(src_t, views_p, st_idx, pivot=piv, mean=mean, std=std)
         s_sp = sp_idx.shape[1]
@@ -452,7 +532,11 @@ def _launch_canvas_triton(
         s_sp = m["s_sp"]
         if frames_t > 1:
             t_off = torch.arange(frames_t, dtype=torch.int32, device=dev) * (gh * gw)
-            idx_t = (t_off[None, :, None] + sp_idx[:, None, :]).reshape(b, frames_t * s_sp).contiguous()
+            idx_t = (
+                (t_off[None, :, None] + sp_idx[:, None, :])
+                .reshape(b, frames_t * s_sp)
+                .contiguous()
+            )
             total_s = frames_t * s_sp
         else:
             idx_t = sp_idx.contiguous()
@@ -472,7 +556,9 @@ def _launch_canvas_triton(
         bh1, bw1 = 16, 16
         nty = (out_h + bh1 - 1) // bh1
         ntx = (out_w + bw1 - 1) // bw1
-        buf1 = torch.empty((b, frames_t, 3, out_h, out_w), dtype=torch.float32, device=dev)
+        buf1 = torch.empty(
+            (b, frames_t, 3, out_h, out_w), dtype=torch.float32, device=dev
+        )
         grid1 = (b * frames_t * nty * ntx,)
     else:
         bh1, bw1 = bh_p, bw_p
@@ -481,7 +567,11 @@ def _launch_canvas_triton(
         grid1 = (b * total_s,)
 
     gsum = (
-        torch.zeros((b * frames_t if pivot_frame else b, 2), dtype=torch.float32, device=dev) if need_pass2 else buf1
+        torch.zeros(
+            (b * frames_t if pivot_frame else b, 2), dtype=torch.float32, device=dev
+        )
+        if need_pass2
+        else buf1
     )
 
     kernels._canvas_view_kernel[grid1](
@@ -537,7 +627,9 @@ def _launch_canvas_triton(
     if need_pass2:
         if sparse:
             out_t = (
-                torch.empty((b, total_s, 3, ph, pw), dtype=torch.float32, device=dev) if gather_from_dense else buf1
+                torch.empty((b, total_s, 3, ph, pw), dtype=torch.float32, device=dev)
+                if gather_from_dense
+                else buf1
             )
             grid2 = (b * total_s,)
             bh2, bw2 = bh_p, bw_p
@@ -603,7 +695,11 @@ def _dense_crops_u8(src_t, ly0, lx0, vh, vw, frames_t, is_video, info) -> torch.
     frames = np.ascontiguousarray(src_t.numpy()).reshape(b * T, *src_t.shape[-3:])
     geo = np.stack([np.repeat(a, T) for a in (ly0, lx0, vh, vw)], 1).astype(np.int64)
     crops = cpu_roi.roi_align_u8(
-        frames, geo, np.repeat(info["boxes"], T, axis=0), np.repeat(info["sr"], T), (info["out_h"], info["out_w"])
+        frames,
+        geo,
+        np.repeat(info["boxes"], T, axis=0),
+        np.repeat(info["sr"], T),
+        (info["out_h"], info["out_w"]),
     )
     crops = torch.from_numpy(crops)
     return crops.view(b, T, *crops.shape[-3:]) if is_video else crops
@@ -623,7 +719,9 @@ def _run_dense_cpu_or_torch(
     """Vectorized PyTorch dense view path (CPU or CUDA fallback) reading directly from ``DecodedCanvas`` or tensor."""
     roi_align = require_roi_align()
 
-    fast = (cpu.dense_clips if is_video else cpu.dense_views)(src_t, (ly0, lx0, vh, vw), ch_last, info)
+    fast = (cpu.dense_clips if is_video else cpu.dense_views)(
+        src_t, (ly0, lx0, vh, vw), ch_last, info
+    )
     if fast is not None:
         return fast
 
@@ -645,7 +743,13 @@ def _run_dense_cpu_or_torch(
         and len(set(sr_arr.tolist())) == 1
     )
 
-    if ch_last and dev.type == "cpu" and src_t.dtype == torch.uint8 and src_t.shape[-1] == 3 and cpu_roi.available():
+    if (
+        ch_last
+        and dev.type == "cpu"
+        and src_t.dtype == torch.uint8
+        and src_t.shape[-1] == 3
+        and cpu_roi.available()
+    ):
         crops = _dense_crops_u8(src_t, ly0, lx0, vh, vw, frames_t, is_video, info)
     elif uniform_bounds:
         if is_video:
@@ -653,13 +757,19 @@ def _run_dense_cpu_or_torch(
             frames = frames.reshape(b * frames_t, *frames.shape[-3:])
         else:
             frames = src_t.permute(0, 3, 1, 2) if ch_last else src_t
-        frames_f = frames.float() if frames.is_floating_point() else frames.float().div(255.0)
-        box_xyxy = torch.as_tensor(boxes[:, [1, 0, 3, 2]], dtype=torch.float32, device=dev)
+        frames_f = (
+            frames.float() if frames.is_floating_point() else frames.float().div(255.0)
+        )
+        box_xyxy = torch.as_tensor(
+            boxes[:, [1, 0, 3, 2]], dtype=torch.float32, device=dev
+        )
         if frames_t > 1:
             box_xyxy = box_xyxy.repeat_interleave(frames_t, dim=0)
         b_ids = torch.arange(b * frames_t, dtype=torch.float32, device=dev).unsqueeze(1)
         rois = torch.cat([b_ids, box_xyxy], dim=1)
-        crops = roi_align(frames_f, rois, (out_h, out_w), 1.0, int(sr_arr[0]), aligned=True)
+        crops = roi_align(
+            frames_f, rois, (out_h, out_w), 1.0, int(sr_arr[0]), aligned=True
+        )
         if is_video:
             crops = crops.view(b, frames_t, *crops.shape[-3:])
     else:
@@ -677,19 +787,33 @@ def _run_dense_cpu_or_torch(
                 f_i = sl.float() if sl.is_floating_point() else sl.float().div(255.0)
                 by0, bx0, by1, bx1 = (float(v) for v in boxes[i])
                 rois = torch.tensor(
-                    [[k, bx0, by0, bx1, by1] for k in range(frames_t)], dtype=torch.float32, device=dev
+                    [[k, bx0, by0, bx1, by1] for k in range(frames_t)],
+                    dtype=torch.float32,
+                    device=dev,
                 )
-                per_sample.append(roi_align(f_i, rois, (out_h, out_w), 1.0, int(sr_arr[i]), aligned=True))
+                per_sample.append(
+                    roi_align(
+                        f_i, rois, (out_h, out_w), 1.0, int(sr_arr[i]), aligned=True
+                    )
+                )
             else:
                 sl = (
                     src_t[i, y0_c:y1_c, x0_c:x1_c, :].permute(2, 0, 1)
                     if ch_last
                     else src_t[i, :, y0_c:y1_c, x0_c:x1_c]
                 )
-                f_i = (sl.float() if sl.is_floating_point() else sl.float().div(255.0)).unsqueeze(0)
+                f_i = (
+                    sl.float() if sl.is_floating_point() else sl.float().div(255.0)
+                ).unsqueeze(0)
                 by0, bx0, by1, bx1 = (float(v) for v in boxes[i])
-                rois = torch.tensor([[0.0, bx0, by0, bx1, by1]], dtype=torch.float32, device=dev)
-                per_sample.append(roi_align(f_i, rois, (out_h, out_w), 1.0, int(sr_arr[i]), aligned=True).squeeze(0))
+                rois = torch.tensor(
+                    [[0.0, bx0, by0, bx1, by1]], dtype=torch.float32, device=dev
+                )
+                per_sample.append(
+                    roi_align(
+                        f_i, rois, (out_h, out_w), 1.0, int(sr_arr[i]), aligned=True
+                    ).squeeze(0)
+                )
         crops = torch.stack(per_sample, dim=0)
 
     flips = info["flip"]
@@ -697,7 +821,9 @@ def _run_dense_cpu_or_torch(
         if np.all(flips):
             crops = crops.flip(-1)
         else:
-            fm = torch.as_tensor(flips, dtype=torch.bool, device=dev).view(b, *([1] * (crops.ndim - 1)))
+            fm = torch.as_tensor(flips, dtype=torch.bool, device=dev).view(
+                b, *([1] * (crops.ndim - 1))
+            )
             crops = torch.where(fm, crops.flip(-1), crops)
 
     return _apply_photometry_torch(crops, info, is_sparse_tokens=False)
@@ -733,18 +859,28 @@ def _run_sparse_cpu_or_torch(
 
     # Exact full-image contrast pivot with active contrast needs full frame luma mean
     if info["has_contrast"] and info["contrast_pivot"] != "view":
-        dense = _run_dense_cpu_or_torch(src_t, ly0, lx0, vh, vw, frames_t, is_video, ch_last, info)
+        dense = _run_dense_cpu_or_torch(
+            src_t, ly0, lx0, vh, vw, frames_t, is_video, ch_last, info
+        )
         c = dense.shape[-3]
         lead = dense.shape[:-3]
         patches = (
-            dense.reshape(*lead, c, gh, ph, gw, pw).movedim((-4, -2), (-5, -4)).reshape(*lead, gh * gw, c * ph * pw)
+            dense.reshape(*lead, c, gh, ph, gw, pw)
+            .movedim((-4, -2), (-5, -4))
+            .reshape(*lead, gh * gw, c * ph * pw)
         )
         idx_t = torch.as_tensor(patch_idx, dtype=torch.long, device=dev)
         view_shape = (b, *([1] * (len(lead) - 1)), s, 1)
-        kept = torch.gather(patches, dim=len(lead), index=idx_t.view(*view_shape).expand(*lead, s, c * ph * pw))
+        kept = torch.gather(
+            patches,
+            dim=len(lead),
+            index=idx_t.view(*view_shape).expand(*lead, s, c * ph * pw),
+        )
         return kept if info["patch_flatten"] else kept.reshape(*lead, s, c, ph, pw)
 
-    fast = (cpu.sparse_clips if is_video else cpu.sparse_views)(src_t, (ly0, lx0, vh, vw), ch_last, info)
+    fast = (cpu.sparse_clips if is_video else cpu.sparse_views)(
+        src_t, (ly0, lx0, vh, vw), ch_last, info
+    )
     if fast is not None:
         if not info["patch_flatten"]:
             return fast
@@ -787,24 +923,46 @@ def _run_sparse_cpu_or_torch(
             frames = frames.reshape(b * frames_t, *frames.shape[-3:])
         else:
             frames = src_t.permute(0, 3, 1, 2) if ch_last else src_t
-        frames_f = frames.float() if frames.is_floating_point() else frames.float().div(255.0)
-        pb_t = torch.as_tensor(patch_boxes, dtype=torch.float32, device=dev)  # (B, S, 4)
+        frames_f = (
+            frames.float() if frames.is_floating_point() else frames.float().div(255.0)
+        )
+        pb_t = torch.as_tensor(
+            patch_boxes, dtype=torch.float32, device=dev
+        )  # (B, S, 4)
         if is_video:
-            pb_t = pb_t[:, None, :, :].expand(b, frames_t, s, 4).reshape(b * frames_t * s, 4)
-            f_ids = torch.arange(b * frames_t, dtype=torch.float32, device=dev).repeat_interleave(s).unsqueeze(1)
+            pb_t = (
+                pb_t[:, None, :, :]
+                .expand(b, frames_t, s, 4)
+                .reshape(b * frames_t * s, 4)
+            )
+            f_ids = (
+                torch.arange(b * frames_t, dtype=torch.float32, device=dev)
+                .repeat_interleave(s)
+                .unsqueeze(1)
+            )
         else:
             pb_t = pb_t.reshape(b * s, 4)
-            f_ids = torch.arange(b, dtype=torch.float32, device=dev).repeat_interleave(s).unsqueeze(1)
+            f_ids = (
+                torch.arange(b, dtype=torch.float32, device=dev)
+                .repeat_interleave(s)
+                .unsqueeze(1)
+            )
         rois = torch.cat([f_ids, pb_t], dim=1)
         toks = roi_align(frames_f, rois, (ph, pw), 1.0, int(sr_arr[0]), aligned=True)
         c = toks.shape[1]
-        toks = toks.view(b, frames_t, s, c, ph, pw) if is_video else toks.view(b, s, c, ph, pw)
+        toks = (
+            toks.view(b, frames_t, s, c, ph, pw)
+            if is_video
+            else toks.view(b, s, c, ph, pw)
+        )
     else:
         per_sample = []
         for i in range(b):
             y0_c, x0_c = int(ly0[i]), int(lx0[i])
             y1_c, x1_c = y0_c + int(vh[i]), x0_c + int(vw[i])
-            pb_i = torch.as_tensor(patch_boxes[i], dtype=torch.float32, device=dev)  # (S, 4)
+            pb_i = torch.as_tensor(
+                patch_boxes[i], dtype=torch.float32, device=dev
+            )  # (S, 4)
             if is_video:
                 sl = (
                     src_t[i, :, y0_c:y1_c, x0_c:x1_c, :].permute(0, 3, 1, 2)
@@ -812,8 +970,20 @@ def _run_sparse_cpu_or_torch(
                     else src_t[i, :, :, y0_c:y1_c, x0_c:x1_c]
                 )
                 f_i = sl.float() if sl.is_floating_point() else sl.float().div(255.0)
-                f_ids = torch.arange(frames_t, dtype=torch.float32, device=dev).repeat_interleave(s).unsqueeze(1)
-                rois = torch.cat([f_ids, pb_i.unsqueeze(0).expand(frames_t, s, 4).reshape(frames_t * s, 4)], dim=1)
+                f_ids = (
+                    torch.arange(frames_t, dtype=torch.float32, device=dev)
+                    .repeat_interleave(s)
+                    .unsqueeze(1)
+                )
+                rois = torch.cat(
+                    [
+                        f_ids,
+                        pb_i.unsqueeze(0)
+                        .expand(frames_t, s, 4)
+                        .reshape(frames_t * s, 4),
+                    ],
+                    dim=1,
+                )
                 tk = roi_align(f_i, rois, (ph, pw), 1.0, int(sr_arr[i]), aligned=True)
                 per_sample.append(tk.view(frames_t, s, tk.shape[1], ph, pw))
             else:
@@ -822,16 +992,24 @@ def _run_sparse_cpu_or_torch(
                     if ch_last
                     else src_t[i, :, y0_c:y1_c, x0_c:x1_c]
                 )
-                f_i = (sl.float() if sl.is_floating_point() else sl.float().div(255.0)).unsqueeze(0)
-                rois = torch.cat([torch.zeros((s, 1), dtype=torch.float32, device=dev), pb_i], dim=1)
-                per_sample.append(roi_align(f_i, rois, (ph, pw), 1.0, int(sr_arr[i]), aligned=True))
+                f_i = (
+                    sl.float() if sl.is_floating_point() else sl.float().div(255.0)
+                ).unsqueeze(0)
+                rois = torch.cat(
+                    [torch.zeros((s, 1), dtype=torch.float32, device=dev), pb_i], dim=1
+                )
+                per_sample.append(
+                    roi_align(f_i, rois, (ph, pw), 1.0, int(sr_arr[i]), aligned=True)
+                )
         toks = torch.stack(per_sample, dim=0)
 
     if np.any(flips):
         if np.all(flips):
             toks = toks.flip(-1)
         else:
-            fm = torch.as_tensor(flips, dtype=torch.bool, device=dev).view(b, *([1] * (toks.ndim - 1)))
+            fm = torch.as_tensor(flips, dtype=torch.bool, device=dev).view(
+                b, *([1] * (toks.ndim - 1))
+            )
             toks = torch.where(fm, toks.flip(-1), toks)
 
     toks = _apply_photometry_torch(toks, info, is_sparse_tokens=True)
@@ -853,7 +1031,11 @@ def _triton_on(t: torch.Tensor) -> bool:
 
 
 def _can_use_triton_canvas(src_t: torch.Tensor, channels_ok: bool) -> bool:
-    return _triton_on(src_t) and channels_ok and src_t.dtype in (torch.uint8, torch.float32)
+    return (
+        _triton_on(src_t)
+        and channels_ok
+        and src_t.dtype in (torch.uint8, torch.float32)
+    )
 
 
 def _execute_single_stream_branch(
@@ -889,10 +1071,12 @@ def _execute_single_stream_branch(
         )
 
     prepacked = launch is not None and is_decoded_canvas(source)
-    src_t, ly0, lx0, vh, vw, frames_t, is_video, origins, ch_last = _unpack_source_for_canvas(
-        source, base_boxes=base_boxes, geometry=not prepacked
+    src_t, ly0, lx0, vh, vw, frames_t, is_video, origins, ch_last = (
+        _unpack_source_for_canvas(source, base_boxes=base_boxes, geometry=not prepacked)
     )
-    tubelet_mask = plan.ops[plan.patch_mask_idx] if plan.patch_mask_idx is not None else None
+    tubelet_mask = (
+        plan.ops[plan.patch_mask_idx] if plan.patch_mask_idx is not None else None
+    )
     if tubelet_mask is not None and not tubelet_mask.is_tubelet:
         tubelet_mask = None
     if tubelet_mask is not None:
@@ -922,9 +1106,13 @@ def _execute_single_stream_branch(
         if tubelet_done:
             pass
         elif sparse:
-            out = _run_sparse_cpu_or_torch(src_t, ly0, lx0, vh, vw, frames_t, is_video, ch_last, info)
+            out = _run_sparse_cpu_or_torch(
+                src_t, ly0, lx0, vh, vw, frames_t, is_video, ch_last, info
+            )
         else:
-            out = _run_dense_cpu_or_torch(src_t, ly0, lx0, vh, vw, frames_t, is_video, ch_last, info)
+            out = _run_dense_cpu_or_torch(
+                src_t, ly0, lx0, vh, vw, frames_t, is_video, ch_last, info
+            )
 
     if tubelet_mask is not None and not tubelet_done:
         p_list = [branch_params] if plan.is_single_op else branch_params
@@ -965,8 +1153,12 @@ def _paired_nearest_crop_flip(
         nty = (out_h + bh - 1) // bh
         ntx = (out_w + bw - 1) // bw
         box_t = torch.as_tensor(boxes, dtype=torch.float32, device=dev).contiguous()
-        pre_t = torch.as_tensor(pre_flip.astype(np.uint8), dtype=torch.uint8, device=dev)
-        post_t = torch.as_tensor(post_flip.astype(np.uint8), dtype=torch.uint8, device=dev)
+        pre_t = torch.as_tensor(
+            pre_flip.astype(np.uint8), dtype=torch.uint8, device=dev
+        )
+        post_t = torch.as_tensor(
+            post_flip.astype(np.uint8), dtype=torch.uint8, device=dev
+        )
         kernels._paired_nearest_kernel[(b * c * nty * ntx,)](
             m4,
             out,
@@ -1146,11 +1338,17 @@ def fast_img2d_paired_spatial(
             img_boxes = boxes.copy()
             if np.any(pre_flip):
                 w_full = in_shapes[:, 1].astype(np.float32)
-                img_boxes[:, 1] = np.where(pre_flip, w_full - boxes[:, 3], img_boxes[:, 1])
-                img_boxes[:, 3] = np.where(pre_flip, w_full - boxes[:, 1], img_boxes[:, 3])
+                img_boxes[:, 1] = np.where(
+                    pre_flip, w_full - boxes[:, 3], img_boxes[:, 1]
+                )
+                img_boxes[:, 3] = np.where(
+                    pre_flip, w_full - boxes[:, 1], img_boxes[:, 3]
+                )
             total_flip = pre_flip ^ post_flip
             sr = spatial_op.sampling_ratios(in_shapes)
-            src_t, ly0, lx0, vh, vw, frames_t, is_video, _, ch_last = _unpack_source_for_canvas(img_t)
+            src_t, ly0, lx0, vh, vw, frames_t, is_video, _, ch_last = (
+                _unpack_source_for_canvas(img_t)
+            )
             ch = src_t.shape[-1] if ch_last else src_t.shape[-3]
             info = {
                 "B": b,
@@ -1177,15 +1375,21 @@ def fast_img2d_paired_spatial(
             }
             if _can_use_triton_canvas(src_t, channels_ok=(ch == 3)):
                 launch = _pack_single_launch(info, ly0, lx0, vh, vw, src_t)
-                res = _launch_canvas_triton(src_t, frames_t, ch_last, launch, sparse=False)
+                res = _launch_canvas_triton(
+                    src_t, frames_t, ch_last, launch, sparse=False
+                )
             else:
-                res = _run_dense_cpu_or_torch(src_t, ly0, lx0, vh, vw, frames_t, is_video, ch_last, info)
+                res = _run_dense_cpu_or_torch(
+                    src_t, ly0, lx0, vh, vw, frames_t, is_video, ch_last, info
+                )
             out = set_path(out, img_src, res)
 
         # Nearest-neighbor mask fields: preserve exact integer/bool dtype!
         for mask_src in plan.paired_mask_sources:
             mask_t = get_path(out, mask_src)
-            res_m = _paired_nearest_crop_flip(mask_t, boxes, pre_flip, post_flip, out_h, out_w)
+            res_m = _paired_nearest_crop_flip(
+                mask_t, boxes, pre_flip, post_flip, out_h, out_w
+            )
             out = set_path(out, mask_src, res_m)
     else:
         # Resize / RandomCrop / CenterCrop paired spatial: run vectorized spatial ops in order
@@ -1195,7 +1399,9 @@ def fast_img2d_paired_spatial(
             for k_idx, (src, tgt) in enumerate(zip(op.sources, op.targets)):
                 interp = op.interpolation_for(src, k_idx)
                 val = get_path(out, src)
-                out = set_path(out, tgt, apply_staged(op, val, p, key=src, interpolation=interp))
+                out = set_path(
+                    out, tgt, apply_staged(op, val, p, key=src, interpolation=interp)
+                )
 
     # Execute trailing single-field photometric / blur / normalize ops cleanly (e.g. ColorJitter + GaussianBlur + Normalize on image only)
     for pi in plan.paired_post_indices:
@@ -1210,7 +1416,9 @@ def fast_img2d_paired_spatial(
                 res = run_trailing_ops((op,), (p,), val, reference=reference)
                 out = set_path(out, tgt, res)
             if op.extra_targets:
-                for ek, ev in zip(op.extra_targets, op.extra_outputs_batch(p, first_val)):
+                for ek, ev in zip(
+                    op.extra_targets, op.extra_outputs_batch(p, first_val)
+                ):
                     out = set_path(out, ek, ev)
 
     return out

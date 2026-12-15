@@ -43,7 +43,9 @@ def pair(value: Any, name: str, *, symmetric: bool = False) -> tuple[float, floa
     """``(low, high)`` from a number (``(-v, v)`` when ``symmetric``) or a 2-sequence."""
     if np.ndim(value) == 0:
         if not symmetric or value < 0:
-            raise ValueError(f"{name} must be a (min, max) pair{' or a non-negative number' if symmetric else ''}")
+            raise ValueError(
+                f"{name} must be a (min, max) pair{' or a non-negative number' if symmetric else ''}"
+            )
         return (-float(value), float(value))
     if len(value) != 2 or value[0] > value[1]:
         raise ValueError(f"{name} must be (min, max) with min <= max, got {value!r}")
@@ -76,21 +78,34 @@ class _ImageOp(Op):
 
     def apply(self, x, params, i, origin=None, *, key=None, interpolation=None):
         if _kind(x) is None:
-            raise TypeError(f"{type(self).__name__} takes a torch.Tensor or jax.Array, got {type(x).__name__}")
-        row = {k: v[i : i + 1] if isinstance(v, np.ndarray) and v.ndim >= 1 else v for k, v in params.items()}
+            raise TypeError(
+                f"{type(self).__name__} takes a torch.Tensor or jax.Array, got {type(x).__name__}"
+            )
+        row = {
+            k: v[i : i + 1] if isinstance(v, np.ndarray) and v.ndim >= 1 else v
+            for k, v in params.items()
+        }
         return self.apply_batch_tensor(x[None], row)[0]
 
-    def apply_batch_tensor(self, xs, params, origins=None, *, key=None, interpolation=None):
+    def apply_batch_tensor(
+        self, xs, params, origins=None, *, key=None, interpolation=None
+    ):
         kind = _kind(xs)
         if kind is None:
-            return super().apply_batch_tensor(xs, params, origins=origins, key=key, interpolation=interpolation)
+            return super().apply_batch_tensor(
+                xs, params, origins=origins, key=key, interpolation=interpolation
+            )
         if xs.ndim != 4:
-            raise ValueError(f"{type(self).__name__} takes (B, C, H, W) images, got shape {tuple(xs.shape)}")
+            raise ValueError(
+                f"{type(self).__name__} takes (B, C, H, W) images, got shape {tuple(xs.shape)}"
+            )
         if len(xs) == 0:
             return xs
         values = self._channel_values()
         if len(values) > 1 and len(values) != xs.shape[1]:
-            raise ValueError(f"{type(self).__name__} got {len(values)} per-channel values for {xs.shape[1]} channels")
+            raise ValueError(
+                f"{type(self).__name__} got {len(values)} per-channel values for {xs.shape[1]} channels"
+            )
         if kind == "jax":
             return self.apply_batch_jax(xs, params)
         import torch
@@ -98,8 +113,12 @@ class _ImageOp(Op):
         from . import _pixel
 
         if not (xs.is_floating_point() or xs.dtype == torch.uint8):
-            raise TypeError(f"{type(self).__name__} takes uint8 or floating-point pixels, got {xs.dtype}")
-        return _pixel.blocked(xs, params, lambda part, sub: self._run(_pixel, part, sub), self.block_bytes)
+            raise TypeError(
+                f"{type(self).__name__} takes uint8 or floating-point pixels, got {xs.dtype}"
+            )
+        return _pixel.blocked(
+            xs, params, lambda part, sub: self._run(_pixel, part, sub), self.block_bytes
+        )
 
     def apply_batch_jax(self, xs, params):
         from ..kernels.jax import augment
@@ -109,7 +128,11 @@ class _ImageOp(Op):
     def signature(self) -> tuple:
         return (
             type(self).__name__,
-            *(getattr(self, f.name) for f in fields(self) if f.name not in ("source", "target")),
+            *(
+                getattr(self, f.name)
+                for f in fields(self)
+                if f.name not in ("source", "target")
+            ),
         )
 
 
@@ -152,17 +175,26 @@ class RandomErasing(_ImageOp):
         object.__setattr__(self, "scale", pair(self.scale, "scale"))
         object.__setattr__(self, "ratio", pair(self.ratio, "ratio"))
         if self.ratio[0] <= 0 or not 0 <= self.scale[0] <= self.scale[1] <= 1:
-            raise ValueError(f"scale must be within [0, 1] and ratio positive, got {self.scale}, {self.ratio}")
+            raise ValueError(
+                f"scale must be within [0, 1] and ratio positive, got {self.scale}, {self.ratio}"
+            )
         if self.value != "random":
             object.__setattr__(self, "value", unit_fraction(self.value, "value"))
 
-    def draw(self, rng: np.random.Generator, shapes: np.ndarray) -> dict[str, np.ndarray]:
+    def draw(
+        self, rng: np.random.Generator, shapes: np.ndarray
+    ) -> dict[str, np.ndarray]:
         n, tries = len(shapes), 10
         h, w = shapes[:, 0], shapes[:, 1]
         on = rng.random(n) < self.p
         area = (h * w)[:, None] * rng.uniform(*self.scale, (n, tries))
-        aspect = np.exp(rng.uniform(math.log(self.ratio[0]), math.log(self.ratio[1]), (n, tries)))
-        eh, ew = np.round(np.sqrt(area * aspect)).astype(np.int64), np.round(np.sqrt(area / aspect)).astype(np.int64)
+        aspect = np.exp(
+            rng.uniform(math.log(self.ratio[0]), math.log(self.ratio[1]), (n, tries))
+        )
+        eh, ew = (
+            np.round(np.sqrt(area * aspect)).astype(np.int64),
+            np.round(np.sqrt(area / aspect)).astype(np.int64),
+        )
         fits = (eh < h[:, None]) & (ew < w[:, None])
         first = fits.argmax(1)
         at = np.arange(n)
@@ -182,7 +214,12 @@ class RandomErasing(_ImageOp):
     def _run(self, ns, xs, params):
         if not (params["box"][:, 2] * params["box"][:, 3]).any():
             return xs
-        return ns.erase(xs, params["box"], None if self.value == "random" else self.value, params.get("seed"))
+        return ns.erase(
+            xs,
+            params["box"],
+            None if self.value == "random" else self.value,
+            params.get("seed"),
+        )
 
 
 @dataclass(frozen=True)
@@ -214,11 +251,15 @@ class RandomPosterize(_ImageOp):
             raise ValueError(f"bits must be an integer in [0, 8], got {self.bits!r}")
         object.__setattr__(self, "p", probability(self.p))
 
-    def draw(self, rng: np.random.Generator, shapes: np.ndarray) -> dict[str, np.ndarray]:
+    def draw(
+        self, rng: np.random.Generator, shapes: np.ndarray
+    ) -> dict[str, np.ndarray]:
         return {"on": rng.random(len(shapes)) < self.p}
 
     def _run(self, ns, xs, params):
-        return apply_to(ns, xs, params["on"], lambda sub, rows: ns.posterize(sub, self.bits))
+        return apply_to(
+            ns, xs, params["on"], lambda sub, rows: ns.posterize(sub, self.bits)
+        )
 
 
 class _Switch(_ImageOp):
@@ -228,14 +269,18 @@ class _Switch(_ImageOp):
         super().__post_init__()
         object.__setattr__(self, "p", probability(self.p))
 
-    def draw(self, rng: np.random.Generator, shapes: np.ndarray) -> dict[str, np.ndarray]:
+    def draw(
+        self, rng: np.random.Generator, shapes: np.ndarray
+    ) -> dict[str, np.ndarray]:
         return {"on": rng.random(len(shapes)) < self.p}
 
     def _transform(self, ns, xs):
         raise NotImplementedError
 
     def _run(self, ns, xs, params):
-        return apply_to(ns, xs, params["on"], lambda sub, rows: self._transform(ns, sub))
+        return apply_to(
+            ns, xs, params["on"], lambda sub, rows: self._transform(ns, sub)
+        )
 
 
 @dataclass(frozen=True)
@@ -270,7 +315,9 @@ class RandomAdjustSharpness(_Switch):
     def __post_init__(self) -> None:
         super().__post_init__()
         if self.sharpness_factor < 0:
-            raise ValueError(f"sharpness_factor must be non-negative, got {self.sharpness_factor}")
+            raise ValueError(
+                f"sharpness_factor must be non-negative, got {self.sharpness_factor}"
+            )
 
     def _transform(self, ns, xs):
         return ns.sharpness(xs, self.sharpness_factor)
@@ -289,8 +336,12 @@ class RandomChannelPermutation(_ImageOp):
         super().__post_init__()
         object.__setattr__(self, "p", probability(self.p))
 
-    def draw(self, rng: np.random.Generator, shapes: np.ndarray) -> dict[str, np.ndarray]:
-        word = rng.integers(0, 1 << 52, size=len(shapes), dtype=np.int64)  # one draw: 31 bits of seed, 21 of the coin
+    def draw(
+        self, rng: np.random.Generator, shapes: np.ndarray
+    ) -> dict[str, np.ndarray]:
+        word = rng.integers(
+            0, 1 << 52, size=len(shapes), dtype=np.int64
+        )  # one draw: 31 bits of seed, 21 of the coin
         return {"on": (word >> 31) < int(self.p * (1 << 21)), "seed": word & 0x7FFFFFFF}
 
     def _run(self, ns, xs, params):

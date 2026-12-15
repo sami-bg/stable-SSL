@@ -20,21 +20,17 @@ from typing import Any
 
 import numpy as np
 
-from stable_pretraining.data.sds import Storage
+from stable_pretraining.data.sds import Storage, chunk_boxes
 from .. import ClipWindows, Planner
 from .profiles import StorageProfile
 
 
-def _chunk_boxes(shape, chunk) -> np.ndarray:
-    """``(n_chunks, 2 * ndim)`` starts then stops of every chunk, in row-major order."""
-    shape, chunk = np.asarray(shape, np.int64), np.asarray(chunk, np.int64)
-    axes = [np.arange(0, int(s), int(c)) for s, c in zip(shape, chunk)]
-    lo = np.stack(np.meshgrid(*axes, indexing="ij"), -1).reshape(-1, len(shape))
-    return np.concatenate([lo, np.minimum(lo + chunk, shape)], 1)
 SAMPLE_WORK = 40.0  # per sample: header parse, python dispatch, assembling the output
 CHUNK_WORK = 8.0  # per volume chunk: a decompress call and a copy into the crop
 VOXEL_WORK = 0.0013  # per decompressed voxel (zstd and the copy into the crop: ~2 ns, against ~1.5 us of a JPEG MCU)
-PIXEL_WORK = 0.7 / 256  # per pixel of a decoded H.264 frame, in MCUs (a 256-pixel MCU is 1)
+PIXEL_WORK = (
+    0.7 / 256
+)  # per pixel of a decoded H.264 frame, in MCUs (a 256-pixel MCU is 1)
 DEFAULT_COHORT = 64  # records whose metadata is synthesized: the planner runs over these, results scale to the dataset
 
 
@@ -84,7 +80,9 @@ class Workload:
         """
         if self.modality == "tiles" and self.slides is not None:
             tile = storage.tile
-            return float(np.sum(-(-self.slides[:, 0] // tile) * -(-self.slides[:, 1] // tile)))
+            return float(
+                np.sum(-(-self.slides[:, 0] // tile) * -(-self.slides[:, 1] // tile))
+            )
         return float(self.num_records)
 
     def epoch_of(self, storage: Storage) -> int:
@@ -115,7 +113,11 @@ class Score:
 
     @property
     def samples_per_second(self) -> float:
-        return 0.0 if self.seconds_per_batch == 0 else self.batch_size / self.seconds_per_batch
+        return (
+            0.0
+            if self.seconds_per_batch == 0
+            else self.batch_size / self.seconds_per_batch
+        )
 
 
 # -- synthetic metadata -----------------------------------------------------------------------------------------------
@@ -135,7 +137,13 @@ def _records(files, meta, sizes, header, pad=0, spread=1.0):
     pos = (np.concatenate(([0], np.cumsum(total)[:-1])) * spread).astype(np.int64)
     ragged = np.concatenate(sizes).astype(np.int64) if n else np.zeros(0, np.int64)
     return Records(
-        files, np.zeros(n, np.int64), pos, meta, ragged, np.concatenate(([0], np.cumsum(lengths))), {}
+        files,
+        np.zeros(n, np.int64),
+        pos,
+        meta,
+        ragged,
+        np.concatenate(([0], np.cumsum(lengths))),
+        {},
     ), total
 
 
@@ -144,10 +152,15 @@ def _jpeg(shapes: np.ndarray, bpp: float, size: SizeModel, rng, spread=1.0):
 
     h, w = shapes[:, 0], shapes[:, 1]
     mcus = -(-h // 16) * -(-w // 16)
-    segs = [np.maximum(8, rng.lognormal(np.log(bpp * 256), 0.5, int(m))).astype(np.int64) for m in mcus]
+    segs = [
+        np.maximum(8, rng.lognormal(np.log(bpp * 256), 0.5, int(m))).astype(np.int64)
+        for m in mcus
+    ]
     meta = {"h": h, "w": w, "mcu_h": np.full(len(h), 16), "mcu_w": np.full(len(h), 16),
             "sos_end": np.full(len(h), size.header_bytes)}  # fmt: skip
-    return (RestartJpeg(),) + _records(["jpeg"], meta, segs, size.header_bytes, pad=2, spread=spread)
+    return (RestartJpeg(),) + _records(
+        ["jpeg"], meta, segs, size.header_bytes, pad=2, spread=spread
+    )
 
 
 def _volume(shapes: np.ndarray, chunk, wl: Workload, rng, spread=1.0):
@@ -156,10 +169,17 @@ def _volume(shapes: np.ndarray, chunk, wl: Workload, rng, spread=1.0):
     chunk = np.broadcast_to(np.asarray(chunk, np.int64), (3,))
     sizes = []
     for shape in shapes:
-        box = _chunk_boxes(shape, chunk)
+        box = chunk_boxes(shape, chunk)
         voxels = np.prod(box[:, 3:] - box[:, :3], axis=1)
         ratios = [wl.sizes.volume_ratio] + [wl.sizes.mask_ratio] * (wl.arrays - 1)
-        sizes.append(np.concatenate([np.maximum(16, voxels * wl.sizes.itemsize * r).astype(np.int64) for r in ratios]))
+        sizes.append(
+            np.concatenate(
+                [
+                    np.maximum(16, voxels * wl.sizes.itemsize * r).astype(np.int64)
+                    for r in ratios
+                ]
+            )
+        )
     meta = {"shape": shapes, "chunk": np.tile(chunk, (len(shapes), 1))}
     return (VolumeChunks(tuple(f"a{i}" for i in range(wl.arrays))),) + _records(
         ["volume"], meta, sizes, 0, spread=spread
@@ -173,17 +193,29 @@ def _video(shapes: np.ndarray, storage, wl: Workload, rng, spread=1.0):
     if storage.codec == "jpeg":
         mcus = -(-h // 16) * -(-w // 16) * t
         segs = [
-            np.maximum(8, rng.lognormal(np.log(wl.sizes.jpeg_bpp * 256), 0.5, int(m))).astype(np.int64) for m in mcus
+            np.maximum(
+                8, rng.lognormal(np.log(wl.sizes.jpeg_bpp * 256), 0.5, int(m))
+            ).astype(np.int64)
+            for m in mcus
         ]
         meta = {"T": t, "h": h, "w": w, "mcu_h": np.full(len(t), 16), "mcu_w": np.full(len(t), 16),
                 "sos_end": np.full(len(t), wl.sizes.header_bytes)}  # fmt: skip
-        return (get("video-jpeg"),) + _records(["frames"], meta, segs, wl.sizes.header_bytes, pad=2, spread=spread)
+        return (get("video-jpeg"),) + _records(
+            ["frames"], meta, segs, wl.sizes.header_bytes, pad=2, spread=spread
+        )
     key = np.arange(int(t.max()))[None, :] % storage.keyint == 0
-    sizes = [np.where(key[0, :tt], wl.sizes.h264_i_bpp, wl.sizes.h264_p_bpp) * hh * ww for tt, hh, ww in zip(t, h, w)]
+    sizes = [
+        np.where(key[0, :tt], wl.sizes.h264_i_bpp, wl.sizes.h264_p_bpp) * hh * ww
+        for tt, hh, ww in zip(t, h, w)
+    ]
     meta = {"T": t, "h": h, "w": w, "transposed": np.zeros(len(t), bool),
             "first": np.full(len(t), wl.sizes.mp4_header_bytes), "keyint": np.full(len(t), storage.keyint)}  # fmt: skip
     return (get("h264"),) + _records(
-        ["mp4"], meta, [s.astype(np.int64) for s in sizes], wl.sizes.mp4_header_bytes, spread=spread
+        ["mp4"],
+        meta,
+        [s.astype(np.int64) for s in sizes],
+        wl.sizes.mp4_header_bytes,
+        spread=spread,
     )
 
 
@@ -200,15 +232,26 @@ def synthesize(storage: Storage, wl: Workload, rng) -> tuple[Any, Any, np.ndarra
     if wl.modality == "video":
         return _video(shapes, storage, wl, rng, spread)
     if wl.modality == "tiles":
-        return _jpeg(_tile_shapes(wl, storage.tile), wl.sizes.tile_bpp, wl.sizes, rng, spread)
+        return _jpeg(
+            _tile_shapes(wl, storage.tile), wl.sizes.tile_bpp, wl.sizes, rng, spread
+        )
     if storage.max_side:
-        shapes = np.maximum(1, np.floor(shapes * np.minimum(1.0, storage.max_side / shapes.max(axis=1))[:, None]))
+        shapes = np.maximum(
+            1,
+            np.floor(
+                shapes * np.minimum(1.0, storage.max_side / shapes.max(axis=1))[:, None]
+            ),
+        )
     return _jpeg(shapes.astype(np.int64), wl.sizes.jpeg_bpp, wl.sizes, rng, spread)
 
 
-def planner_for(storage: Storage, wl: Workload, gap: int, rng=None) -> tuple[Planner, np.ndarray]:
+def planner_for(
+    storage: Storage, wl: Workload, gap: int, rng=None
+) -> tuple[Planner, np.ndarray]:
     """The real :class:`Planner` over the synthetic store of ``storage`` (and each record's bytes)."""
-    codec, records, total = synthesize(storage, wl, rng or np.random.default_rng(wl.seed))
+    codec, records, total = synthesize(
+        storage, wl, rng or np.random.default_rng(wl.seed)
+    )
     kwargs: dict[str, Any] = {"gap": gap}
     if wl.modality == "video":
         windows = ClipWindows(wl.frames, wl.stride)
@@ -227,11 +270,15 @@ def plan_work(planner: Planner, plan) -> float:
     n_units = len(plan.units.ids)
     rec = plan.record[plan.units.sample()]
     if codec == "volume-chunks":
-        cut = np.minimum(np.asarray(meta["chunk"])[rec], np.asarray(meta["shape"])[rec])  # edge chunks are cut
+        cut = np.minimum(
+            np.asarray(meta["chunk"])[rec], np.asarray(meta["shape"])[rec]
+        )  # edge chunks are cut
         voxels = np.prod(cut, axis=1) if n_units else np.zeros(0)
         work = float(n_units * CHUNK_WORK + voxels.sum() * VOXEL_WORK)
     elif codec == "h264":
-        pixels = (np.asarray(meta["h"])[rec].astype(np.float64) * np.asarray(meta["w"])[rec]).sum()
+        pixels = (
+            np.asarray(meta["h"])[rec].astype(np.float64) * np.asarray(meta["w"])[rec]
+        ).sum()
         work = float(pixels * PIXEL_WORK)
     else:
         work = float(n_units)
@@ -250,14 +297,23 @@ def _batch_plans(planner: Planner, batch_size: int, rng: np.random.Generator):
         left -= take
 
 
-def score_planner(planner: Planner, profile: StorageProfile, *, batch_size: int, batches: int = 4, seed: int = 0):
+def score_planner(
+    planner: Planner,
+    profile: StorageProfile,
+    *,
+    batch_size: int,
+    batches: int = 4,
+    seed: int = 0,
+):
     """``(bytes, reads, work, first batch seconds)``: bytes, reads and decode work per batch (averaged over
     ``batches`` batches) and what the first batch costs on ``profile``. Works on any planner, including the one of a
     real loader (``loader.planner``).
     """
     rows = []
     for b in range(batches):
-        plans = list(_batch_plans(planner, batch_size, np.random.default_rng((seed, b))))
+        plans = list(
+            _batch_plans(planner, batch_size, np.random.default_rng((seed, b)))
+        )
         rows.append(tuple(sum(v) for v in zip(*(
             (float(p.reads.size.sum()), float(len(p.reads.size)), plan_work(planner, p)) for p in plans))))  # fmt: skip
     mean = np.mean(rows, axis=0)
@@ -272,7 +328,9 @@ def _reachable_bytes(planner: Planner, wl: Workload, seed: int) -> float:
     headers: dict[int, int] = {}
     draws, budget = 0, max(16 * len(wl.shapes), 2048)
     while draws < budget:
-        plan = planner.plan(np.random.default_rng((seed, 1000 + draws)), min(256, wl.batch_size * 4))
+        plan = planner.plan(
+            np.random.default_rng((seed, 1000 + draws)), min(256, wl.batch_size * 4)
+        )
         draws += len(plan)
         mine = plan.piece_unit >= 0
         keys = plan.record[plan.piece_sample[mine]] * stride + plan.piece_unit[mine]
@@ -286,7 +344,9 @@ def _reachable_bytes(planner: Planner, wl: Workload, seed: int) -> float:
     return float(sizes.sum() + sum(headers.values()))
 
 
-def simulate(wl: Workload, candidates: list[Storage], profile: StorageProfile) -> list[Score]:
+def simulate(
+    wl: Workload, candidates: list[Storage], profile: StorageProfile
+) -> list[Score]:
     """Every candidate scored on ``profile``, cheapest batch first."""
     out = []
     for storage in candidates:
@@ -309,7 +369,9 @@ def simulate(wl: Workload, candidates: list[Storage], profile: StorageProfile) -
                 reads_per_batch=reads,
                 epoch_s=seconds * epoch_batches,
                 ttfb_s=2 * profile.latency + first,
-                network_bytes_per_epoch=nbytes * epoch_batches if profile.network else 0.0,
+                network_bytes_per_epoch=nbytes * epoch_batches
+                if profile.network
+                else 0.0,
                 min_cache_bytes=_reachable_bytes(planner, wl, wl.seed) * scale,
                 stored_bytes=float(total.sum()) * scale,
                 batch_size=wl.batch_size,
@@ -321,7 +383,12 @@ def simulate(wl: Workload, candidates: list[Storage], profile: StorageProfile) -
 # -- candidates -------------------------------------------------------------------------------------------------------
 
 
-KNOBS = {"volume-chunks": "chunk", "tiles": "tile", "video-store": "keyint", "resized-images": "max_side"}
+KNOBS = {
+    "volume-chunks": "chunk",
+    "tiles": "tile",
+    "video-store": "keyint",
+    "resized-images": "max_side",
+}
 
 
 def label_of(storage: Storage) -> str:
@@ -340,15 +407,31 @@ def candidates(storage: Storage, edge: int = 0) -> list[Storage]:
     """
     layout = storage.layout
     if layout == "volume-chunks":
-        values = sorted({16, 32, 64, 128, 256, *([storage.chunk] if isinstance(storage.chunk, int) else [])})
+        values = sorted(
+            {
+                16,
+                32,
+                64,
+                128,
+                256,
+                *([storage.chunk] if isinstance(storage.chunk, int) else []),
+            }
+        )
         found = [replace(storage, chunk=c) for c in values]
         return found if isinstance(storage.chunk, int) else [storage, *found]
     if layout == "tiles":
-        return [replace(storage, tile=t) for t in sorted({256, 512, 1024, 2048, storage.tile}) if t >= max(edge, 16)]
+        return [
+            replace(storage, tile=t)
+            for t in sorted({256, 512, 1024, 2048, storage.tile})
+            if t >= max(edge, 16)
+        ]
     if layout == "video-store" and storage.codec == "h264":
         around = {max(1, round(storage.keyint * f)) for f in (0.5, 1, 2, 4)}
         return [replace(storage, keyint=k) for k in sorted(around)]
     if layout == "resized-images" and storage.max_side:
         base = storage.max_side
-        return [replace(storage, max_side=int(-(-base * f // 16) * 16)) for f in (1.0, 1.25, 1.5, 2.0)]
+        return [
+            replace(storage, max_side=int(-(-base * f // 16) * 16))
+            for f in (1.0, 1.25, 1.5, 2.0)
+        ]
     return [storage]

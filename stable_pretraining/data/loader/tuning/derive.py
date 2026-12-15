@@ -36,7 +36,12 @@ from .profiles import StorageProfile, resolve_profile
 
 
 MODALITIES = ("image", "tiles", "volume", "video")
-DEFAULT_SHAPES = {"image": (375, 500), "tiles": (2048, 2048), "volume": (256, 256, 256), "video": (256, 342)}
+DEFAULT_SHAPES = {
+    "image": (375, 500),
+    "tiles": (2048, 2048),
+    "volume": (256, 256, 256),
+    "video": (256, 342),
+}
 _PROBE_SAMPLES = 256
 _REGION_PERCENTILE = 90.0
 
@@ -76,20 +81,33 @@ class PipelineFacts:
         return int(max(self.region)) if self.region else 0
 
 
-def _first_spatial_side(node: Any, shapes: np.ndarray) -> tuple[int | None, float, float]:
+def _first_spatial_side(
+    node: Any, shapes: np.ndarray
+) -> tuple[int | None, float, float]:
     """``(side, headroom, aspect)`` the stored image must keep for the first spatial op of ``node``: a resize or random
     resized crop names ``side``; a crop (or nothing spatial) means native resolution, ``(None, 1.0, 1.0)``.
 
     ``aspect`` is the longer-to-shorter edge ratio of a shorter-edge ``Resize(int)`` over ``shapes`` (1 otherwise): a
     video's ``short_edge`` is ``side``, an image's longest edge is ``side * aspect``.
     """
-    from ...pipeline import Compose, MultiView, RandomApply, RandomChoice, RandomResizedCrop, Resize
+    from ...pipeline import (
+        Compose,
+        MultiView,
+        RandomApply,
+        RandomChoice,
+        RandomResizedCrop,
+        Resize,
+    )
     from ...pipeline.node import Node
 
     if isinstance(node, RandomResizedCrop):
         side = max(node._out_hw())
         lo, hi = node.scale
-        return side, float(min(max(1.0 / math.sqrt(max((lo + hi) / 2, 1e-6)), 1.0), 2.0)), 1.0
+        return (
+            side,
+            float(min(max(1.0 / math.sqrt(max((lo + hi) / 2, 1e-6)), 1.0), 2.0)),
+            1.0,
+        )
     if isinstance(node, Resize):
         if isinstance(node.size, int):
             out = node.out_shape({}, shapes[:, -2:])
@@ -97,7 +115,9 @@ def _first_spatial_side(node: Any, shapes: np.ndarray) -> tuple[int | None, floa
         return int(max(node.size)), 1.0, 1.0
     if isinstance(node, Compose):
         for op in node.ops:
-            if isinstance(op, Node) and not (getattr(op, "pointwise", False) or type(op).__name__ == "Flip"):
+            if isinstance(op, Node) and not (
+                getattr(op, "pointwise", False) or type(op).__name__ == "Flip"
+            ):
                 return _first_spatial_side(op, shapes)
         return None, 1.0, 1.0
     if isinstance(node, (MultiView, RandomApply, RandomChoice)):
@@ -123,7 +143,11 @@ def inspect_pipeline(
 
     node = coerce_op(pipeline.transform if hasattr(pipeline, "transform") else pipeline)
     nodes = list(walk(node))
-    crops = tuple(tuple(int(s) for s in n._size(n.ndim)) for n in nodes if isinstance(n, (RandomCrop, CenterCrop)))
+    crops = tuple(
+        tuple(int(s) for s in n._size(n.ndim))
+        for n in nodes
+        if isinstance(n, (RandomCrop, CenterCrop))
+    )
     sparse = any(isinstance(n, PatchMask) and n.overwrites for n in nodes)
     modality = modality or ("volume" if any(len(c) == 3 for c in crops) else "image")
     if modality not in MODALITIES:
@@ -141,11 +165,18 @@ def inspect_pipeline(
     boxes = _chain_regions(node, params, drawn).bounding_boxes(drawn)
     extent = boxes[:, ndim:] - boxes[:, :ndim]
     side, headroom, aspect = _first_spatial_side(node, base)
-    sources = {s for n in nodes if isinstance(n, (RandomCrop, CenterCrop)) for s in getattr(n, "sources", ())}
+    sources = {
+        s
+        for n in nodes
+        if isinstance(n, (RandomCrop, CenterCrop))
+        for s in getattr(n, "sources", ())
+    }
     return PipelineFacts(
         modality=modality,
         ndim=ndim,
-        region=tuple(int(math.ceil(v)) for v in np.percentile(extent, _REGION_PERCENTILE, axis=0)),
+        region=tuple(
+            int(math.ceil(v)) for v in np.percentile(extent, _REGION_PERCENTILE, axis=0)
+        ),
         crops=crops,
         resize_side=side,
         zoom_headroom=headroom,
@@ -201,7 +232,8 @@ def brief(storage: Storage) -> str:
     shown = [
         f"{f.name}={getattr(storage, f.name)!r}"
         for f in fields(storage)
-        if f.name == KNOBS.get(storage.layout) or (f.default is not MISSING and getattr(storage, f.name) != f.default)
+        if f.name == KNOBS.get(storage.layout)
+        or (f.default is not MISSING and getattr(storage, f.name) != f.default)
     ]
     return f"{type(storage).__name__}({', '.join(shown)})"
 
@@ -213,7 +245,9 @@ def _plain(value: Any) -> Any:
 def layout_key(storage: Storage) -> str:
     """A stable 12-hex digest of ``storage``'s layout name and settings."""
     settings = {f.name: _plain(getattr(storage, f.name)) for f in fields(storage)}
-    blob = json.dumps({"layout": storage.layout, **settings}, sort_keys=True, default=str)
+    blob = json.dumps(
+        {"layout": storage.layout, **settings}, sort_keys=True, default=str
+    )
     return hashlib.sha1(blob.encode()).hexdigest()[:12]
 
 
@@ -222,7 +256,11 @@ def _volume(facts: PipelineFacts, profile: StorageProfile, **_) -> tuple[Storage
 
     if facts.crops or any(r < s for r, s in zip(facts.region, facts.shapes[0])):
         axes = [
-            min(_round_to(r / 2 * profile.unit_scale, 16, 16, 256), _round_to(r, 16, 16, 256)) for r in facts.region
+            min(
+                _round_to(r / 2 * profile.unit_scale, 16, 16, 256),
+                _round_to(r, 16, 16, 256),
+            )
+            for r in facts.region
         ]
         chunk = axes[0] if len(set(axes)) == 1 else tuple(axes)
         why = (
@@ -236,7 +274,13 @@ def _volume(facts: PipelineFacts, profile: StorageProfile, **_) -> tuple[Storage
 
 
 def _tiles(
-    facts: PipelineFacts, profile: StorageProfile, *, mpp=None, slide_mpp=0.25, downsamples=(1, 2, 4, 8, 16, 32), **_
+    facts: PipelineFacts,
+    profile: StorageProfile,
+    *,
+    mpp=None,
+    slide_mpp=0.25,
+    downsamples=(1, 2, 4, 8, 16, 32),
+    **_,
 ) -> tuple[Storage, dict]:
     from stable_pretraining.data.sds import TileStorage
 
@@ -249,30 +293,44 @@ def _tiles(
         mpps = [slide_mpp * d for d in downsamples]
         level = int(np.argmin([abs(math.log(m / mpp)) for m in mpps]))
         levels = (level,)
-        reasons["levels"] = f"mpp {mpp:g} -> level {level} (mpp {mpps[level]:g}, slide base {slide_mpp:g})"
+        reasons["levels"] = (
+            f"mpp {mpp:g} -> level {level} (mpp {mpps[level]:g}, slide base {slide_mpp:g})"
+        )
     return TileStorage(tile=int(tile), levels=levels), reasons
 
 
-def _video(facts: PipelineFacts, profile: StorageProfile, *, frames=16, stride=1, **_) -> tuple[Storage, dict]:
+def _video(
+    facts: PipelineFacts, profile: StorageProfile, *, frames=16, stride=1, **_
+) -> tuple[Storage, dict]:
     from stable_pretraining.data.sds import VideoStorage
 
-    keyint = min(_pow2_ceil(max(stride, math.ceil(frames / 4)) * profile.unit_scale), 64)
+    keyint = min(
+        _pow2_ceil(max(stride, math.ceil(frames / 4)) * profile.unit_scale), 64
+    )
     reasons = {
         "keyint": f"clip of {frames} frames, stride {stride}: max(stride, frames / 4) x unit scale {profile.unit_scale:g}"
     }
     if facts.sparse:
-        reasons["codec"] = "a PatchMask reads sparse blocks: restart-JPEG frames decode only those"
+        reasons["codec"] = (
+            "a PatchMask reads sparse blocks: restart-JPEG frames decode only those"
+        )
         return VideoStorage(codec="jpeg", short_edge=_short_edge(facts)), reasons
     short = _short_edge(facts)
     if short is not None:
-        reasons["short_edge"] = f"resize target {facts.resize_side} x zoom headroom {facts.zoom_headroom:.2f}"
+        reasons["short_edge"] = (
+            f"resize target {facts.resize_side} x zoom headroom {facts.zoom_headroom:.2f}"
+        )
     return VideoStorage(codec="h264", keyint=int(keyint), short_edge=short), reasons
 
 
 def _short_edge(facts: PipelineFacts, *, longest: bool = False) -> int | None:
     if facts.resize_side is None:
         return None
-    side = facts.resize_side * facts.zoom_headroom * (facts.resize_aspect if longest else 1.0)
+    side = (
+        facts.resize_side
+        * facts.zoom_headroom
+        * (facts.resize_aspect if longest else 1.0)
+    )
     return int(math.ceil(side / 16 - 1e-9) * 16)
 
 
@@ -331,6 +389,12 @@ def derive(
     modality = modality or infer_modality(pipeline, frames=frames, mpp=mpp)
     facts = inspect_pipeline(pipeline, modality, shapes=shapes, seed=seed)
     chosen, reasons = _RULES[modality](
-        facts, profile, mpp=mpp, slide_mpp=slide_mpp, downsamples=downsamples, frames=frames or 16, stride=stride
+        facts,
+        profile,
+        mpp=mpp,
+        slide_mpp=slide_mpp,
+        downsamples=downsamples,
+        frames=frames or 16,
+        stride=stride,
     )
     return Derived(storage=chosen, profile=profile, facts=facts, reasons=reasons)

@@ -11,6 +11,7 @@ import stable_pretraining.data.pipeline as T
 
 pytestmark = pytest.mark.unit
 
+
 def _flip_pipeline(source):
     return T.Compose(T.Flip(p=0.5, source=source))
 
@@ -53,18 +54,24 @@ def test_single_samples_pass_whatever_their_rank():
         ("image", torch.rand(8, 8), torch.tensor(1)),
     ]
     for source, x, label in cases:
-        out = _flip_pipeline(source)({source: x, "label": label, "sample_idx": 5}, rng=rng)
+        out = _flip_pipeline(source)(
+            {source: x, "label": label, "sample_idx": 5}, rng=rng
+        )
         assert out[source].shape == x.shape
 
 
 def test_a_batch_of_one_row_is_one_draw_and_passes():
-    out = _flip_pipeline("image")({"image": torch.rand(1, 3, 8, 8), "label": torch.tensor([2])})
+    out = _flip_pipeline("image")(
+        {"image": torch.rand(1, 3, 8, 8), "label": torch.tensor([2])}
+    )
     assert out["image"].shape == (1, 3, 8, 8)
 
 
 def test_a_one_dimensional_source_beside_a_per_element_label_is_a_sample():
     tokens = torch.arange(6)
-    out = T.Compose(T.Flip(p=0.0, source="tokens", axis=-1))({"tokens": tokens, "label": torch.arange(6)})
+    out = T.Compose(T.Flip(p=0.0, source="tokens", axis=-1))(
+        {"tokens": tokens, "label": torch.arange(6)}
+    )
     assert torch.equal(out["tokens"], tokens)
 
 

@@ -11,6 +11,7 @@ import stable_pretraining.data.pipeline as T
 
 pytestmark = pytest.mark.unit
 
+
 def _image(dtype):
     x = torch.arange(256, dtype=torch.uint8).repeat(3, 1).reshape(3, 16, 16)
     return x if dtype == torch.uint8 else x.to(dtype)
@@ -36,7 +37,9 @@ def test_uint8_and_its_float_scaling_normalize_identically():
 def test_float_and_other_integer_dtypes_are_not_rescaled():
     op = T.Normalize(mean=10.0, std=2.0)
     for dtype in (torch.float32, torch.int16, torch.int32):
-        torch.testing.assert_close(_apply(op, _image(dtype)), (_image(torch.float32) - 10.0) / 2.0)
+        torch.testing.assert_close(
+            _apply(op, _image(dtype)), (_image(torch.float32) - 10.0) / 2.0
+        )
 
 
 def test_batched_matches_per_sample():
@@ -58,7 +61,11 @@ def test_jax_trailing_matches_the_reference(layout):
     xs = torch.stack([_image(torch.uint8)] * 3)
     want = op.apply_batch_tensor(xs, params).numpy()
     arr = xs if layout == "NCHW" else xs.permute(0, 2, 3, 1)
-    got = np.asarray(run_trailing_ops_jax([op], [params], to_jax_array(arr.contiguous()), layout=layout))
+    got = np.asarray(
+        run_trailing_ops_jax(
+            [op], [params], to_jax_array(arr.contiguous()), layout=layout
+        )
+    )
     if layout == "NHWC":
         got = got.transpose(0, 3, 1, 2)
     np.testing.assert_allclose(got, want, atol=1e-5)

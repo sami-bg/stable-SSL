@@ -165,7 +165,9 @@ def decide_storage(
     _scan(transform, facts, False)
     if modality is not None:
         if modality not in ("image", "video", "volume"):
-            raise ValueError(f"modality must be 'image', 'video', or 'volume', got {modality!r}")
+            raise ValueError(
+                f"modality must be 'image', 'video', or 'volume', got {modality!r}"
+            )
         return modality
     if facts.video:
         return "video"

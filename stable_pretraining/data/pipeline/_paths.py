@@ -8,7 +8,9 @@ from typing import Any
 import numpy as np
 
 
-def normalize_keys(keys: str | Sequence[str] | None, default: tuple[str, ...] = ("image",)) -> tuple[str, ...]:
+def normalize_keys(
+    keys: str | Sequence[str] | None, default: tuple[str, ...] = ("image",)
+) -> tuple[str, ...]:
     """Normalize a string or sequence of key strings into a non-empty tuple of strings."""
     if keys is None:
         return default
@@ -75,13 +77,17 @@ def get_segments(sample: Any, segments: tuple[str, ...]) -> Any:
                         continue
                     except KeyError:
                         pass
-                raise KeyError(f"Missing path segment {seg!r} in {'.'.join(segments)!r}") from None
+                raise KeyError(
+                    f"Missing path segment {seg!r} in {'.'.join(segments)!r}"
+                ) from None
         elif isinstance(cur, (list, tuple)) and seg.isdigit():
             idx = int(seg)
             if 0 <= idx < len(cur):
                 cur = cur[idx]
             else:
-                raise KeyError(f"Index {idx} out of range for segment {seg!r} in {'.'.join(segments)!r}")
+                raise KeyError(
+                    f"Index {idx} out of range for segment {seg!r} in {'.'.join(segments)!r}"
+                )
         else:
             raise KeyError(f"Cannot traverse segment {seg!r} on {type(cur).__name__}")
     return cur
@@ -139,14 +145,18 @@ def spatial_shape_of(x: Any, ndim: int) -> np.ndarray:
         x = np.asarray(x)
     shape = x.shape
     if len(shape) < ndim:
-        raise ValueError(f"Expected tensor/array with at least {ndim} dims, got shape {shape}")
+        raise ValueError(
+            f"Expected tensor/array with at least {ndim} dims, got shape {shape}"
+        )
     return np.array([shape[-ndim:]], dtype=np.int64)
 
 
 ROW_KEYS = ("label", "sample_idx")
 
 
-def reject_batched_sample(owner: Any, sample: Mapping[str, Any], sources: Sequence[str]) -> None:
+def reject_batched_sample(
+    owner: Any, sample: Mapping[str, Any], sources: Sequence[str]
+) -> None:
     """Raise when ``sample`` is a collated batch handed to a single-sample ``__call__``.
 
     A tensor's rank cannot tell one 4D video clip from a batch of images, so this reads the dict: ``label`` and
@@ -165,7 +175,12 @@ def reject_batched_sample(owner: Any, sample: Mapping[str, Any], sources: Sequen
         for key in ROW_KEYS:
             row = sample.get(key)
             row_shape = getattr(row, "shape", None)
-            if row_shape is not None and len(row_shape) == 1 and row_shape[0] > 1 and row_shape[0] == shape[0]:
+            if (
+                row_shape is not None
+                and len(row_shape) == 1
+                and row_shape[0] > 1
+                and row_shape[0] == shape[0]
+            ):
                 raise ValueError(
                     f"{type(owner).__name__}(...) takes one sample, but {src!r} {tuple(shape)} and {key!r} "
                     f"{tuple(row_shape)} look like a batch of {row_shape[0]}: one call would draw a single random "
@@ -174,10 +189,17 @@ def reject_batched_sample(owner: Any, sample: Mapping[str, Any], sources: Sequen
 
 
 def extract_sample_params(
-    op_name: str, params: dict[str, Any], i: int, sources: tuple[str, ...], targets: tuple[str, ...]
+    op_name: str,
+    params: dict[str, Any],
+    i: int,
+    sources: tuple[str, ...],
+    targets: tuple[str, ...],
 ) -> dict[str, Any]:
     """Slice batch parameter arrays for sample ``i`` into a clean, user-facing record dict."""
-    entry: dict[str, Any] = {"op": op_name, "source": sources if len(sources) > 1 else sources[0]}
+    entry: dict[str, Any] = {
+        "op": op_name,
+        "source": sources if len(sources) > 1 else sources[0],
+    }
     if targets != sources:
         entry["target"] = targets if len(targets) > 1 else targets[0]
     for k, v in params.items():

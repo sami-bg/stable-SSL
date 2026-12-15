@@ -65,7 +65,15 @@ if triton is not None:
         return r / SR
 
     @triton.jit
-    def _where(q, idx, S, T: tl.constexpr, G: tl.constexpr, SIZE: tl.constexpr, DENSE: tl.constexpr):
+    def _where(
+        q,
+        idx,
+        S,
+        T: tl.constexpr,
+        G: tl.constexpr,
+        SIZE: tl.constexpr,
+        DENSE: tl.constexpr,
+    ):
         """Output patch q -> (view row, frame, patch row, patch col, address of its channel 0 in out, row stride,
         channel stride).
         """
@@ -80,7 +88,11 @@ if triton is not None:
         prow = n // G
         pcol = n % G
         if DENSE:  # (rows, T, 3, SIZE, SIZE)
-            base = ((row * T + t) * 3).to(tl.int64) * (SIZE * SIZE) + prow * 16 * SIZE + pcol * 16
+            base = (
+                ((row * T + t) * 3).to(tl.int64) * (SIZE * SIZE)
+                + prow * 16 * SIZE
+                + pcol * 16
+            )
             rs = SIZE
             cs = SIZE * SIZE
         else:  # (rows, S, 3 * 16 * 16), PatchEmbed's (c p1 p2)
@@ -123,28 +135,44 @@ if triton is not None:
         ch = tl.program_id(1)
         row, t, prow, pcol, base, rs, cs = _where(q, idx, S, T, G, SIZE, DENSE)
         fl = tl.load(flip + row) != 0
-        scol = tl.where(fl, G - 1 - pcol, pcol)  # the flip: output column pcol samples the crop's mirrored column
+        scol = tl.where(
+            fl, G - 1 - pcol, pcol
+        )  # the flip: output column pcol samples the crop's mirrored column
         x1 = tl.load(box + row * 4)
         y1 = tl.load(box + row * 4 + 1)
-        bw = (tl.load(box + row * 4 + 2) - x1) / SIZE * 16  # frame pixels under 16 output pixels
+        bw = (
+            (tl.load(box + row * 4 + 2) - x1) / SIZE * 16
+        )  # frame pixels under 16 output pixels
         bh = (tl.load(box + row * 4 + 3) - y1) / SIZE * 16
         px = x1 + scol * bw
         py = y1 + prow * bh
         f = (row % B) * T + t
         # the window: clamped to the frame, a pixel past every bilinear tap from its edges (the frame's own edges
         # where it is clamped, so roi_align's border rules apply unchanged)
-        r0 = tl.minimum(tl.maximum(tl.floor(py - 0.5) - 1, 0.0), (H - KK) * 1.0).to(tl.int32)
-        c0 = tl.minimum(tl.maximum(tl.floor(px - 0.5) - 1, 0.0), (W - KK) * 1.0).to(tl.int32)
+        r0 = tl.minimum(tl.maximum(tl.floor(py - 0.5) - 1, 0.0), (H - KK) * 1.0).to(
+            tl.int32
+        )
+        c0 = tl.minimum(tl.maximum(tl.floor(px - 0.5) - 1, 0.0), (W - KK) * 1.0).to(
+            tl.int32
+        )
         ys = r0 + tl.arange(0, KK)
         xs = c0 + tl.arange(0, KK)
-        win = tl.load(frames + f.to(tl.int64) * sf + ys[:, None] * sh + xs[None, :] * 3 + ch).to(tl.float32)
+        win = tl.load(
+            frames + f.to(tl.int64) * sf + ys[:, None] * sh + xs[None, :] * 3 + ch
+        ).to(tl.float32)
         a = tl.arange(0, 16).to(tl.float32)
         ry = _roi_rows(py - r0.to(tl.float32) - 0.5, bh / 16, a, KK, SR)  # (16, KK)
         hi = (ry.to(tl.uint32, bitcast=True) & 0xFFFFE000).to(tl.float32, bitcast=True)
-        z = tl.dot(hi, win, input_precision="tf32")  # win is integer valued (exact in tf32): split only the weights
+        z = tl.dot(
+            hi, win, input_precision="tf32"
+        )  # win is integer valued (exact in tf32): split only the weights
         z = tl.dot(ry - hi, win, z, input_precision="tf32")  # (16, KK)
-        rx = _roi_rows(px - c0.to(tl.float32) - 0.5, bw / 16, tl.where(fl, 15.0 - a, a), KK, SR)  # (16, KK)
-        p = tl.dot(z, tl.trans(rx), input_precision="tf32x3") * (1.0 / 255.0)  # (16, 16)
+        rx = _roi_rows(
+            px - c0.to(tl.float32) - 0.5, bw / 16, tl.where(fl, 15.0 - a, a), KK, SR
+        )  # (16, KK)
+        p = tl.dot(z, tl.trans(rx), input_precision="tf32x3") * (
+            1.0 / 255.0
+        )  # (16, 16)
         if JITTER:  # brightness; contrast etc. in _jitter_kernel, around the pivot group's luma mean
             p = tl.minimum(tl.maximum(p * tl.load(jit + row * 4), 0.0), 1.0)
             if PIVOT_FRAME:
@@ -154,12 +182,21 @@ if triton is not None:
             lw = tl.where(ch == 0, 0.299, tl.where(ch == 1, 0.587, 0.114))
             tl.atomic_add(gsum + grp * 2, tl.sum(p) * lw)
             if ch == 0:
-                tl.atomic_add(gsum + grp * 2 + 1, 256.0)  # pixel count (kept patches per frame vary)
+                tl.atomic_add(
+                    gsum + grp * 2 + 1, 256.0
+                )  # pixel count (kept patches per frame vary)
         else:
             mu = tl.where(ch == 0, mean0, tl.where(ch == 1, mean1, mean2))
             sd = tl.where(ch == 0, std0, tl.where(ch == 1, std1, std2))
             p = (p - mu) / sd
-        tl.store(out + base + ch * cs + tl.arange(0, 16)[:, None] * rs + tl.arange(0, 16)[None, :], p)
+        tl.store(
+            out
+            + base
+            + ch * cs
+            + tl.arange(0, 16)[:, None] * rs
+            + tl.arange(0, 16)[None, :],
+            p,
+        )
 
     @triton.jit
     def _jitter_kernel(
@@ -238,9 +275,17 @@ if triton is not None:
         p = tl.minimum(tl.maximum(maxc * (1.0 - s), 0.0), 1.0)
         q = tl.minimum(tl.maximum(maxc * (1.0 - s * f), 0.0), 1.0)
         t = tl.minimum(tl.maximum(maxc * (1.0 - s * (1.0 - f)), 0.0), 1.0)
-        nr = tl.where((i == 0) | (i == 5), maxc, tl.where(i == 1, q, tl.where((i == 2) | (i == 3), p, t)))
-        ng = tl.where((i == 1) | (i == 2), maxc, tl.where(i == 0, t, tl.where(i == 3, q, p)))
-        nb = tl.where((i == 3) | (i == 4), maxc, tl.where(i == 2, t, tl.where(i == 5, q, p)))
+        nr = tl.where(
+            (i == 0) | (i == 5),
+            maxc,
+            tl.where(i == 1, q, tl.where((i == 2) | (i == 3), p, t)),
+        )
+        ng = tl.where(
+            (i == 1) | (i == 2), maxc, tl.where(i == 0, t, tl.where(i == 3, q, p))
+        )
+        nb = tl.where(
+            (i == 3) | (i == 4), maxc, tl.where(i == 2, t, tl.where(i == 5, q, p))
+        )
         active = hue_val != 0.0
         return tl.where(active, nr, r), tl.where(active, ng, g), tl.where(active, nb, b)
 
@@ -402,19 +447,25 @@ if triton is not None:
                 v01_r = tl.load(p01, mask=valid, other=0).to(tl.float32)
                 v10_r = tl.load(p10, mask=valid, other=0).to(tl.float32)
                 v11_r = tl.load(p11, mask=valid, other=0).to(tl.float32)
-                acc_r += tl.where(valid, w00 * v00_r + w01 * v01_r + w10 * v10_r + w11 * v11_r, 0.0)
+                acc_r += tl.where(
+                    valid, w00 * v00_r + w01 * v01_r + w10 * v10_r + w11 * v11_r, 0.0
+                )
 
                 v00_g = tl.load(p00 + sc, mask=valid, other=0).to(tl.float32)
                 v01_g = tl.load(p01 + sc, mask=valid, other=0).to(tl.float32)
                 v10_g = tl.load(p10 + sc, mask=valid, other=0).to(tl.float32)
                 v11_g = tl.load(p11 + sc, mask=valid, other=0).to(tl.float32)
-                acc_g += tl.where(valid, w00 * v00_g + w01 * v01_g + w10 * v10_g + w11 * v11_g, 0.0)
+                acc_g += tl.where(
+                    valid, w00 * v00_g + w01 * v01_g + w10 * v10_g + w11 * v11_g, 0.0
+                )
 
                 v00_b = tl.load(p00 + 2 * sc, mask=valid, other=0).to(tl.float32)
                 v01_b = tl.load(p01 + 2 * sc, mask=valid, other=0).to(tl.float32)
                 v10_b = tl.load(p10 + 2 * sc, mask=valid, other=0).to(tl.float32)
                 v11_b = tl.load(p11 + 2 * sc, mask=valid, other=0).to(tl.float32)
-                acc_b += tl.where(valid, w00 * v00_b + w01 * v01_b + w10 * v10_b + w11 * v11_b, 0.0)
+                acc_b += tl.where(
+                    valid, w00 * v00_b + w01 * v01_b + w10 * v10_b + w11 * v11_b, 0.0
+                )
 
         inv_n = 1.0 / (sr * sr).to(tl.float32)
         if IS_UINT8:
@@ -444,9 +495,15 @@ if triton is not None:
                 bl = tl.where(bri_on, tl.minimum(tl.maximum(bl * bri, 0.0), 1.0), bl)
                 lum = 0.299 * r + 0.587 * g + 0.114 * bl
                 sat_on = sat != 1.0
-                r = tl.where(sat_on, tl.minimum(tl.maximum((r - lum) * sat + lum, 0.0), 1.0), r)
-                g = tl.where(sat_on, tl.minimum(tl.maximum((g - lum) * sat + lum, 0.0), 1.0), g)
-                bl = tl.where(sat_on, tl.minimum(tl.maximum((bl - lum) * sat + lum, 0.0), 1.0), bl)
+                r = tl.where(
+                    sat_on, tl.minimum(tl.maximum((r - lum) * sat + lum, 0.0), 1.0), r
+                )
+                g = tl.where(
+                    sat_on, tl.minimum(tl.maximum((g - lum) * sat + lum, 0.0), 1.0), g
+                )
+                bl = tl.where(
+                    sat_on, tl.minimum(tl.maximum((bl - lum) * sat + lum, 0.0), 1.0), bl
+                )
                 if HAS_HUE:
                     hv = tl.load(hue_ptr + row)
                     r, g, bl = _rgb_hue_shift_tl(r, g, bl, hv)
@@ -552,7 +609,9 @@ if triton is not None:
                 in_off = out_off
 
         grp = row * T + t if PIVOT_FRAME else row
-        mu = tl.load(gsum_ptr + grp * 2) / tl.maximum(tl.load(gsum_ptr + grp * 2 + 1), 1.0)
+        mu = tl.load(gsum_ptr + grp * 2) / tl.maximum(
+            tl.load(gsum_ptr + grp * 2 + 1), 1.0
+        )
         con = tl.load(jit_ptr + row * 4 + 1)
         sat = tl.load(jit_ptr + row * 4 + 2)
         gray = tl.load(jit_ptr + row * 4 + 3) != 0
@@ -565,12 +624,16 @@ if triton is not None:
         con_on = con != 1.0
         r = tl.where(con_on, tl.minimum(tl.maximum((r - mu) * con + mu, 0.0), 1.0), r)
         g = tl.where(con_on, tl.minimum(tl.maximum((g - mu) * con + mu, 0.0), 1.0), g)
-        bl = tl.where(con_on, tl.minimum(tl.maximum((bl - mu) * con + mu, 0.0), 1.0), bl)
+        bl = tl.where(
+            con_on, tl.minimum(tl.maximum((bl - mu) * con + mu, 0.0), 1.0), bl
+        )
         lum = 0.299 * r + 0.587 * g + 0.114 * bl
         sat_on = sat != 1.0
         r = tl.where(sat_on, tl.minimum(tl.maximum((r - lum) * sat + lum, 0.0), 1.0), r)
         g = tl.where(sat_on, tl.minimum(tl.maximum((g - lum) * sat + lum, 0.0), 1.0), g)
-        bl = tl.where(sat_on, tl.minimum(tl.maximum((bl - lum) * sat + lum, 0.0), 1.0), bl)
+        bl = tl.where(
+            sat_on, tl.minimum(tl.maximum((bl - lum) * sat + lum, 0.0), 1.0), bl
+        )
         if HAS_HUE:
             hv = tl.load(hue_ptr + row)
             r, g, bl = _rgb_hue_shift_tl(r, g, bl, hv)
@@ -640,13 +703,34 @@ if triton is not None:
         bin_w = (x1 - x0) / (out_w * 1.0)
         ox_src = tl.where(post_fl, out_w - 1 - ox, ox)
 
-        ys = tl.minimum(tl.maximum(tl.floor(y0 + (oy.to(tl.float32) + 0.5) * bin_h).to(tl.int32), 0), vh - 1)
-        xs = tl.minimum(tl.maximum(tl.floor(x0 + (ox_src.to(tl.float32) + 0.5) * bin_w).to(tl.int32), 0), vw - 1)
+        ys = tl.minimum(
+            tl.maximum(
+                tl.floor(y0 + (oy.to(tl.float32) + 0.5) * bin_h).to(tl.int32), 0
+            ),
+            vh - 1,
+        )
+        xs = tl.minimum(
+            tl.maximum(
+                tl.floor(x0 + (ox_src.to(tl.float32) + 0.5) * bin_w).to(tl.int32), 0
+            ),
+            vw - 1,
+        )
         xs = tl.where(pre_fl, vw - 1 - xs, xs)
 
-        src = src_ptr + b.to(tl.int64) * sb + ch.to(tl.int64) * sc + ys.to(tl.int64) * sy + xs.to(tl.int64) * sx
+        src = (
+            src_ptr
+            + b.to(tl.int64) * sb
+            + ch.to(tl.int64) * sc
+            + ys.to(tl.int64) * sy
+            + xs.to(tl.int64) * sx
+        )
         val = tl.load(src, mask=in_tile, other=0)
-        dst = out_ptr + (b.to(tl.int64) * C + ch.to(tl.int64)) * (out_h * out_w) + oy.to(tl.int64) * out_w + ox
+        dst = (
+            out_ptr
+            + (b.to(tl.int64) * C + ch.to(tl.int64)) * (out_h * out_w)
+            + oy.to(tl.int64) * out_w
+            + ox
+        )
         tl.store(dst, val, mask=in_tile)
 
 
@@ -658,7 +742,9 @@ def _window(p, H, W):
     for kk in (32, 64):
         if side + 4 <= kk and kk <= min(H, W):
             return kk
-    raise ValueError(f"a {p.size}-px view's patches span {side:.0f} frame pixels: more than a 64-px window holds")
+    raise ValueError(
+        f"a {p.size}-px view's patches span {side:.0f} frame pixels: more than a 64-px window holds"
+    )
 
 
 def _run(clip, p, idx, out, pivot, mean, std):
@@ -666,8 +752,12 @@ def _run(clip, p, idx, out, pivot, mean, std):
     if C != 3 or clip.dtype != torch.uint8 or not clip.is_contiguous():
         raise ValueError("clip: a contiguous (B, T, H, W, 3) uint8 tensor")
     for name, t in (("box", p.box), ("flip", p.flip), ("jitter", p.jitter)):
-        if t is not None and not t.is_contiguous():  # the kernels index these by row * width
-            raise ValueError(f"Views.{name}: a contiguous tensor (call .contiguous() after column indexing)")
+        if (
+            t is not None and not t.is_contiguous()
+        ):  # the kernels index these by row * width
+            raise ValueError(
+                f"Views.{name}: a contiguous tensor (call .contiguous() after column indexing)"
+            )
     if p.size % PATCH:
         raise ValueError(f"view size {p.size}: not a multiple of {PATCH}")
     G = p.size // PATCH
@@ -679,7 +769,11 @@ def _run(clip, p, idx, out, pivot, mean, std):
     frame = pivot == "frame"
     if pivot not in ("frame", "view"):
         raise ValueError(f"pivot {pivot!r}: frame or view")
-    gsum = torch.zeros(rows * T if frame else rows, 2, device=clip.device) if jitter else out
+    gsum = (
+        torch.zeros(rows * T if frame else rows, 2, device=clip.device)
+        if jitter
+        else out
+    )
     idx_ = out if dense else idx
     flip = p.flip.view(torch.uint8)
     jit = p.jitter if jitter else p.box
@@ -690,14 +784,20 @@ def _run(clip, p, idx, out, pivot, mean, std):
         SR=p.sampling_ratio, KK=kk, JITTER=jitter, num_warps=2, **meta,
     )  # fmt: skip
     if jitter:
-        _jitter_kernel[(n,)](out, idx_, p.jitter, gsum, S, *mean, *std, num_warps=4, **meta)
+        _jitter_kernel[(n,)](
+            out, idx_, p.jitter, gsum, S, *mean, *std, num_warps=4, **meta
+        )
     return out
 
 
 def view_frames(clip, p, out=None, mean=MEAN, std=STD):
     """Whole views of every clip: (rows, T, 3, size, size) float32, normalized (rows = views * B, row v * B + b)."""
     T, rows = clip.shape[1], p.box.shape[0]
-    out = out if out is not None else torch.empty(rows, T, 3, p.size, p.size, device=clip.device)
+    out = (
+        out
+        if out is not None
+        else torch.empty(rows, T, 3, p.size, p.size, device=clip.device)
+    )
     return _run(clip, p, None, out, "frame", mean, std)
 
 

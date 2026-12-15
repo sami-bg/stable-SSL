@@ -73,7 +73,10 @@ __all__ = [
 # Lance readers need cv2 and lance. Leave them off the public list when
 # those native libraries are not installed; requesting the name still
 # attempts the import and reports the failure.
-if importlib.util.find_spec("cv2") is not None and importlib.util.find_spec("lance") is not None:
+if (
+    importlib.util.find_spec("cv2") is not None
+    and importlib.util.find_spec("lance") is not None
+):
     __all__.extend(
         [
             "LanceVideoSegments",
@@ -109,8 +112,14 @@ _ATTRS = {
     "download": ("stable_pretraining.data.download", "download"),
     "DataModule": ("stable_pretraining.data.module", "DataModule"),
     "RandomBatchSampler": ("stable_pretraining.data.sampler", "RandomBatchSampler"),
-    "RepeatedRandomSampler": ("stable_pretraining.data.sampler", "RepeatedRandomSampler"),
-    "SupervisedBatchSampler": ("stable_pretraining.data.sampler", "SupervisedBatchSampler"),
+    "RepeatedRandomSampler": (
+        "stable_pretraining.data.sampler",
+        "RepeatedRandomSampler",
+    ),
+    "SupervisedBatchSampler": (
+        "stable_pretraining.data.sampler",
+        "SupervisedBatchSampler",
+    ),
     "Categorical": ("stable_pretraining.data.synthetic_data", "Categorical"),
     "ExponentialMixtureNoiseModel": (
         "stable_pretraining.data.synthetic_data",
@@ -121,8 +130,14 @@ _ATTRS = {
         "ExponentialNormalNoiseModel",
     ),
     "GMM": ("stable_pretraining.data.synthetic_data", "GMM"),
-    "MinariEpisodeDataset": ("stable_pretraining.data.synthetic_data", "MinariEpisodeDataset"),
-    "MinariStepsDataset": ("stable_pretraining.data.synthetic_data", "MinariStepsDataset"),
+    "MinariEpisodeDataset": (
+        "stable_pretraining.data.synthetic_data",
+        "MinariEpisodeDataset",
+    ),
+    "MinariStepsDataset": (
+        "stable_pretraining.data.synthetic_data",
+        "MinariStepsDataset",
+    ),
     "generate_perlin_noise_2d": (
         "stable_pretraining.data.synthetic_data",
         "generate_perlin_noise_2d",
@@ -138,9 +153,15 @@ _ATTRS = {
 
 _LANCE = {
     "LanceVideoSegments": ("stable_pretraining.data.video", "LanceVideoSegments"),
-    "build_lance_video_dataset": ("stable_pretraining.data.video", "build_lance_video_dataset"),
+    "build_lance_video_dataset": (
+        "stable_pretraining.data.video",
+        "build_lance_video_dataset",
+    ),
     "LanceImageDataset": ("stable_pretraining.data.images", "LanceImageDataset"),
-    "build_lance_image_dataset": ("stable_pretraining.data.images", "build_lance_image_dataset"),
+    "build_lance_image_dataset": (
+        "stable_pretraining.data.images",
+        "build_lance_image_dataset",
+    ),
 }
 
 

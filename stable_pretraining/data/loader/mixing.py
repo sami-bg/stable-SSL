@@ -68,16 +68,24 @@ _PREVIEW_STEPS = 6
 # ---- validation ---------------------------------------------------------------------------------------------------
 
 
-def _positive_numbers(kind: str, values: Mapping[str, Any], names: Sequence[str], *, integer: bool) -> dict[str, Any]:
+def _positive_numbers(
+    kind: str, values: Mapping[str, Any], names: Sequence[str], *, integer: bool
+) -> dict[str, Any]:
     """``values`` as ``{name: number}`` in the order of ``names``: every dataset once, positive and finite."""
     if not isinstance(values, Mapping):
-        raise TypeError(f"{kind} must be a mapping {{dataset name: number}}, got {type(values).__name__}")
+        raise TypeError(
+            f"{kind} must be a mapping {{dataset name: number}}, got {type(values).__name__}"
+        )
     unknown = sorted(str(k) for k in values if k not in names)
     if unknown:
-        raise ValueError(f"{kind} names {unknown} are not datasets; the datasets are {list(names)}")
+        raise ValueError(
+            f"{kind} names {unknown} are not datasets; the datasets are {list(names)}"
+        )
     missing = [n for n in names if n not in values]
     if missing:
-        raise ValueError(f"{kind} has no value for {missing}: give one for every dataset {list(names)}")
+        raise ValueError(
+            f"{kind} has no value for {missing}: give one for every dataset {list(names)}"
+        )
     out: dict[str, Any] = {}
     for name in names:
         value = values[name]
@@ -85,10 +93,14 @@ def _positive_numbers(kind: str, values: Mapping[str, Any], names: Sequence[str]
             raise TypeError(f"{kind}[{name!r}] must be a number, got {value!r}")
         value = float(value)
         if not math.isfinite(value) or value <= 0:
-            raise ValueError(f"{kind}[{name!r}] must be positive and finite, got {value!r}")
+            raise ValueError(
+                f"{kind}[{name!r}] must be positive and finite, got {value!r}"
+            )
         if integer:
             if value != int(value):
-                raise ValueError(f"{kind}[{name!r}] must be a whole number of samples, got {value!r}")
+                raise ValueError(
+                    f"{kind}[{name!r}] must be a whole number of samples, got {value!r}"
+                )
             out[name] = int(value)
         else:
             out[name] = value
@@ -111,7 +123,9 @@ def _apportion(total: int, shares: Sequence[float] | np.ndarray) -> np.ndarray:
     return out
 
 
-def _stratified_step(quota: np.ndarray, done: np.ndarray, step: int, steps: int, batch: int) -> np.ndarray:
+def _stratified_step(
+    quota: np.ndarray, done: np.ndarray, step: int, steps: int, batch: int
+) -> np.ndarray:
     """Rows per source of batch ``step`` of ``steps``: the integers nearest the quota's even pace.
 
     After ``step + 1`` batches source ``i`` should hold ``(step + 1) * quota[i] / steps`` rows; this batch gives what is
@@ -140,7 +154,11 @@ def _stratified_step(quota: np.ndarray, done: np.ndarray, step: int, steps: int,
 
 
 def _child_seed(seed: int, name: str) -> int:
-    return int(np.random.SeedSequence([int(seed), zlib.crc32(name.encode())]).generate_state(1)[0])
+    return int(
+        np.random.SeedSequence([int(seed), zlib.crc32(name.encode())]).generate_state(
+            1
+        )[0]
+    )
 
 
 # ---- batches: slice and concatenate whatever a loader yields ----------------------------------------------------------
@@ -161,7 +179,13 @@ def _is_container(x: Any) -> bool:
 def _rows_or_none(x: Any) -> int | None:
     if _is_array(x):
         return int(x.shape[0])
-    items = x.values() if isinstance(x, Mapping) else x if isinstance(x, (list, tuple)) else ()
+    items = (
+        x.values()
+        if isinstance(x, Mapping)
+        else x
+        if isinstance(x, (list, tuple))
+        else ()
+    )
     for item in items:
         rows = _rows_or_none(item)
         if rows is not None:
@@ -249,11 +273,16 @@ def _cat(parts: Sequence[Any], rows: Sequence[int], device: Any, who: str) -> An
                 )
         return {k: _cat([p[k] for p in parts], rows, device, who) for k in first}
     if isinstance(first, (list, tuple)):
-        if all(len(p) == r and not any(_is_container(e) for e in p) for p, r in zip(parts, rows)):
+        if all(
+            len(p) == r and not any(_is_container(e) for e in p)
+            for p, r in zip(parts, rows)
+        ):
             return [e for p in parts for e in p]
         if any(len(p) != len(first) for p in parts):
             raise ValueError(f"{who}: the sources yield sequences of different lengths")
-        return [_cat([p[i] for p in parts], rows, device, who) for i in range(len(first))]
+        return [
+            _cat([p[i] for p in parts], rows, device, who) for i in range(len(first))
+        ]
     return first
 
 
@@ -261,10 +290,14 @@ def _select_keys(batch: Any, keys: Sequence[str] | None, who: str) -> Any:
     if keys is None:
         return batch
     if not isinstance(batch, Mapping):
-        raise TypeError(f"{who}: keys=... needs dict batches, got {type(batch).__name__}")
+        raise TypeError(
+            f"{who}: keys=... needs dict batches, got {type(batch).__name__}"
+        )
     missing = [k for k in keys if k not in batch]
     if missing:
-        raise KeyError(f"{who}: batches have no key {missing}; they have {sorted(map(str, batch))}")
+        raise KeyError(
+            f"{who}: batches have no key {missing}; they have {sorted(map(str, batch))}"
+        )
     return {k: batch[k] for k in keys}
 
 
@@ -292,7 +325,9 @@ class DatasetMixer:
         counts: Mapping[str, int] | None = None,
     ):
         if not isinstance(datasets, Mapping):
-            raise TypeError(f"datasets must be a mapping {{name: dataset}}, got {type(datasets).__name__}")
+            raise TypeError(
+                f"datasets must be a mapping {{name: dataset}}, got {type(datasets).__name__}"
+            )
         if not len(datasets):
             raise ValueError("datasets is empty: mix at least one source")
         names = tuple(str(k) for k in datasets)
@@ -303,7 +338,9 @@ class DatasetMixer:
         self.names = names
         self.datasets = {str(k): v for k, v in datasets.items()}
         if counts is not None:
-            self.counts: dict[str, int] | None = _positive_numbers("counts", counts, names, integer=True)
+            self.counts: dict[str, int] | None = _positive_numbers(
+                "counts", counts, names, integer=True
+            )
             self.weights = {n: float(c) for n, c in self.counts.items()}
         else:
             self.counts = None
@@ -395,7 +432,9 @@ class _Child:
 
     @property
     def has_state(self) -> bool:
-        return callable(getattr(self.obj, "state_dict", None)) and callable(getattr(self.obj, "load_state_dict", None))
+        return callable(getattr(self.obj, "state_dict", None)) and callable(
+            getattr(self.obj, "load_state_dict", None)
+        )
 
 
 @dataclass
@@ -411,7 +450,12 @@ class _Position:
 
     def copy(self) -> _Position:
         return _Position(
-            self.consumed.copy(), self.origin.copy(), self.world_size, self.batch_size, self.step, self.entries
+            self.consumed.copy(),
+            self.origin.copy(),
+            self.world_size,
+            self.batch_size,
+            self.step,
+            self.entries,
         )
 
 
@@ -458,7 +502,9 @@ class MixedLoader:
         self.device = device
         self.keys = None if keys is None else tuple(keys)
         self.include_source = bool(include_source)
-        self.probabilities = np.array([mixer.probabilities[n] for n in self.names], dtype=np.float64)
+        self.probabilities = np.array(
+            [mixer.probabilities[n] for n in self.names], dtype=np.float64
+        )
         self.epoch = 0
         self.last_counts: np.ndarray | None = None
         self.cat_s = 0.0
@@ -469,17 +515,25 @@ class MixedLoader:
         extra = dict(source_kwargs or {})
         unknown = sorted(set(extra) - set(self.names))
         if unknown:
-            raise ValueError(f"source_kwargs names {unknown} are not datasets; the datasets are {list(self.names)}")
+            raise ValueError(
+                f"source_kwargs names {unknown} are not datasets; the datasets are {list(self.names)}"
+            )
         self.children: list[_Child] = []
         for i, name in enumerate(self.names):
             options = {**shared, **dict(extra.get(name, {}))}
-            self.children.append(self._build_child(name, mixer.datasets[name], options, per_source_tf[name]))
+            self.children.append(
+                self._build_child(
+                    name, mixer.datasets[name], options, per_source_tf[name]
+                )
+            )
 
         self.epoch_size = self._resolve_epoch_size(epoch_size)
         self.quotas = _apportion(self.epoch_size, self.probabilities)
         if (self.quotas <= 0).any():
             starved = [n for n, q in zip(self.names, self.quotas) if q <= 0]
-            raise ValueError(f"epoch_size={self.epoch_size} is too small for the weights: {starved} get no samples")
+            raise ValueError(
+                f"epoch_size={self.epoch_size} is too small for the weights: {starved} get no samples"
+            )
         self._start = self._fresh()
         self._live = self._start.copy()
         self._complete = False
@@ -502,12 +556,18 @@ class MixedLoader:
         if self.batching == "per_source":
             return self.batch_size
         share = self.mixer.probabilities[name]
-        return min(self.batch_size, max(math.ceil(self.batch_size * share), _MIN_CHILD_BATCH))
+        return min(
+            self.batch_size, max(math.ceil(self.batch_size * share), _MIN_CHILD_BATCH)
+        )
 
-    def _build_child(self, name: str, source: Any, options: dict[str, Any], transforms: Any) -> _Child:
+    def _build_child(
+        self, name: str, source: Any, options: dict[str, Any], transforms: Any
+    ) -> _Child:
         reserved = [k for k in _RESERVED_KWARGS if k in options]
         if reserved:
-            raise ValueError(f"loader options {reserved} of source {name!r} are set by the mixer")
+            raise ValueError(
+                f"loader options {reserved} of source {name!r} are set by the mixer"
+            )
         k = self._child_batch_size(name)
         if isinstance(source, PlanLoader):
             obj, size = source, None
@@ -544,8 +604,14 @@ class MixedLoader:
     def _resolve_epoch_size(self, epoch_size: int | None) -> int:
         counts = self.mixer.counts
         if epoch_size is not None:
-            if isinstance(epoch_size, bool) or int(epoch_size) != epoch_size or int(epoch_size) <= 0:
-                raise ValueError(f"epoch_size must be a positive integer, got {epoch_size!r}")
+            if (
+                isinstance(epoch_size, bool)
+                or int(epoch_size) != epoch_size
+                or int(epoch_size) <= 0
+            ):
+                raise ValueError(
+                    f"epoch_size must be a positive integer, got {epoch_size!r}"
+                )
             if counts is not None and int(epoch_size) != sum(counts.values()):
                 raise ValueError(
                     f"counts add up to {sum(counts.values())} samples per epoch but epoch_size={epoch_size}; "
@@ -570,7 +636,11 @@ class MixedLoader:
         return _Position(zeros.copy(), zeros, self.world_size, self.batch_size)
 
     def _segment_steps(self, pos: _Position) -> int:
-        return max(0, (self.epoch_size - int(pos.origin.sum())) // (pos.batch_size * pos.world_size))
+        return max(
+            0,
+            (self.epoch_size - int(pos.origin.sum()))
+            // (pos.batch_size * pos.world_size),
+        )
 
     def _schedule(self, pos: _Position, skip: int = 0) -> Iterator[np.ndarray]:
         """Rows per source (this rank) of each step of the segment, from step ``skip`` on."""
@@ -581,7 +651,9 @@ class MixedLoader:
         if self.batching == "random":
             for j in range(skip, steps):
                 rng = np.random.default_rng(
-                    np.random.SeedSequence([self.seed, self.epoch, start_rows + j * batch * world])
+                    np.random.SeedSequence(
+                        [self.seed, self.epoch, start_rows + j * batch * world]
+                    )
                 )
                 yield rng.multinomial(batch, self.probabilities).astype(np.int64)
             return
@@ -641,7 +713,8 @@ class MixedLoader:
                 "step": int(pos.step),
             },
             "sources": {
-                c.name: {"consumed": int(pos.consumed[i]), **self._entry(c)} for i, c in enumerate(self.children)
+                c.name: {"consumed": int(pos.consumed[i]), **self._entry(c)}
+                for i, c in enumerate(self.children)
             },
         }
 
@@ -663,53 +736,91 @@ class MixedLoader:
         remaining quotas); the sources, ``batching``, ``seed``, ``epoch_size`` and the weights must match.
         """
         if not isinstance(state, Mapping):
-            raise TypeError(f"state must be a mapping from state_dict(), got {type(state).__name__}")
+            raise TypeError(
+                f"state must be a mapping from state_dict(), got {type(state).__name__}"
+            )
         if state.get("version") != _STATE_VERSION:
             raise ValueError(
                 f"unsupported DatasetMixer state version {state.get('version')!r}; reads {_STATE_VERSION}"
             )
-        for key in ("epoch", "segment", "sources", "batching", "seed", "epoch_size", "quotas"):
+        for key in (
+            "epoch",
+            "segment",
+            "sources",
+            "batching",
+            "seed",
+            "epoch_size",
+            "quotas",
+        ):
             if key not in state:
                 raise ValueError(f"DatasetMixer state is missing {key!r}")
         if set(state["sources"]) != set(self.names):
             raise ValueError(
                 f"state was saved over sources {sorted(state['sources'])}, this mixer has {sorted(self.names)}"
             )
-        for key, mine in (("batching", self.batching), ("seed", self.seed), ("epoch_size", self.epoch_size)):
+        for key, mine in (
+            ("batching", self.batching),
+            ("seed", self.seed),
+            ("epoch_size", self.epoch_size),
+        ):
             if state[key] != mine:
-                raise ValueError(f"state was saved with {key}={state[key]!r}, this loader has {key}={mine!r}")
+                raise ValueError(
+                    f"state was saved with {key}={state[key]!r}, this loader has {key}={mine!r}"
+                )
         quotas = {n: int(q) for n, q in zip(self.names, self.quotas)}
         if {n: int(q) for n, q in state["quotas"].items()} != quotas:
-            raise ValueError(f"state was saved with source quotas {dict(state['quotas'])}, this loader has {quotas}")
+            raise ValueError(
+                f"state was saved with source quotas {dict(state['quotas'])}, this loader has {quotas}"
+            )
         if int(state["epoch"]) < 0:
             raise ValueError(f"epoch must be >= 0, got {state['epoch']}")
         entries = {n: dict(state["sources"][n]) for n in self.names}
-        consumed = np.array([int(entries[n]["consumed"]) for n in self.names], dtype=np.int64)
+        consumed = np.array(
+            [int(entries[n]["consumed"]) for n in self.names], dtype=np.int64
+        )
         seg = state["segment"]
         origin = np.array([int(seg["origin"][n]) for n in self.names], dtype=np.int64)
-        same_layout = int(seg["world_size"]) == self.world_size and int(seg["batch_size"]) == self.batch_size
+        same_layout = (
+            int(seg["world_size"]) == self.world_size
+            and int(seg["batch_size"]) == self.batch_size
+        )
         if same_layout:
-            pos = _Position(consumed, origin, self.world_size, self.batch_size, int(seg["step"]), entries)
+            pos = _Position(
+                consumed,
+                origin,
+                self.world_size,
+                self.batch_size,
+                int(seg["step"]),
+                entries,
+            )
         else:
-            pos = _Position(consumed, consumed.copy(), self.world_size, self.batch_size, 0, entries)
+            pos = _Position(
+                consumed, consumed.copy(), self.world_size, self.batch_size, 0, entries
+            )
         saved_world = int(state.get("world_size", self.world_size))
         for c in self.children:
             entry = entries[c.name]
             if c.plan:
                 c.obj.load_state_dict(entry["state"])
             elif entry.get("state") is not None and not c.has_state:
-                raise ValueError(f"source {c.name!r} has no load_state_dict() but the state holds one for it")
+                raise ValueError(
+                    f"source {c.name!r} has no load_state_dict() but the state holds one for it"
+                )
             entry["saved_world_size"] = saved_world
         self.epoch = int(state["epoch"])
         self._start = pos
         self._live = pos.copy()
-        self._complete = bool(state.get("complete", False)) and pos.step >= self._segment_steps(pos)
+        self._complete = bool(
+            state.get("complete", False)
+        ) and pos.step >= self._segment_steps(pos)
         self._auto_advance = True
 
     # ---- iteration ----------------------------------------------------------------------------------------------
 
     def _begin_iteration(self) -> None:
-        if self._complete or (self._auto_advance and self._start.step >= self._segment_steps(self._start)):
+        if self._complete or (
+            self._auto_advance and self._start.step >= self._segment_steps(self._start)
+        ):
             if self._auto_advance:
                 self.epoch += 1
                 self._start = self._fresh()
@@ -722,12 +833,24 @@ class MixedLoader:
 
     def _reset_child(self, index: int, c: _Child, entry: dict[str, Any] | None) -> None:
         c.buf, c.buf_rows, c.buf_pos = None, 0, 0
-        c.pending_state, c.pending_skip, c.snap_state, c.snap_skip, c.wraps, c.taken = None, 0, None, 0, 0, 0
+        c.pending_state, c.pending_skip, c.snap_state, c.snap_skip, c.wraps, c.taken = (
+            None,
+            0,
+            None,
+            0,
+            0,
+            0,
+        )
         if c.plan:
             if entry is not None:
-                c.epoch, c.offset = int(entry["state"]["epoch"]), int(entry["state"]["samples_consumed"])
+                c.epoch, c.offset = (
+                    int(entry["state"]["epoch"]),
+                    int(entry["state"]["samples_consumed"]),
+                )
             else:
-                c.epoch, c.offset = divmod(self.epoch * int(self.quotas[index]), c.samples)  # type: ignore[arg-type]
+                c.epoch, c.offset = divmod(
+                    self.epoch * int(self.quotas[index]), c.samples
+                )  # type: ignore[arg-type]
             return
         if entry is None:
             return
@@ -736,8 +859,15 @@ class MixedLoader:
             c.pending_state, c.pending_skip = entry["state"], int(entry.get("skip", 0))
             c.snap_state, c.snap_skip = c.pending_state, c.pending_skip
         else:
-            c.wraps, c.pending_skip, c.taken = 0, int(entry.get("skip", 0)), int(entry.get("skip", 0))
-            if int(entry.get("saved_world_size", self.world_size)) != self.world_size and c.pending_skip:
+            c.wraps, c.pending_skip, c.taken = (
+                0,
+                int(entry.get("skip", 0)),
+                int(entry.get("skip", 0)),
+            )
+            if (
+                int(entry.get("saved_world_size", self.world_size)) != self.world_size
+                and c.pending_skip
+            ):
                 raise ValueError(
                     f"source {c.name!r} has no state_dict(): it can only be replayed on the world size it was saved with"
                 )
@@ -844,7 +974,9 @@ class MixedLoader:
                 # a rank takes ``(samples - offset) // world`` more rows of this epoch, so all ranks wrap together
                 m = min(m, (c.samples - c.offset) // world)
             whole = c.buf_pos == 0 and m == c.buf_rows
-            parts.append(c.buf if whole else _slice(c.buf, c.buf_pos, c.buf_pos + m, c.buf_rows))
+            parts.append(
+                c.buf if whole else _slice(c.buf, c.buf_pos, c.buf_pos + m, c.buf_rows)
+            )
             rows.append(m)
             c.buf_pos += m
             c.snap_skip += m
@@ -933,7 +1065,11 @@ class MixedLoader:
                 report = c.obj.explain(analyze=analyze, batches=batches)
             else:
                 explain = getattr(c.obj, "explain", None)
-                found = _stream_report(explain, analyze, batches) if callable(explain) else None
+                found = (
+                    _stream_report(explain, analyze, batches)
+                    if callable(explain)
+                    else None
+                )
                 report = found if isinstance(found, LoaderExplainReport) else None
             if report is None:
                 describe = getattr(c.obj, "describe", None)
@@ -953,7 +1089,13 @@ class MixedLoader:
                     rows=int(c.rows),
                     pulls=int(c.pulls),
                     wait_ms=c.wait_s * 1000.0,
-                    state=("PlanLoader positions" if c.plan else "own state_dict" if c.has_state else "replay"),
+                    state=(
+                        "PlanLoader positions"
+                        if c.plan
+                        else "own state_dict"
+                        if c.has_state
+                        else "replay"
+                    ),
                 )
             )
         steps = self._segment_steps(self._fresh())
@@ -1030,7 +1172,9 @@ class MixerExplainReport:
         ]
         if self.keys is not None:
             lines.append(f"  keys: {', '.join(self.keys)}")
-        lines.append(f"  {'source':<{width}}  weight   share   rows/epoch  batch  samples    resume")
+        lines.append(
+            f"  {'source':<{width}}  weight   share   rows/epoch  batch  samples    resume"
+        )
         for s in self.sources:
             lines.append(
                 f"  {s.name:<{width}}  {s.weight:<7.4g}  {s.share * 100:5.1f}%  {s.quota:>10,}  "
@@ -1038,11 +1182,16 @@ class MixerExplainReport:
             )
         if self.preview:
             cols = ", ".join(self.names)
-            lines.append(f"  first {len(self.preview)} step(s), rows per rank from ({cols}):")
+            lines.append(
+                f"  first {len(self.preview)} step(s), rows per rank from ({cols}):"
+            )
             lines.append("    " + "  ".join(str(list(p)) for p in self.preview))
         if self.steps_run:
             total = sum(s.rows for s in self.sources) or 1
-            drawn = ", ".join(f"{s.name} {s.rows:,} ({s.rows / total * 100:.1f}%)" for s in self.sources)
+            drawn = ", ".join(
+                f"{s.name} {s.rows:,} ({s.rows / total * 100:.1f}%)"
+                for s in self.sources
+            )
             lines.append(
                 f"  drawn so far ({self.steps_run} step(s) on this rank): {drawn}; concat {self.cat_ms:.2f} ms"
             )

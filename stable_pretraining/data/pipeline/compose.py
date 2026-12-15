@@ -39,7 +39,11 @@ def sparse_contrast_mask(
 ):
     """Build a boolean pixel mask of downstream kept ``PatchMask`` patches for ``ColorJitter(contrast_pivot='view')``."""
     op = ops[op_idx]
-    if not isinstance(op, ColorJitter) or op.contrast == 0.0 or op.contrast_pivot != "view":
+    if (
+        not isinstance(op, ColorJitter)
+        or op.contrast == 0.0
+        or op.contrast_pivot != "view"
+    ):
         return None
     cur_key = stream_key
     flips_after: list[tuple[Flip, dict[str, Any]]] = []
@@ -47,7 +51,11 @@ def sparse_contrast_mask(
     pm_params: dict[str, Any] | None = None
     for j in range(op_idx + 1, len(ops)):
         nxt = ops[j]
-        if cur_key is not None and hasattr(nxt, "sources") and cur_key not in nxt.sources:
+        if (
+            cur_key is not None
+            and hasattr(nxt, "sources")
+            and cur_key not in nxt.sources
+        ):
             continue
         if isinstance(nxt, PatchMask):
             pm_op = nxt
@@ -71,7 +79,9 @@ def sparse_contrast_mask(
     import torch
 
     if pm_op.is_tubelet:
-        raise ValueError("ColorJitter(contrast_pivot='view') is not supported in front of a tubelet PatchMask")
+        raise ValueError(
+            "ColorJitter(contrast_pivot='view') is not supported in front of a tubelet PatchMask"
+        )
     h, w = int(spatial_hw[0]), int(spatial_hw[1])
     ph, pw = pm_op._patch_hw()
     if h % ph != 0 or w % pw != 0:
@@ -100,7 +110,9 @@ def sparse_contrast_mask(
             if np.all(flips):
                 mask = mask.flip(ax)
             else:
-                m_f = torch.as_tensor(flips, dtype=torch.bool, device=device).view(b, 1, 1, 1)
+                m_f = torch.as_tensor(flips, dtype=torch.bool, device=device).view(
+                    b, 1, 1, 1
+                )
                 mask = torch.where(m_f, mask.flip(ax), mask)
     return mask
 
@@ -111,7 +123,11 @@ def check_contrast_pivot(ops: Sequence[Any]) -> None:
     Runs when a ``Compose`` is built, so the mistake surfaces at construction instead of inside a worker's first batch.
     """
     for i, op in enumerate(ops):
-        if not isinstance(op, ColorJitter) or op.contrast == 0.0 or op.contrast_pivot != "view":
+        if (
+            not isinstance(op, ColorJitter)
+            or op.contrast == 0.0
+            or op.contrast_pivot != "view"
+        ):
             continue
         stream = set(op.sources)
         for nxt in ops[i + 1 :]:
@@ -154,8 +170,18 @@ class Compose(Combinator):
     :func:`~stable_datasets.transforms.resolve_sources`). Bind them earlier with ``Compose(..., source="series")`` (every
     op without a ``source``, nested combinators included) or per column with dict entries::
 
-        T.Compose(T.RandomCrop1D(512), {"series": bandstop_50hz}, T.InstanceNorm1D(), source="series")
-        T.Compose({"image": [T.Resize((64, 64)), T.Normalize()], "mask": T.Resize((64, 64), interpolation="nearest")})
+        T.Compose(
+            T.RandomCrop1D(512),
+            {"series": bandstop_50hz},
+            T.InstanceNorm1D(),
+            source="series",
+        )
+        T.Compose(
+            {
+                "image": [T.Resize((64, 64)), T.Normalize()],
+                "mask": T.Resize((64, 64), interpolation="nearest"),
+            }
+        )
 
     Args:
         source: column every op without its own ``source`` is bound to (an explicit ``source`` on an op wins).
@@ -233,16 +259,28 @@ class Compose(Combinator):
         return [op.sample_params(p, i) for op, p in zip(self.ops, params)]
 
     def _note_out_shapes(
-        self, params: list[dict[str, Any]], cur_map: dict[str, np.ndarray], default_shape: np.ndarray
+        self,
+        params: list[dict[str, Any]],
+        cur_map: dict[str, np.ndarray],
+        default_shape: np.ndarray,
     ):
         cur_map[self.targets[0]] = self.out_shape(params)
 
     def _apply_batch_tensor(self, xs: Any, params: list[dict[str, Any]]) -> Any:
         cur = xs
         for op_idx, (op, p) in enumerate(zip(self.ops, params)):
-            if isinstance(op, ColorJitter) and op.contrast_pivot == "view" and len(cur.shape) >= 4:
+            if (
+                isinstance(op, ColorJitter)
+                and op.contrast_pivot == "view"
+                and len(cur.shape) >= 4
+            ):
                 cmask = sparse_contrast_mask(
-                    self.ops, params, op_idx, None, (int(cur.shape[-2]), int(cur.shape[-1])), device=cur.device
+                    self.ops,
+                    params,
+                    op_idx,
+                    None,
+                    (int(cur.shape[-2]), int(cur.shape[-1])),
+                    device=cur.device,
                 )
                 cur = op.apply_batch_tensor(cur, p, contrast_mask=cmask)
             elif isinstance(op, Op):
@@ -292,8 +330,15 @@ class Compose(Combinator):
         mapping source keys to ``(N, ndim)`` shape arrays (multi-field mode).
         """
         if isinstance(shapes, Mapping):
-            cur_map = {k: np.atleast_2d(np.asarray(v, dtype=np.int64)) for k, v in shapes.items()}
-            default_shape = next(iter(cur_map.values())) if cur_map else np.zeros((1, 2), dtype=np.int64)
+            cur_map = {
+                k: np.atleast_2d(np.asarray(v, dtype=np.int64))
+                for k, v in shapes.items()
+            }
+            default_shape = (
+                next(iter(cur_map.values()))
+                if cur_map
+                else np.zeros((1, 2), dtype=np.int64)
+            )
             params: list[dict[str, Any]] = []
             for op in self.ops:
                 if isinstance(op, Combinator):
@@ -320,7 +365,9 @@ class Compose(Combinator):
             cur = np.asarray(op.out_shape(p, cur), dtype=np.int64)
         return params
 
-    def out_shape(self, params: list[dict[str, Any]], shapes: np.ndarray | None = None) -> np.ndarray:
+    def out_shape(
+        self, params: list[dict[str, Any]], shapes: np.ndarray | None = None
+    ) -> np.ndarray:
         if not self.ops:
             raise ValueError("an empty Compose has no output shape of its own")
         last_op, last_p = self.ops[-1], params[-1]
@@ -379,7 +426,9 @@ class Compose(Combinator):
                 cur = last_op.regions(last_p, source=source)
                 active = active[:-1]
             else:
-                last_out = np.asarray(last_op.out_shape(last_p, last_p["_in"]), dtype=np.int64)
+                last_out = np.asarray(
+                    last_op.out_shape(last_p, last_p["_in"]), dtype=np.int64
+                )
                 cur = Regions.full(last_out)
         else:
             cur = downstream
@@ -392,13 +441,17 @@ class Compose(Combinator):
                 cur = op.regions(p, cur, p["_in"])
         return cur
 
-    def region(self, params: list[dict[str, Any]], *, source: str | None = None) -> np.ndarray:
+    def region(
+        self, params: list[dict[str, Any]], *, source: str | None = None
+    ) -> np.ndarray:
         """``(N, 2 * ndim)`` enclosing input bounding box per sample (compatible with ``Planner``)."""
         if not self.ops:
             raise ValueError("an empty Compose has no region of its own")
         active = self._active_indices(source)
         first_p = params[active[0]]
-        in_shapes = first_p["_in"] if isinstance(first_p, dict) and "_in" in first_p else None
+        in_shapes = (
+            first_p["_in"] if isinstance(first_p, dict) and "_in" in first_p else None
+        )
         return self.regions(params, source=source).bounding_boxes(in_shapes)
 
     def can_accept_region(self, *, source: str | None = None) -> bool:
@@ -429,24 +482,50 @@ class Compose(Combinator):
             cur_spatial = tuple(int(v) for v in out_s)
         return cur_origin
 
-    def _apply_tensor(self, x: Any, params: list[dict[str, Any]], i: int, origin=None) -> Any:
+    def _apply_tensor(
+        self, x: Any, params: list[dict[str, Any]], i: int, origin=None
+    ) -> Any:
         cur_origin = None if origin is None else np.asarray(origin, dtype=np.int64)
-        if cur_origin is not None and np.any(cur_origin != 0) and not self.can_accept_region():
-            raise ValueError("this chain reads the whole input, so it cannot start from a region")
+        if (
+            cur_origin is not None
+            and np.any(cur_origin != 0)
+            and not self.can_accept_region()
+        ):
+            raise ValueError(
+                "this chain reads the whole input, so it cannot start from a region"
+            )
         for op_idx, (op, p) in enumerate(zip(self.ops, params)):
-            nd = p["_in"].shape[1] if isinstance(p, dict) and "_in" in p else getattr(op, "ndim", 2)
-            in_spatial = tuple(int(s) for s in x.shape[-nd:]) if hasattr(x, "shape") else ()
+            nd = (
+                p["_in"].shape[1]
+                if isinstance(p, dict) and "_in" in p
+                else getattr(op, "ndim", 2)
+            )
+            in_spatial = (
+                tuple(int(s) for s in x.shape[-nd:]) if hasattr(x, "shape") else ()
+            )
             if (
                 isinstance(op, ColorJitter)
                 and op.contrast_pivot == "view"
                 and hasattr(x, "device")
                 and len(in_spatial) == 2
             ):
-                cmask = sparse_contrast_mask(self.ops, params, op_idx, None, in_spatial, device=x.device, sample_idx=i)
+                cmask = sparse_contrast_mask(
+                    self.ops,
+                    params,
+                    op_idx,
+                    None,
+                    in_spatial,
+                    device=x.device,
+                    sample_idx=i,
+                )
                 x = op.apply(x, p, i, origin=cur_origin, contrast_mask=cmask)
             else:
                 x = op.apply(x, p, i, origin=cur_origin)
-            cur_origin = op.out_origin(p, i, cur_origin, in_spatial) if cur_origin is not None else None
+            cur_origin = (
+                op.out_origin(p, i, cur_origin, in_spatial)
+                if cur_origin is not None
+                else None
+            )
         return x
 
     def _apply_dict(
@@ -462,7 +541,10 @@ class Compose(Combinator):
         origins: dict[str, np.ndarray | None] = {}
         if origin is not None:
             if isinstance(origin, Mapping):
-                origins = {k: (None if v is None else np.asarray(v, dtype=np.int64)) for k, v in origin.items()}
+                origins = {
+                    k: (None if v is None else np.asarray(v, dtype=np.int64))
+                    for k, v in origin.items()
+                }
             elif self.sources:
                 origins[self.sources[0]] = np.asarray(origin, dtype=np.int64)
 
@@ -476,7 +558,9 @@ class Compose(Combinator):
                         in_spatial = tuple(int(s) for s in val0.shape[-len(op_orig) :])
                 out = op.apply(out, p, i, origin=op_orig, record_params=False)
                 new_orig = (
-                    op.out_origin(p, i, op_orig, in_spatial) if (op_orig is not None and not op.fans_out) else None
+                    op.out_origin(p, i, op_orig, in_spatial)
+                    if (op_orig is not None and not op.fans_out)
+                    else None
                 )
                 for tgt in op.targets:
                     origins[tgt] = new_orig
@@ -486,7 +570,11 @@ class Compose(Combinator):
                 for idx, (src, tgt) in enumerate(zip(op.sources, op.targets)):
                     val = get_path(out, src)
                     orig = origins.get(src)
-                    in_spatial = tuple(int(s) for s in val.shape[-nd:]) if hasattr(val, "shape") else ()
+                    in_spatial = (
+                        tuple(int(s) for s in val.shape[-nd:])
+                        if hasattr(val, "shape")
+                        else ()
+                    )
                     interp = op.interpolation_for(src, idx)
                     if (
                         isinstance(op, ColorJitter)
@@ -495,17 +583,39 @@ class Compose(Combinator):
                         and len(in_spatial) == 2
                     ):
                         cmask = sparse_contrast_mask(
-                            self.ops, params, op_idx, tgt, in_spatial, device=val.device, sample_idx=i
+                            self.ops,
+                            params,
+                            op_idx,
+                            tgt,
+                            in_spatial,
+                            device=val.device,
+                            sample_idx=i,
                         )
-                        res = op.apply(val, p, i, origin=orig, key=src, interpolation=interp, contrast_mask=cmask)
+                        res = op.apply(
+                            val,
+                            p,
+                            i,
+                            origin=orig,
+                            key=src,
+                            interpolation=interp,
+                            contrast_mask=cmask,
+                        )
                     else:
-                        res = op.apply(val, p, i, origin=orig, key=src, interpolation=interp)
+                        res = op.apply(
+                            val, p, i, origin=orig, key=src, interpolation=interp
+                        )
                     if first_val is None:
                         first_val = val
                     out = set_path(out, tgt, res)
-                    origins[tgt] = op.out_origin(p, i, orig, in_spatial) if orig is not None else None
+                    origins[tgt] = (
+                        op.out_origin(p, i, orig, in_spatial)
+                        if orig is not None
+                        else None
+                    )
                 if op.extra_targets:
-                    for ek, ev in zip(op.extra_targets, op.extra_outputs(p, i, first_val)):
+                    for ek, ev in zip(
+                        op.extra_targets, op.extra_outputs(p, i, first_val)
+                    ):
                         out = set_path(out, ek, ev)
 
         if record_params:
@@ -528,7 +638,11 @@ class Compose(Combinator):
         return self._apply_tensor(x, params, i, origin=origin)
 
     def _apply_batch_dict(
-        self, batch: Mapping[str, Any], params: list[dict[str, Any]], n: int, record_params: bool
+        self,
+        batch: Mapping[str, Any],
+        params: list[dict[str, Any]],
+        n: int,
+        record_params: bool,
     ) -> dict[str, Any]:
         out = dict(batch)
         for op_idx, (op, p) in enumerate(zip(self.ops, params)):
@@ -547,16 +661,27 @@ class Compose(Combinator):
                         and len(val.shape) >= 4
                     ):
                         cmask = sparse_contrast_mask(
-                            self.ops, params, op_idx, tgt, (int(val.shape[-2]), int(val.shape[-1])), device=val.device
+                            self.ops,
+                            params,
+                            op_idx,
+                            tgt,
+                            (int(val.shape[-2]), int(val.shape[-1])),
+                            device=val.device,
                         )
-                        res = op.apply_batch_tensor(val, p, key=src, interpolation=interp, contrast_mask=cmask)
+                        res = op.apply_batch_tensor(
+                            val, p, key=src, interpolation=interp, contrast_mask=cmask
+                        )
                     else:
-                        res = op.apply_batch_tensor(val, p, key=src, interpolation=interp)
+                        res = op.apply_batch_tensor(
+                            val, p, key=src, interpolation=interp
+                        )
                     if first_val is None:
                         first_val = val
                     out = set_path(out, tgt, res)
                 if op.extra_targets:
-                    for ek, ev in zip(op.extra_targets, op.extra_outputs_batch(p, first_val)):
+                    for ek, ev in zip(
+                        op.extra_targets, op.extra_outputs_batch(p, first_val)
+                    ):
                         out = set_path(out, ek, ev)
         if record_params:
             out["_params"] = [self.sample_params(params, i) for i in range(n)]

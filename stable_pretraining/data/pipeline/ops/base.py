@@ -21,7 +21,14 @@ from typing import Any
 
 import numpy as np
 
-from .._paths import extract_sample_params, get_path, normalize_keys, reject_batched_sample, set_path, spatial_shape_of
+from .._paths import (
+    extract_sample_params,
+    get_path,
+    normalize_keys,
+    reject_batched_sample,
+    set_path,
+    spatial_shape_of,
+)
 from ..node import Node
 from ..regions import Regions
 
@@ -43,26 +50,34 @@ def _normalize_interpolation(
     """Resolve per-field interpolation modes into a tuple aligned with ``sources``."""
     if isinstance(interpolation, str):
         if interpolation not in allowed:
-            raise ValueError(f"interpolation must be one of {allowed}, got {interpolation!r}")
+            raise ValueError(
+                f"interpolation must be one of {allowed}, got {interpolation!r}"
+            )
         return (interpolation,) * len(sources)
     if isinstance(interpolation, Mapping):
         modes = []
         for s in sources:
             m = interpolation.get(s, "bilinear")
             if m not in allowed:
-                raise ValueError(f"interpolation for {s!r} must be one of {allowed}, got {m!r}")
+                raise ValueError(
+                    f"interpolation for {s!r} must be one of {allowed}, got {m!r}"
+                )
             modes.append(m)
         return tuple(modes)
     modes = tuple(interpolation)
     if len(modes) != len(sources):
-        raise ValueError(f"interpolation sequence length {len(modes)} != sources length {len(sources)}")
+        raise ValueError(
+            f"interpolation sequence length {len(modes)} != sources length {len(sources)}"
+        )
     for m in modes:
         if m not in allowed:
             raise ValueError(f"interpolation must be one of {allowed}, got {m!r}")
     return modes
 
 
-_STAGED: ContextVar[Mapping[str, Any] | None] = ContextVar("staged_op_params", default=None)
+_STAGED: ContextVar[Mapping[str, Any] | None] = ContextVar(
+    "staged_op_params", default=None
+)
 
 
 @contextmanager
@@ -110,7 +125,9 @@ def upload_param(arr: Any, device: Any, dtype=None):
     return (t if t.is_pinned() else t.pin_memory()).to(dev, non_blocking=True)
 
 
-def _broadcast_batch_param(arr: np.ndarray, ndim: int, *, device, dtype=None, name: str | None = None):
+def _broadcast_batch_param(
+    arr: np.ndarray, ndim: int, *, device, dtype=None, name: str | None = None
+):
     """Convert a ``(B,)`` numpy array into a ``(B, 1, ..., 1)`` torch tensor matching ``ndim``."""
     t = device_param(name, arr, device=device, dtype=dtype)
     return t.view(t.shape[0], *([1] * (ndim - 1)))
@@ -126,7 +143,12 @@ def to_unit_float(x):
 
 
 def _is_torch_tensor(x: Any) -> bool:
-    return hasattr(x, "device") and hasattr(x, "dtype") and hasattr(x, "shape") and not isinstance(x, np.ndarray)
+    return (
+        hasattr(x, "device")
+        and hasattr(x, "dtype")
+        and hasattr(x, "shape")
+        and not isinstance(x, np.ndarray)
+    )
 
 
 class Op(Node):
@@ -154,7 +176,9 @@ class Op(Node):
             cls.is_recognized = cls.__module__.startswith(_NATIVE_PREFIX)
 
     def sample_params(self, params: dict[str, Any], i: int) -> dict[str, Any]:
-        return extract_sample_params(type(self).__name__, params, i, self.sources, self.targets)
+        return extract_sample_params(
+            type(self).__name__, params, i, self.sources, self.targets
+        )
 
     source: str | tuple[str, ...] | None = None
     target: str | tuple[str, ...] | None = None
@@ -170,9 +194,15 @@ class Op(Node):
         srcs = normalize_keys(self.source)
         tgts = srcs if self.target is None else normalize_keys(self.target)
         if len(tgts) != len(srcs):
-            raise ValueError(f"target length {len(tgts)} must match source length {len(srcs)}")
+            raise ValueError(
+                f"target length {len(tgts)} must match source length {len(srcs)}"
+            )
         object.__setattr__(self, "source", srcs[0] if len(srcs) == 1 else srcs)
-        object.__setattr__(self, "target", None if tgts == srcs else (tgts[0] if len(tgts) == 1 else tgts))
+        object.__setattr__(
+            self,
+            "target",
+            None if tgts == srcs else (tgts[0] if len(tgts) == 1 else tgts),
+        )
 
     @property
     def has_source(self) -> bool:
@@ -210,13 +240,17 @@ class Op(Node):
         """Additional output keys written by this op (e.g. ``mask_target`` on ``PatchMask``)."""
         return ()
 
-    def draw(self, rng: np.random.Generator, shapes: np.ndarray) -> dict[str, np.ndarray]:
+    def draw(
+        self, rng: np.random.Generator, shapes: np.ndarray
+    ) -> dict[str, np.ndarray]:
         return {}
 
     def out_shape(self, params: dict[str, Any], shapes: np.ndarray) -> np.ndarray:
         return shapes
 
-    def regions(self, params: dict[str, Any], downstream: Regions, shapes: np.ndarray) -> Regions:
+    def regions(
+        self, params: dict[str, Any], downstream: Regions, shapes: np.ndarray
+    ) -> Regions:
         """Map ``downstream`` output boxes backward into this op's input coordinate space."""
         if self.pointwise:
             return downstream.clip(shapes)
@@ -325,7 +359,9 @@ class Op(Node):
         ]
         if not items:
             return xs
-        if all(getattr(v, "shape", None) == getattr(items[0], "shape", 0) for v in items):
+        if all(
+            getattr(v, "shape", None) == getattr(items[0], "shape", 0) for v in items
+        ):
             if _is_torch_tensor(items[0]):
                 import torch
 
@@ -358,12 +394,16 @@ class Op(Node):
                 val = get_path(xs, src)
                 orig = origins.get(src) if isinstance(origins, Mapping) else origins
                 interp = self.interpolation_for(src, idx)
-                res = self.apply_batch_tensor(val, params, origins=orig, key=src, interpolation=interp)
+                res = self.apply_batch_tensor(
+                    val, params, origins=orig, key=src, interpolation=interp
+                )
                 if first_val is None:
                     first_val = val
                 out = set_path(out, tgt, res)
             if self.extra_targets:
-                for ek, ev in zip(self.extra_targets, self.extra_outputs_batch(params, first_val)):
+                for ek, ev in zip(
+                    self.extra_targets, self.extra_outputs_batch(params, first_val)
+                ):
                     out = set_path(out, ek, ev)
             if record_params:
                 out["_params"] = [[self.sample_params(params, i)] for i in range(b)]
@@ -391,12 +431,16 @@ class Op(Node):
         for idx, (src, tgt) in enumerate(zip(self.sources, self.targets)):
             val = get_path(sample, src)
             interp = self.interpolation_for(src, idx)
-            res = self.apply(val, params, i, origin=origin, key=src, interpolation=interp)
+            res = self.apply(
+                val, params, i, origin=origin, key=src, interpolation=interp
+            )
             if first_val is None:
                 first_val = val
             out = set_path(out, tgt, res)
         if self.extra_targets:
-            for extra_key, extra_val in zip(self.extra_targets, self.extra_outputs(params, i, first_val)):
+            for extra_key, extra_val in zip(
+                self.extra_targets, self.extra_outputs(params, i, first_val)
+            ):
                 out = set_path(out, extra_key, extra_val)
         if record_params:
             rec = list(out.get("_params", []))

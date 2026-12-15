@@ -23,11 +23,27 @@ from ..plan import COALESCE_GAP
 
 
 STORAGES = ("nvme", "nfs", "s3")
-OBJECT_SCHEMES = frozenset({"s3", "s3a", "gs", "gcs", "az", "abfs", "abfss", "http", "https", "hf"})
-SHARED_FILESYSTEMS = frozenset(
-    {"nfs", "nfs4", "lustre", "gpfs", "ceph", "cephfs", "beegfs", "cifs", "smb3", "fuse.sshfs", "fuse.lustre"}
+OBJECT_SCHEMES = frozenset(
+    {"s3", "s3a", "gs", "gcs", "az", "abfs", "abfss", "http", "https", "hf"}
 )
-OBJECT_FUSE_FILESYSTEMS = frozenset({"fuse.s3fs", "fuse.gcsfuse", "fuse.goofys", "fuse.mountpoint-s3", "fuse.rclone"})
+SHARED_FILESYSTEMS = frozenset(
+    {
+        "nfs",
+        "nfs4",
+        "lustre",
+        "gpfs",
+        "ceph",
+        "cephfs",
+        "beegfs",
+        "cifs",
+        "smb3",
+        "fuse.sshfs",
+        "fuse.lustre",
+    }
+)
+OBJECT_FUSE_FILESYSTEMS = frozenset(
+    {"fuse.s3fs", "fuse.gcsfuse", "fuse.goofys", "fuse.mountpoint-s3", "fuse.rclone"}
+)
 ENV_OVERRIDE = "SDS_STORAGE"
 MOUNTS = "/proc/mounts"
 
@@ -61,8 +77,15 @@ class StorageProfile:
     granularity: float | None = None
 
     def __post_init__(self):
-        if self.bandwidth <= 0 or self.latency < 0 or self.decode_cost < 0 or self.coalesce_gap < 0:
-            raise ValueError(f"a profile needs bandwidth > 0 and latency, decode_cost, coalesce_gap >= 0: {self}")
+        if (
+            self.bandwidth <= 0
+            or self.latency < 0
+            or self.decode_cost < 0
+            or self.coalesce_gap < 0
+        ):
+            raise ValueError(
+                f"a profile needs bandwidth > 0 and latency, decode_cost, coalesce_gap >= 0: {self}"
+            )
         if self.granularity is not None and self.granularity <= 0:
             raise ValueError(f"granularity must be positive, got {self.granularity}")
 
@@ -97,10 +120,21 @@ class StorageProfile:
 
 
 PROFILES: Mapping[str, StorageProfile] = {
-    "nvme": StorageProfile("nvme", bandwidth=2.5e9, latency=2e-5, coalesce_gap=COALESCE_GAP),
-    "nfs": StorageProfile("nfs", bandwidth=6e8, latency=1.5e-3, coalesce_gap=256 * 1024, network=True),
-    "s3": StorageProfile("s3", bandwidth=2.5e8, latency=3e-2, coalesce_gap=1024 * 1024, network=True),
+    "nvme": StorageProfile(
+        "nvme", bandwidth=2.5e9, latency=2e-5, coalesce_gap=COALESCE_GAP
+    ),
+    "nfs": StorageProfile(
+        "nfs", bandwidth=6e8, latency=1.5e-3, coalesce_gap=256 * 1024, network=True
+    ),
+    "s3": StorageProfile(
+        "s3", bandwidth=2.5e8, latency=3e-2, coalesce_gap=1024 * 1024, network=True
+    ),
 }
+
+
+def _unescape_mount(text: str) -> str:
+    """Undo the octal escapes ``/proc/mounts`` uses in paths."""
+    return re.sub(r"\\([0-7]{3})", lambda m: chr(int(m.group(1), 8)), text)
 
 
 def _mount_table(text: str) -> list[tuple[str, str, str]]:
@@ -109,12 +143,15 @@ def _mount_table(text: str) -> list[tuple[str, str, str]]:
     for line in text.splitlines():
         parts = line.split()
         if len(parts) >= 3:
-            unescape = lambda s: re.sub(r"\\([0-7]{3})", lambda m: chr(int(m.group(1), 8)), s)  # noqa: E731
-            rows.append((unescape(parts[1]), parts[2], unescape(parts[0])))
+            rows.append(
+                (_unescape_mount(parts[1]), parts[2], _unescape_mount(parts[0]))
+            )
     return rows
 
 
-def _mount_of(path: str, table: list[tuple[str, str, str]]) -> tuple[str, str, str] | None:
+def _mount_of(
+    path: str, table: list[tuple[str, str, str]]
+) -> tuple[str, str, str] | None:
     """The mount holding ``path``: the longest mount point that is a prefix of it, the last one listed on ties."""
     best = None
     for mount in table:
@@ -125,7 +162,9 @@ def _mount_of(path: str, table: list[tuple[str, str, str]]) -> tuple[str, str, s
     return best
 
 
-def detect_storage(path_or_url: str | os.PathLike | None = None, *, mounts: str | None = None) -> str:
+def detect_storage(
+    path_or_url: str | os.PathLike | None = None, *, mounts: str | None = None
+) -> str:
     """``"s3"``, ``"nfs"`` or ``"nvme"`` for where ``path_or_url`` lives.
 
     A URL of an object store (``s3://``, ``gs://``, ``az://``, ``http(s)://``, ...) is ``"s3"``. A path is looked up
@@ -139,11 +178,15 @@ def detect_storage(path_or_url: str | os.PathLike | None = None, *, mounts: str 
     if scheme in OBJECT_SCHEMES:
         return "s3"
     if scheme and scheme != "file":
-        raise ValueError(f"cannot tell what kind of storage {text!r} is; pass storage='nvme' | 'nfs' | 's3'")
+        raise ValueError(
+            f"cannot tell what kind of storage {text!r} is; pass storage='nvme' | 'nfs' | 's3'"
+        )
     forced = os.environ.get(ENV_OVERRIDE, "").strip().lower()
     if forced:
         if forced not in STORAGES:
-            raise ValueError(f"${ENV_OVERRIDE} must be one of {STORAGES}, got {forced!r}")
+            raise ValueError(
+                f"${ENV_OVERRIDE} must be one of {STORAGES}, got {forced!r}"
+            )
         return forced
     local = text[len("file://") :] if scheme == "file" else text
     resolved = os.path.realpath(os.path.expanduser(local))
@@ -160,12 +203,16 @@ def detect_storage(path_or_url: str | os.PathLike | None = None, *, mounts: str 
     fstype = fstype.lower()
     if fstype in OBJECT_FUSE_FILESYSTEMS:
         return "s3"
-    if fstype in SHARED_FILESYSTEMS or (fstype.startswith("fuse") and ":" in source and not source.startswith("/")):
+    if fstype in SHARED_FILESYSTEMS or (
+        fstype.startswith("fuse") and ":" in source and not source.startswith("/")
+    ):
         return "nfs"
     return "nvme"
 
 
-def resolve_profile(storage: str | StorageProfile = "auto", path: str | os.PathLike | None = None) -> StorageProfile:
+def resolve_profile(
+    storage: str | StorageProfile = "auto", path: str | os.PathLike | None = None
+) -> StorageProfile:
     """The :class:`StorageProfile` for ``storage``: ``"nvme"``, ``"nfs"`` or ``"s3"``, a profile itself, or ``"auto"``
     (detected from ``path``, default the processed-dataset cache directory).
     """
@@ -178,9 +225,9 @@ def resolve_profile(storage: str | StorageProfile = "auto", path: str | os.PathL
     name = storage.strip().lower()
     if name == "auto":
         if path is None:
-            from stable_pretraining.data.sds import _default_processed_cache_dir
+            from stable_pretraining.data.sds import default_processed_cache_dir
 
-            path = _default_processed_cache_dir()
+            path = default_processed_cache_dir()
         name = detect_storage(path)
     if name not in PROFILES:
         raise ValueError(

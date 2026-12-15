@@ -54,10 +54,13 @@ class MultiView(Combinator):
             self.names = tuple(f"view_{i}" for i in range(len(views)))
             raw_branches = list(views)
         else:
-            raise TypeError(f"MultiView expects a Mapping or Sequence of transforms, got {type(views).__name__}")
+            raise TypeError(
+                f"MultiView expects a Mapping or Sequence of transforms, got {type(views).__name__}"
+            )
 
         self.branches: tuple[Compose, ...] = tuple(
-            b if isinstance(b, Compose) else Compose(b, source=source) for b in raw_branches
+            b if isinstance(b, Compose) else Compose(b, source=source)
+            for b in raw_branches
         )
         if source is not None:
             self.branches = tuple(b.bound_to(str(source)) for b in self.branches)
@@ -70,7 +73,9 @@ class MultiView(Combinator):
 
     def __repr__(self) -> str:
         if self.is_named:
-            inner = ", ".join(f"{k!r}: {b!r}" for k, b in zip(self.names, self.branches))
+            inner = ", ".join(
+                f"{k!r}: {b!r}" for k, b in zip(self.names, self.branches)
+            )
             return f"MultiView({{{inner}}})"
         return f"MultiView([{', '.join(map(repr, self.branches))}])"
 
@@ -104,13 +109,21 @@ class MultiView(Combinator):
 
     def signature(self) -> tuple:
         if self.is_named:
-            return ("MultiView", tuple((name, b.signature()) for name, b in zip(self.names, self.branches)))
+            return (
+                "MultiView",
+                tuple(
+                    (name, b.signature()) for name, b in zip(self.names, self.branches)
+                ),
+            )
         return ("MultiView", tuple(b.signature() for b in self.branches))
 
     def draw(self, rng: np.random.Generator, shapes: Any) -> dict[str, Any]:
         branch_params = [b.draw(rng, shapes) for b in self.branches]
         if isinstance(shapes, Mapping):
-            in_s = {k: np.atleast_2d(np.asarray(v, dtype=np.int64)) for k, v in shapes.items()}
+            in_s = {
+                k: np.atleast_2d(np.asarray(v, dtype=np.int64))
+                for k, v in shapes.items()
+            }
         else:
             in_s = np.atleast_2d(np.asarray(shapes, dtype=np.int64))
         return {"branches": branch_params, "_in": in_s}
@@ -118,8 +131,15 @@ class MultiView(Combinator):
     def out_shape(self, params: dict[str, Any], shapes: Any = None) -> Any:
         return shapes
 
-    def _note_out_shapes(self, params: dict[str, Any], cur_map: dict[str, np.ndarray], default_shape: np.ndarray):
-        for b_idx, (b_name, br, bp) in enumerate(zip(self.names, self.branches, params["branches"])):
+    def _note_out_shapes(
+        self,
+        params: dict[str, Any],
+        cur_map: dict[str, np.ndarray],
+        default_shape: np.ndarray,
+    ):
+        for b_idx, (b_name, br, bp) in enumerate(
+            zip(self.names, self.branches, params["branches"])
+        ):
             prefix = b_name if self.is_named else f"{self.target}.{b_idx}"
             if br.ops:
                 br_out = br.out_shape(bp)
@@ -146,7 +166,9 @@ class MultiView(Combinator):
             raise ValueError(f"No MultiView branch reads source {source!r}")
         return Regions.union(branch_regions)
 
-    def region(self, params: dict[str, Any], *, source: str | None = None) -> np.ndarray:
+    def region(
+        self, params: dict[str, Any], *, source: str | None = None
+    ) -> np.ndarray:
         in_s = params.get("_in")
         if isinstance(in_s, Mapping):
             key = source if source is not None else self.sources[0]
@@ -166,7 +188,9 @@ class MultiView(Combinator):
         return all(br.can_accept_region(source=source) for br in self.branches)
 
     def sample_params(self, params: dict[str, Any], i: int) -> Any:
-        per_branch = [br.sample_params(bp, i) for br, bp in zip(self.branches, params["branches"])]
+        per_branch = [
+            br.sample_params(bp, i) for br, bp in zip(self.branches, params["branches"])
+        ]
         return dict(zip(self.names, per_branch)) if self.is_named else per_branch
 
     @staticmethod
@@ -180,11 +204,20 @@ class MultiView(Combinator):
                 view = set_path(view, k, get_path(full_out, k))
         return view
 
-    def _assemble(self, x: Mapping[str, Any], view_of: Any, params: dict[str, Any]) -> dict[str, Any]:
+    def _assemble(
+        self, x: Mapping[str, Any], view_of: Any, params: dict[str, Any]
+    ) -> dict[str, Any]:
         """Every view, each holding the kept inputs plus what ``view_of(branch, branch_params)`` builds for it."""
         consumed_roots = {s.split(".", 1)[0] for s in self.sources}
-        kept = {k: v for k, v in x.items() if k not in consumed_roots and k != "_params"} if self.keep_unused else {}
-        views = [{**kept, **view_of(b, bp)} for b, bp in zip(self.branches, params["branches"])]
+        kept = (
+            {k: v for k, v in x.items() if k not in consumed_roots and k != "_params"}
+            if self.keep_unused
+            else {}
+        )
+        views = [
+            {**kept, **view_of(b, bp)}
+            for b, bp in zip(self.branches, params["branches"])
+        ]
         return dict(zip(self.names, views)) if self.is_named else {self.target: views}
 
     def apply(
@@ -200,20 +233,29 @@ class MultiView(Combinator):
         if isinstance(x, Mapping):
             out = self._assemble(
                 x,
-                lambda b, bp: self._view_dict(b, b.apply(x, bp, i, origin=origin, record_params=b.record_params)),
+                lambda b, bp: self._view_dict(
+                    b, b.apply(x, bp, i, origin=origin, record_params=b.record_params)
+                ),
                 params,
             )
             if rec:
                 out["_params"] = self.sample_params(params, i)
             return out
 
-        views = [b.apply(x, bp, i, origin=origin) for b, bp in zip(self.branches, params["branches"])]
+        views = [
+            b.apply(x, bp, i, origin=origin)
+            for b, bp in zip(self.branches, params["branches"])
+        ]
         return dict(zip(self.names, views)) if self.is_named else views
 
-    def _apply_batch_dict(self, xs: Mapping[str, Any], params: dict[str, Any], n: int, rec: bool) -> dict[str, Any]:
+    def _apply_batch_dict(
+        self, xs: Mapping[str, Any], params: dict[str, Any], n: int, rec: bool
+    ) -> dict[str, Any]:
         out = self._assemble(
             xs,
-            lambda b, bp: self._view_dict(b, b.apply_batch(xs, bp, record_params=b.record_params)),
+            lambda b, bp: self._view_dict(
+                b, b.apply_batch(xs, bp, record_params=b.record_params)
+            ),
             params,
         )
         if rec:
@@ -221,7 +263,9 @@ class MultiView(Combinator):
         return out
 
     def _apply_batch_tensor(self, xs: Any, params: dict[str, Any]) -> Any:
-        views = [b.apply_batch(xs, bp) for b, bp in zip(self.branches, params["branches"])]
+        views = [
+            b.apply_batch(xs, bp) for b, bp in zip(self.branches, params["branches"])
+        ]
         return dict(zip(self.names, views)) if self.is_named else views
 
 
@@ -234,14 +278,20 @@ def direct_multiview(transform: Any) -> MultiView | None:
     return None
 
 
-def carry_unused(out: dict[str, Any], unused: Mapping[str, Any], multiview: MultiView | None) -> dict[str, Any]:
+def carry_unused(
+    out: dict[str, Any], unused: Mapping[str, Any], multiview: MultiView | None
+) -> dict[str, Any]:
     """Add the ``unused`` input columns to ``out``: into every view when ``out`` holds a ``multiview``'s views, else to the
     top level. A key a view already has is kept.
     """
     if multiview is None:
         holders = [out]
     elif multiview.keep_unused:
-        holders = [out[n] for n in multiview.names] if multiview.is_named else out[multiview.target]
+        holders = (
+            [out[n] for n in multiview.names]
+            if multiview.is_named
+            else out[multiview.target]
+        )
     else:
         return out
     for holder in holders:

@@ -6,7 +6,7 @@ decode), and ``"view"`` applies the fused view ops (crop, flip, color jitter, no
 batch of tensors. When nothing matches, the reference ``Op.apply`` path runs instead.
 
 Import the rest from its submodule (``.registry``, ``.views``, ``.jax``, ``.trailing``, ...).
-A decode canvas is recognized by its fields; the training loader packs tensors with :class:`PackedCanvas`.
+A decode canvas is a ``DecodedCanvas`` from the datasets package. The training loader packs tensors into one.
 """
 
 from __future__ import annotations

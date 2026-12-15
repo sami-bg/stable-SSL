@@ -83,7 +83,12 @@ _AUDIO_TS_FUSABLE_TYPES = (
 
 
 def _is_series_mask(op: Any) -> bool:
-    return isinstance(op, PatchMask) and op.ndim == 1 and not op.is_tubelet and op.overwrites
+    return (
+        isinstance(op, PatchMask)
+        and op.ndim == 1
+        and not op.is_tubelet
+        and op.overwrites
+    )
 
 
 @dataclass(frozen=True)
@@ -170,10 +175,16 @@ class ExplainReport:
                 src = ", ".join(op_e.sources)
                 tgt = ", ".join(op_e.targets)
                 arrow = f"{src} -> {tgt}" if src != tgt else src
-                lines.append(f"    {op_e.index}: {op_e.name} ({arrow}) [{op_e.role}]{_translation_note(op_e)}")
+                lines.append(
+                    f"    {op_e.index}: {op_e.name} ({arrow}) [{op_e.role}]{_translation_note(op_e)}"
+                )
             for fb in br.fusion_breaks:
-                tag = "silenced (warn_fusion_breaks=False)" if fb.silenced else "WARNING"
-                lines.append(f"    ! fusion break @ {fb.op_index} ({fb.op_name}) [{tag}]: {fb.reason}")
+                tag = (
+                    "silenced (warn_fusion_breaks=False)" if fb.silenced else "WARNING"
+                )
+                lines.append(
+                    f"    ! fusion break @ {fb.op_index} ({fb.op_name}) [{tag}]: {fb.reason}"
+                )
         return "\n".join(lines)
 
 
@@ -196,9 +207,7 @@ def _unrecognized_reason(op: Any) -> str:
             base = f"External {op.external} runs untouched and breaks partial decode / GPU fusion after this point"
         if op.compile_custom_ops:
             base += " (compile_custom_ops=True wraps it with torch.compile / jax.jit)"
-        return (
-            f"{base}; replace it with a native op to fuse it, or pass warn_fusion_breaks=False to silence this warning"
-        )
+        return f"{base}; replace it with a native op to fuse it, or pass warn_fusion_breaks=False to silence this warning"
     return (
         f"Unrecognized op {_op_name(op)!r} breaks partial decode / GPU fusion; "
         "pass warn_fusion_breaks=False to silence this warning"
@@ -207,7 +216,9 @@ def _unrecognized_reason(op: Any) -> str:
 
 def _classify_op(op: Any) -> tuple[str, bool, bool, str | None, bool]:
     """Return ``(role, preserves_or_crops_decode, view_fusable, break_reason, break_silenced)``."""
-    if isinstance(op, (RandomResizedCrop, RandomCrop, CenterCrop, RandomCrop1D, TokenWindow)):
+    if isinstance(
+        op, (RandomResizedCrop, RandomCrop, CenterCrop, RandomCrop1D, TokenWindow)
+    ):
         return (
             "decode_crop",
             True,
@@ -236,7 +247,13 @@ def _classify_op(op: Any) -> tuple[str, bool, bool, str | None, bool]:
     if isinstance(op, Resize):
         return ("spatial_full", False, False, None, False)
     if isinstance(op, PatchMask):
-        return ("sparse_mask" if op.overwrites else "keep_source_mask", True, True, None, False)
+        return (
+            "sparse_mask" if op.overwrites else "keep_source_mask",
+            True,
+            True,
+            None,
+            False,
+        )
     if isinstance(op, _VIEW_FUSABLE_TYPES):
         return ("view_fused", True, True, None, False)
     if isinstance(op, GaussianBlur):
@@ -249,9 +266,21 @@ def _classify_op(op: Any) -> tuple[str, bool, bool, str | None, bool]:
     if isinstance(op, RandomChoice):
         sub_info = [_classify_node(sub) for sub in op.ops]
         brk = next((x[3] for x in sub_info if x[3] is not None), None)
-        sil = all(x[4] for x in sub_info if x[3] is not None) if brk is not None else False
-        return ("choice", all(x[1] for x in sub_info), all(x[2] for x in sub_info), brk, sil)
-    if isinstance(op, _UnmarkedCallable) or (isinstance(op, Op) and not op.is_recognized):
+        sil = (
+            all(x[4] for x in sub_info if x[3] is not None)
+            if brk is not None
+            else False
+        )
+        return (
+            "choice",
+            all(x[1] for x in sub_info),
+            all(x[2] for x in sub_info),
+            brk,
+            sil,
+        )
+    if isinstance(op, _UnmarkedCallable) or (
+        isinstance(op, Op) and not op.is_recognized
+    ):
         return ("unrecognized_break", False, False, _unrecognized_reason(op), False)
     return ("trailing_eager", False, False, None, False)
 
@@ -267,7 +296,9 @@ def _classify_node(node: Any) -> tuple[str, bool, bool, str | None, bool]:
     return _classify_op(node)
 
 
-def _analyze_branch(name: str, branch: Compose, *, silence: bool = False) -> BranchExplain:
+def _analyze_branch(
+    name: str, branch: Compose, *, silence: bool = False
+) -> BranchExplain:
     op_explains: list[OpExplain] = []
     breaks: list[FusionBreak] = []
     enabled = fusion_warnings_enabled(branch)
@@ -289,15 +320,32 @@ def _analyze_branch(name: str, branch: Compose, *, silence: bool = False) -> Bra
         srcs = op.sources if hasattr(op, "sources") else ("image",)
         tgts = op.targets if hasattr(op, "targets") else srcs
         op_explains.append(
-            OpExplain(idx, _op_name(op), srcs, tgts, role, dec_ok, fusable, getattr(op, "translated_from", None))
+            OpExplain(
+                idx,
+                _op_name(op),
+                srcs,
+                tgts,
+                role,
+                dec_ok,
+                fusable,
+                getattr(op, "translated_from", None),
+            )
         )
 
-        if len(srcs) > 1 and isinstance(op, (RandomResizedCrop, Resize, RandomCrop, CenterCrop, Flip)):
+        if len(srcs) > 1 and isinstance(
+            op, (RandomResizedCrop, Resize, RandomCrop, CenterCrop, Flip)
+        ):
             has_paired = True
 
         if brk_reason is not None:
             breaks.append(
-                FusionBreak(name, idx, _op_name(op), brk_reason, silenced=brk_silenced or silence or not enabled)
+                FusionBreak(
+                    name,
+                    idx,
+                    _op_name(op),
+                    brk_reason,
+                    silenced=brk_silenced or silence or not enabled,
+                )
             )
 
         if isinstance(op, PatchMask) and op.overwrites:
@@ -305,7 +353,10 @@ def _analyze_branch(name: str, branch: Compose, *, silence: bool = False) -> Bra
             has_tubelet = has_tubelet or op.is_tubelet
 
         if not has_crop:
-            if isinstance(op, (RandomResizedCrop, RandomCrop, CenterCrop, RandomCrop1D, TokenWindow)):
+            if isinstance(
+                op,
+                (RandomResizedCrop, RandomCrop, CenterCrop, RandomCrop1D, TokenWindow),
+            ):
                 if blocked_before_crop is None:
                     has_crop = True
                     crop_idx = idx
@@ -314,7 +365,10 @@ def _analyze_branch(name: str, branch: Compose, *, silence: bool = False) -> Bra
                         has_rrc = True
             elif isinstance(op, Flip):
                 commuted_flip = True
-            elif not (getattr(op, "pointwise", False) or getattr(op, "preserves_origin", False)):
+            elif not (
+                getattr(op, "pointwise", False)
+                or getattr(op, "preserves_origin", False)
+            ):
                 if blocked_before_crop is None:
                     blocked_before_crop = _op_name(op)
         else:
@@ -331,13 +385,18 @@ def _analyze_branch(name: str, branch: Compose, *, silence: bool = False) -> Bra
             break
 
     sparse_decode_patches = False
-    mask_1d_idx = next((i for i, op in enumerate(branch.ops) if _is_series_mask(op)), None)
+    mask_1d_idx = next(
+        (i for i, op in enumerate(branch.ops) if _is_series_mask(op)), None
+    )
     if (
         has_crop
         and crop_idx is not None
         and mask_1d_idx is not None
         and isinstance(branch.ops[crop_idx], RandomCrop1D)
-        and all(getattr(op, "pointwise", False) for op in branch.ops[crop_idx + 1 : mask_1d_idx])
+        and all(
+            getattr(op, "pointwise", False)
+            for op in branch.ops[crop_idx + 1 : mask_1d_idx]
+        )
     ):
         decode_site = "sparse_patches (RandomCrop1D <- PatchMask)"
         partial_decode = True
@@ -346,7 +405,9 @@ def _analyze_branch(name: str, branch: Compose, *, silence: bool = False) -> Bra
         if (
             has_patch_mask
             and not has_tubelet
-            and isinstance(branch.ops[crop_idx], (RandomResizedCrop, RandomCrop, CenterCrop))
+            and isinstance(
+                branch.ops[crop_idx], (RandomResizedCrop, RandomCrop, CenterCrop)
+            )
         ):
             # Verify no non-sparse-preserving blocker sits between crop and PatchMask.
             # ColorJitter(contrast > 0, contrast_pivot="image") requires the full crop for exact contrast mean.
@@ -354,10 +415,25 @@ def _analyze_branch(name: str, branch: Compose, *, silence: bool = False) -> Bra
             for op in branch.ops[crop_idx + 1 :]:
                 if isinstance(op, PatchMask):
                     break
-                if isinstance(op, ColorJitter) and op.contrast > 0.0 and op.contrast_pivot != "view":
+                if (
+                    isinstance(op, ColorJitter)
+                    and op.contrast > 0.0
+                    and op.contrast_pivot != "view"
+                ):
                     sparse_blocked = True
                     break
-                if not isinstance(op, (Flip, ColorJitter, Grayscale, Solarize, Normalize, FittedOp, ToImage)):
+                if not isinstance(
+                    op,
+                    (
+                        Flip,
+                        ColorJitter,
+                        Grayscale,
+                        Solarize,
+                        Normalize,
+                        FittedOp,
+                        ToImage,
+                    ),
+                ):
                     sparse_blocked = True
                     break
             if not sparse_blocked:
@@ -402,7 +478,11 @@ def _analyze_branch(name: str, branch: Compose, *, silence: bool = False) -> Bra
         partial_decode = True
     elif why_not is not None:
         temporal_decode = f"UniformTemporalSubsample runs after a full decode of every frame: {why_not}"
-        at = next(i for i, op in enumerate(branch.ops) if isinstance(op, UniformTemporalSubsample))
+        at = next(
+            i
+            for i, op in enumerate(branch.ops)
+            if isinstance(op, UniformTemporalSubsample)
+        )
         breaks.append(
             FusionBreak(
                 name,
@@ -420,13 +500,19 @@ def _analyze_branch(name: str, branch: Compose, *, silence: bool = False) -> Bra
     )
     mod_prefix = "video" if is_video else "img2d"
     fast_view_sig: tuple[Any, ...] | None = None
-    gathers = bool(branch.ops) and isinstance(branch.ops[-1], PatchMask) and not branch.ops[-1].overwrites
+    gathers = (
+        bool(branch.ops)
+        and isinstance(branch.ops[-1], PatchMask)
+        and not branch.ops[-1].overwrites
+    )
     ops_sig = match_ops_signature(branch.ops[:-1] if gathers else branch.ops)
     if ops_sig is not None:
         view_site = ops_sig[1][0]
         fast_view_sig = ops_sig[1]
     elif has_rrc and has_patch_mask:
-        view_site = "view_patches" if not has_trailing_after_rrc else "view_patches + trailing"
+        view_site = (
+            "view_patches" if not has_trailing_after_rrc else "view_patches + trailing"
+        )
         if has_tubelet:
             view_site = view_site.replace("view_patches", "view_tubelets", 1)
         piv = "view" if contrast_pivot == "view" else "image"
@@ -435,7 +521,9 @@ def _analyze_branch(name: str, branch: Compose, *, silence: bool = False) -> Bra
         view_site = "paired_spatial"
         fast_view_sig = ("img2d.paired_spatial",)
     elif has_rrc and (has_view_ops or not has_trailing_after_rrc):
-        view_site = "view_frames" if not has_trailing_after_rrc else "view_frames + trailing"
+        view_site = (
+            "view_frames" if not has_trailing_after_rrc else "view_frames + trailing"
+        )
         fast_view_sig = ("video.dense_clips",) if is_video else ("img2d.dense_ssl",)
     else:
         view_site = "reference"
@@ -489,7 +577,9 @@ def explain(
             branches.append(_analyze_branch(name, br, silence=silence))
     elif isinstance(transform, Compose):
         # If Compose contains a MultiView, explain its branches too.
-        mv_indices = [i for i, op in enumerate(transform.ops) if isinstance(op, MultiView)]
+        mv_indices = [
+            i for i, op in enumerate(transform.ops) if isinstance(op, MultiView)
+        ]
         if mv_indices:
             union_decode = True
             for i, op in enumerate(transform.ops):
@@ -538,7 +628,9 @@ def _warned_set(node: Any) -> set[str]:
     return seen
 
 
-def _warn_fusion_breaks(messages: list[str], seen: set[str], *, stacklevel: int) -> tuple[str, ...]:
+def _warn_fusion_breaks(
+    messages: list[str], seen: set[str], *, stacklevel: int
+) -> tuple[str, ...]:
     """Warn once for every fusion break in ``messages`` that ``seen`` does not already record.
 
     Several breaks in one pipeline are one ``FusionBreakWarning``. Each message is recorded so a later
@@ -553,7 +645,9 @@ def _warn_fusion_breaks(messages: list[str], seen: set[str], *, stacklevel: int)
     return tuple(fresh)
 
 
-def emit_fusion_break_warnings(transform: Any, *, stacklevel: int = 3) -> tuple[str, ...]:
+def emit_fusion_break_warnings(
+    transform: Any, *, stacklevel: int = 3
+) -> tuple[str, ...]:
     """Emit one ``FusionBreakWarning`` for the fusion breaks of ``transform`` not yet reported for this object.
 
     Used by ``compile()``, ``PlanLoader`` and the first eager call of a pipeline so the break is reported once per
@@ -565,7 +659,9 @@ def emit_fusion_break_warnings(transform: Any, *, stacklevel: int = 3) -> tuple[
     if node is None or not fusion_warnings_enabled(node):
         return ()
     report = explain(node, emit_warnings=False)
-    return _warn_fusion_breaks(list(report.warnings_emitted), _warned_set(node), stacklevel=stacklevel)
+    return _warn_fusion_breaks(
+        list(report.warnings_emitted), _warned_set(node), stacklevel=stacklevel
+    )
 
 
 def check_fusion_breaks_once(node: Any) -> None:

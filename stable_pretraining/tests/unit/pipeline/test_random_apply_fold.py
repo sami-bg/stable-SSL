@@ -33,7 +33,12 @@ def _leaf(node, cls):
 
 
 def _view(*extra_tail):
-    return T.Compose(T.RandomResizedCrop(16, scale=(0.4, 1.0)), T.Flip(p=0.5), *extra_tail, T.Normalize())
+    return T.Compose(
+        T.RandomResizedCrop(16, scale=(0.4, 1.0)),
+        T.Flip(p=0.5),
+        *extra_tail,
+        T.Normalize(),
+    )
 
 
 def _dense_ssl(tf):
@@ -45,7 +50,9 @@ def _dense_ssl(tf):
 
 def test_native_random_apply_folds_probability_and_fuses():
     tf = _view(T.RandomApply(T.ColorJitter(0.4, 0.4, 0.2, 0.1, p=0.5), p=0.8))
-    assert "RandomApply" not in _kinds(tf) and _leaf(tf, T.ColorJitter).p == pytest.approx(0.4)
+    assert "RandomApply" not in _kinds(tf) and _leaf(
+        tf, T.ColorJitter
+    ).p == pytest.approx(0.4)
     _dense_ssl(tf)
 
 
@@ -76,4 +83,8 @@ def test_video_random_apply_folds_into_dense_clips():
     )
     assert "RandomApply" not in _kinds(tf)
     sel, _, plan = select_view_fast(tf, device="cpu", modality="video")
-    assert sel is not None and sel.matched and plan.branches[0].signature[0] == "video.dense_clips"
+    assert (
+        sel is not None
+        and sel.matched
+        and plan.branches[0].signature[0] == "video.dense_clips"
+    )

@@ -54,7 +54,11 @@ def trailing_key(j: int, name: str) -> str:
 
 
 def launch_meta(
-    info: dict[str, Any], vh: np.ndarray, vw: np.ndarray, ly0: np.ndarray | None = None, lx0: np.ndarray | None = None
+    info: dict[str, Any],
+    vh: np.ndarray,
+    vw: np.ndarray,
+    ly0: np.ndarray | None = None,
+    lx0: np.ndarray | None = None,
 ) -> dict[str, Any]:
     """The host scalars and flags of a fused launch, derived once from :func:`extract_branch_arrays`'s ``info``.
 
@@ -81,19 +85,28 @@ def launch_meta(
         "contrast_pivot": info["contrast_pivot"],
         "uniform_sr": bool(len(sr) and np.all(sr == sr[0])),
         "sr0": int(sr[0]) if len(sr) else 1,
-        "max_side": float(max(np.max(boxes[:, 2] - boxes[:, 0]), np.max(boxes[:, 3] - boxes[:, 1])))
+        "max_side": float(
+            max(np.max(boxes[:, 2] - boxes[:, 0]), np.max(boxes[:, 3] - boxes[:, 1]))
+        )
         if len(boxes)
         else 0.0,
         "vh0": int(vh[0]) if len(vh) else 0,
         "vw0": int(vw[0]) if len(vw) else 0,
-        "zero_offsets": not ((ly0 is not None and np.any(ly0)) or (lx0 is not None and np.any(lx0))),
+        "zero_offsets": not (
+            (ly0 is not None and np.any(ly0)) or (lx0 is not None and np.any(lx0))
+        ),
         "uniform_hw": bool(len(vh) and np.all(vh == vh[0]) and np.all(vw == vw[0])),
         "s_sp": None if patch_idx is None else int(patch_idx.shape[1]),
     }
 
 
 def launch_arrays(
-    info: dict[str, Any], meta: dict[str, Any], ly0: np.ndarray, lx0: np.ndarray, vh: np.ndarray, vw: np.ndarray
+    info: dict[str, Any],
+    meta: dict[str, Any],
+    ly0: np.ndarray,
+    lx0: np.ndarray,
+    vh: np.ndarray,
+    vw: np.ndarray,
 ) -> dict[str, np.ndarray]:
     """The per-sample arrays a fused launch reads, typed as the kernels read them (absent ones are omitted)."""
     arrays = {
@@ -168,7 +181,9 @@ def _count(shape: tuple[int, ...]) -> int:
     return n
 
 
-def pack_launches(parts: list[tuple[dict[str, Any], dict[str, np.ndarray]]]) -> PackedViews:
+def pack_launches(
+    parts: list[tuple[dict[str, Any], dict[str, np.ndarray]]],
+) -> PackedViews:
     """Pack ``(meta, arrays)`` of every branch into one CPU :class:`PackedViews` (arrays 16-byte aligned)."""
     import torch
 
@@ -189,4 +204,6 @@ def pack_launches(parts: list[tuple[dict[str, Any], dict[str, np.ndarray]]]) -> 
     buf = np.zeros(-(-max(off, 1) // _ALIGN) * _ALIGN, dtype=np.uint8)
     for start, a in placed:
         buf[start : start + a.nbytes] = a.reshape(-1).view(np.uint8)
-    return PackedViews(torch.from_numpy(buf), tuple(m for m, _ in parts), tuple(layouts))
+    return PackedViews(
+        torch.from_numpy(buf), tuple(m for m, _ in parts), tuple(layouts)
+    )

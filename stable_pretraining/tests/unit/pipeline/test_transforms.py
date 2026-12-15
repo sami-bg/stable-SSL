@@ -18,9 +18,16 @@ from stable_pretraining.data.pipeline import (  # noqa: E402
 )
 
 
-def images(n=6, seed=0, shapes=((120, 160), (97, 211), (64, 64), (300, 90), (224, 224), (31, 47))):
+def images(
+    n=6,
+    seed=0,
+    shapes=((120, 160), (97, 211), (64, 64), (300, 90), (224, 224), (31, 47)),
+):
     g = torch.Generator().manual_seed(seed)
-    return [torch.randint(0, 256, (3, h, w), generator=g, dtype=torch.uint8) for h, w in shapes[:n]]
+    return [
+        torch.randint(0, 256, (3, h, w), generator=g, dtype=torch.uint8)
+        for h, w in shapes[:n]
+    ]
 
 
 def shapes_of(xs):
@@ -30,7 +37,9 @@ def shapes_of(xs):
 def same(a, b, chain):
     """Equal, to float rounding where roi_align resamples (its sample positions come from region coordinates)."""
     if any(isinstance(op, RandomResizedCrop) for op in chain.ops):
-        return torch.allclose(a, b, rtol=0, atol=5e-4)  # measured: under 3e-5 before Normalize
+        return torch.allclose(
+            a, b, rtol=0, atol=5e-4
+        )  # measured: under 3e-5 before Normalize
     return torch.equal(a, b)
 
 
@@ -41,14 +50,24 @@ def crop_region(x, box):
 
 CHAINS = [
     Compose(RandomResizedCrop(96, scale=(0.08, 1.0))),
-    Compose(RandomResizedCrop(64, scale=(0.02, 0.3)), Flip(), ColorJitter(p=1.0, gray_p=0.5), Normalize()),
-    Compose(Normalize(mean=(0.1, 0.2, 0.3), std=(0.5, 0.6, 0.7)), RandomResizedCrop(48, scale=(0.5, 1.0))),
+    Compose(
+        RandomResizedCrop(64, scale=(0.02, 0.3)),
+        Flip(),
+        ColorJitter(p=1.0, gray_p=0.5),
+        Normalize(),
+    ),
+    Compose(
+        Normalize(mean=(0.1, 0.2, 0.3), std=(0.5, 0.6, 0.7)),
+        RandomResizedCrop(48, scale=(0.5, 1.0)),
+    ),
     Compose(RandomCrop((40, 50)), Flip(p=1.0)),
     Compose(RandomCrop(70)),
 ]
 
 
-@pytest.mark.parametrize("chain", CHAINS, ids=lambda c: "-".join(op[0] for op in c.signature()))
+@pytest.mark.parametrize(
+    "chain", CHAINS, ids=lambda c: "-".join(op[0] for op in c.signature())
+)
 def test_the_region_alone_gives_the_same_output(chain):
     xs = images()
     if isinstance(chain.ops[0], Normalize):
@@ -68,7 +87,11 @@ def test_random_resized_crop_boxes():
     op = RandomResizedCrop(224, scale=(0.2, 0.6), ratio=(0.5, 2.0))
     b = op.draw(np.random.default_rng(1), shapes)["box"]
     h, w = b[:, 2] - b[:, 0], b[:, 3] - b[:, 1]
-    assert (b[:, :2] >= 0).all() and (b[:, 2] <= 480 + 1e-9).all() and (b[:, 3] <= 640 + 1e-9).all()
+    assert (
+        (b[:, :2] >= 0).all()
+        and (b[:, 2] <= 480 + 1e-9).all()
+        and (b[:, 3] <= 640 + 1e-9).all()
+    )
     frac = h * w / (480 * 640)
     assert frac.min() >= 0.2 - 1e-9 and frac.max() <= 0.6 + 1e-9
     assert (w / h).min() >= 0.5 - 1e-9 and (w / h).max() <= 2.0 + 1e-9
@@ -115,7 +138,9 @@ def test_random_crop_nd_and_padding():
 def test_jitter_and_gray():
     x = images(1)[0].float() / 255
     off = Compose(ColorJitter(p=0.0, gray_p=0.0))
-    assert torch.equal(off.apply(x, off.draw(np.random.default_rng(0), [[120, 160]]), 0), x)
+    assert torch.equal(
+        off.apply(x, off.draw(np.random.default_rng(0), [[120, 160]]), 0), x
+    )
     gray = Compose(ColorJitter(p=0.0, gray_p=1.0))
     y = gray.apply(x, gray.draw(np.random.default_rng(0), [[120, 160]]), 0)
     assert torch.equal(y[0], y[1]) and torch.equal(y[1], y[2])
@@ -141,11 +166,15 @@ def test_contrast_uses_luma_mean():
         p = {"jitter": np.array([[1.0, factor, 1.0, 0.0]], dtype=np.float64)}
         got = op.apply(rgb, p, 0)
         want = adjust_contrast(rgb, factor)
-        assert torch.allclose(got, want, atol=1e-3), f"factor={factor}, max diff={(got - want).abs().max()}"
+        assert torch.allclose(got, want, atol=1e-3), (
+            f"factor={factor}, max diff={(got - want).abs().max()}"
+        )
 
     # Grayscale 1-channel input still works cleanly.
     gray1 = torch.linspace(0.0, 1.0, 16, dtype=torch.float32).reshape(1, 4, 4)
-    got1 = op.apply(gray1, {"jitter": np.array([[1.0, 0.0, 1.0, 0.0]], dtype=np.float64)}, 0)
+    got1 = op.apply(
+        gray1, {"jitter": np.array([[1.0, 0.0, 1.0, 0.0]], dtype=np.float64)}, 0
+    )
     assert torch.allclose(got1, torch.full_like(gray1, 0.5), atol=1e-6)
 
 
@@ -174,17 +203,23 @@ def test_the_fused_view_kernel_takes_the_same_parameters():
 
     B, T, H, W = 3, 4, 128, 160
     g = torch.Generator(device="cuda").manual_seed(0)
-    clip = torch.randint(0, 256, (B, T, H, W, 3), device="cuda", generator=g, dtype=torch.uint8)
+    clip = torch.randint(
+        0, 256, (B, T, H, W, 3), device="cuda", generator=g, dtype=torch.uint8
+    )
     rrc = RandomResizedCrop(64, scale=(0.3, 1.0))
     chain = Compose(rrc, Flip(), ColorJitter(p=1.0, gray_p=0.3), Normalize())
     params = chain.draw(np.random.default_rng(0), [[H, W]] * B)
-    box = torch.tensor(params[0]["box"][:, [1, 0, 3, 2]], dtype=torch.float32, device="cuda").contiguous()
+    box = torch.tensor(
+        params[0]["box"][:, [1, 0, 3, 2]], dtype=torch.float32, device="cuda"
+    ).contiguous()
     max_side = math.sqrt(rrc.scale[1] * H * W * rrc.ratio[1])
     views = Views(box, torch.tensor(params[1]["flip"], device="cuda"),
                   torch.tensor(params[2]["jitter"], dtype=torch.float32, device="cuda").contiguous(), rrc.size,
                   rrc.sampling_ratio((H, W)), B, min(max_side, max(H, W)))  # fmt: skip
     fused = view_frames(clip, views)
-    ref = torch.stack([chain.apply(clip[b].permute(0, 3, 1, 2), params, b) for b in range(B)])
+    ref = torch.stack(
+        [chain.apply(clip[b].permute(0, 3, 1, 2), params, b) for b in range(B)]
+    )
     assert (fused - ref).abs().max() < 2e-4
 
 
@@ -196,7 +231,9 @@ def test_the_view_kernels_reject_non_contiguous_parameters():
     from stable_pretraining.data.pipeline.kernels.views import Views, view_frames
 
     clip = torch.zeros(2, 1, 32, 32, 3, dtype=torch.uint8)
-    boxes = np.array([[0, 0, 32, 32], [0, 0, 32, 32]], dtype=np.float32)[:, [1, 0, 3, 2]]
+    boxes = np.array([[0, 0, 32, 32], [0, 0, 32, 32]], dtype=np.float32)[
+        :, [1, 0, 3, 2]
+    ]
     strided = torch.tensor(boxes, dtype=torch.float32).t().contiguous().t()
     assert not strided.is_contiguous()
     flip = torch.zeros(2, dtype=torch.bool)
@@ -224,7 +261,8 @@ class TestContrastPivotValidation:
     def test_every_multiview_branch_is_checked_when_it_is_built(self):
         def bad():
             return T.Compose(
-                T.ColorJitter(contrast_pivot="view", source="video"), T.PatchMask(8, tubelet_size=2, source="video")
+                T.ColorJitter(contrast_pivot="view", source="video"),
+                T.PatchMask(8, tubelet_size=2, source="video"),
             )
 
         with pytest.raises(ValueError, match=self.MSG):
@@ -233,9 +271,18 @@ class TestContrastPivotValidation:
     @pytest.mark.parametrize(
         "ops",
         [
-            lambda: (T.ColorJitter(0.4, 0.4, 0.2, contrast_pivot="view"), T.PatchMask(8, keep_ratio=0.5)),
-            lambda: (T.ColorJitter(0.4, 0.4, 0.2, contrast_pivot="image"), T.PatchMask(8, tubelet_size=2)),
-            lambda: (T.PatchMask(8, tubelet_size=2), T.ColorJitter(contrast_pivot="view")),
+            lambda: (
+                T.ColorJitter(0.4, 0.4, 0.2, contrast_pivot="view"),
+                T.PatchMask(8, keep_ratio=0.5),
+            ),
+            lambda: (
+                T.ColorJitter(0.4, 0.4, 0.2, contrast_pivot="image"),
+                T.PatchMask(8, tubelet_size=2),
+            ),
+            lambda: (
+                T.PatchMask(8, tubelet_size=2),
+                T.ColorJitter(contrast_pivot="view"),
+            ),
         ],
         ids=["sparse-2d", "exact-pivot", "jitter-after-mask"],
     )

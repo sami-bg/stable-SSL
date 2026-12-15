@@ -71,7 +71,11 @@ class FastSelection:
         return None if self.entry is None else self.entry.name
 
     def summary(self) -> str:
-        scale_part = f", dct_scale={self.effective_dct_scale}" if self.effective_dct_scale is not None else ""
+        scale_part = (
+            f", dct_scale={self.effective_dct_scale}"
+            if self.effective_dct_scale is not None
+            else ""
+        )
         if self.entry is not None:
             kind = "approx" if self.entry.approximate else "exact"
             return (
@@ -161,10 +165,16 @@ def unavailable_reason(entry: FastEntry) -> tuple[str, str]:
             import torch
 
             if not torch.cuda.is_available():
-                return "no CUDA device is visible to PyTorch", "run on a GPU node (or use device='cpu')"
+                return (
+                    "no CUDA device is visible to PyTorch",
+                    "run on a GPU node (or use device='cpu')",
+                )
         except ImportError:
             return "PyTorch is not installed", "pip install torch"
-        return "Triton is not installed", "pip install triton (it ships with CUDA builds of PyTorch)"
+        return (
+            "Triton is not installed",
+            "pip install triton (it ships with CUDA builds of PyTorch)",
+        )
     if entry.device == "jax":
         return "JAX is not installed", "pip install jax"
     return "its runtime check failed", "check the entry's `available` callable"
@@ -257,11 +267,18 @@ def register_view_torch(
         )
 
 
-def lookup_fast(stage: FastStage, codec: str, signature: tuple[Any, ...] | str, device: str) -> FastEntry | None:
+def lookup_fast(
+    stage: FastStage, codec: str, signature: tuple[Any, ...] | str, device: str
+) -> FastEntry | None:
     """Exact static lookup in ``FAST[(stage, codec, signature, device)]`` without side effects."""
     ensure_builtin_fast_paths()
     valid_stage = _validate_stage(stage)
-    key: FastKey = (valid_stage, str(codec), _normalize_signature(signature), normalize_device(device))
+    key: FastKey = (
+        valid_stage,
+        str(codec),
+        _normalize_signature(signature),
+        normalize_device(device),
+    )
     return FAST.get(key)
 
 
@@ -310,7 +327,11 @@ def select_fast(
 
     if not entry.is_available():
         missing, fix = unavailable_reason(entry)
-        cpu = lookup_fast(valid_stage, str(codec), norm_sig, "cpu") if norm_dev != "cpu" else None
+        cpu = (
+            lookup_fast(valid_stage, str(codec), norm_sig, "cpu")
+            if norm_dev != "cpu"
+            else None
+        )
         instead = "running the reference path, which is much slower" if cpu is None else (
             f"running {cpu.name!r} on the CPU instead, which is slower")  # fmt: skip
         warn_once(

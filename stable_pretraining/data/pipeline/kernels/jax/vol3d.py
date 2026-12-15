@@ -48,7 +48,17 @@ def _get_vol3d_crop_norm_jit(
 ):
     """Return a cached ``jax.jit`` + ``jax.vmap`` 3D crop + optional flip + normalize/z-score function."""
     jax, jnp = require_jax()
-    key = (crop_d, crop_h, crop_w, has_channel, in_ch_last, apply_norm, per_sample_zscore, float(eps), layout)
+    key = (
+        crop_d,
+        crop_h,
+        crop_w,
+        has_channel,
+        in_ch_last,
+        apply_norm,
+        per_sample_zscore,
+        float(eps),
+        layout,
+    )
     fn = _VOL3D_CROP_JIT_CACHE.get(key)
     if fn is not None:
         return fn
@@ -81,12 +91,16 @@ def _get_vol3d_crop_norm_jit(
             sw = jnp.clip(st_i[2], 0, max_sw)
             if has_channel:
                 c = v_i.shape[0]
-                cropped = jax.lax.dynamic_slice(v_i, (0, sd, sh, sw), (c, crop_d, crop_h, crop_w))
+                cropped = jax.lax.dynamic_slice(
+                    v_i, (0, sd, sh, sw), (c, crop_d, crop_h, crop_w)
+                )
                 cropped = jnp.where(fd_i, jnp.flip(cropped, axis=1), cropped)
                 cropped = jnp.where(fh_i, jnp.flip(cropped, axis=2), cropped)
                 cropped = jnp.where(fw_i, jnp.flip(cropped, axis=3), cropped)
             else:
-                cropped = jax.lax.dynamic_slice(v_i, (sd, sh, sw), (crop_d, crop_h, crop_w))
+                cropped = jax.lax.dynamic_slice(
+                    v_i, (sd, sh, sw), (crop_d, crop_h, crop_w)
+                )
                 cropped = jnp.where(fd_i, jnp.flip(cropped, axis=0), cropped)
                 cropped = jnp.where(fh_i, jnp.flip(cropped, axis=1), cropped)
                 cropped = jnp.where(fw_i, jnp.flip(cropped, axis=2), cropped)
@@ -99,11 +113,17 @@ def _get_vol3d_crop_norm_jit(
                     else:
                         y = (y - mean[0]) / std[0]
                 else:
-                    y = cropped if jnp.issubdtype(cropped.dtype, jnp.floating) else cropped.astype(jnp.float32)
+                    y = (
+                        cropped
+                        if jnp.issubdtype(cropped.dtype, jnp.floating)
+                        else cropped.astype(jnp.float32)
+                    )
                 if per_sample_zscore:
                     reduce_axes = (-3, -2, -1)
                     mu = jnp.mean(y, axis=reduce_axes, keepdims=True)
-                    sigma = jnp.maximum(jnp.std(y, axis=reduce_axes, keepdims=True), jnp.float32(eps))
+                    sigma = jnp.maximum(
+                        jnp.std(y, axis=reduce_axes, keepdims=True), jnp.float32(eps)
+                    )
                     y = (y - mu) / sigma
                 return y
             return cropped
@@ -139,14 +159,34 @@ def jax_vol3d_chunk_crop_norm(
     b = vol_j.shape[0]
     cd, ch, cw = int(crop_size[0]), int(crop_size[1]), int(crop_size[2])
     st_j = jnp.asarray(starts, dtype=jnp.int32)
-    fd_j = jnp.zeros(b, dtype=jnp.bool_) if flip_d is None else jnp.asarray(flip_d, dtype=jnp.bool_)
-    fh_j = jnp.zeros(b, dtype=jnp.bool_) if flip_h is None else jnp.asarray(flip_h, dtype=jnp.bool_)
-    fw_j = jnp.zeros(b, dtype=jnp.bool_) if flip_w is None else jnp.asarray(flip_w, dtype=jnp.bool_)
+    fd_j = (
+        jnp.zeros(b, dtype=jnp.bool_)
+        if flip_d is None
+        else jnp.asarray(flip_d, dtype=jnp.bool_)
+    )
+    fh_j = (
+        jnp.zeros(b, dtype=jnp.bool_)
+        if flip_h is None
+        else jnp.asarray(flip_h, dtype=jnp.bool_)
+    )
+    fw_j = (
+        jnp.zeros(b, dtype=jnp.bool_)
+        if flip_w is None
+        else jnp.asarray(flip_w, dtype=jnp.bool_)
+    )
 
     apply_norm = mean is not None and std is not None
     if apply_norm:
-        m_tup = (float(mean),) if isinstance(mean, (int, float)) else tuple(float(v) for v in mean)
-        s_tup = (float(std),) if isinstance(std, (int, float)) else tuple(float(v) for v in std)
+        m_tup = (
+            (float(mean),)
+            if isinstance(mean, (int, float))
+            else tuple(float(v) for v in mean)
+        )
+        s_tup = (
+            (float(std),)
+            if isinstance(std, (int, float))
+            else tuple(float(v) for v in std)
+        )
         m_j = jnp.asarray(m_tup, dtype=jnp.float32)
         s_j = jnp.asarray(s_tup, dtype=jnp.float32)
     else:
@@ -178,14 +218,25 @@ def fast_jax_vol3d_chunk_crop_norm(
 ) -> dict[str, Any]:
     """View-stage JAX ``FAST`` runner for ``vol3d.chunk_crop_norm`` on dict batches."""
     from ..._paths import get_path, set_path
-    from ...ops import CenterCrop, Flip, Normalize, PercentileScaler, RandomCrop, ZScoreScaler
+    from ...ops import (
+        CenterCrop,
+        Flip,
+        Normalize,
+        PercentileScaler,
+        RandomCrop,
+        ZScoreScaler,
+    )
     from .audio_ts1d import jax_percentile_scaler, jax_zscore_scaler
 
     p_list = [params] if is_single_op else params
     out = dict(batch)
 
     # Identify the 3D crop op and collect per-source pre/post ops
-    crop_idx = next(i for i, op in enumerate(ops) if isinstance(op, (RandomCrop, CenterCrop)) and op.ndim == 3)
+    crop_idx = next(
+        i
+        for i, op in enumerate(ops)
+        if isinstance(op, (RandomCrop, CenterCrop)) and op.ndim == 3
+    )
     crop_op = ops[crop_idx]
     crop_p = p_list[crop_idx]
     crop_size = tuple(int(v) for v in crop_op._size(3))
@@ -209,7 +260,10 @@ def fast_jax_vol3d_chunk_crop_norm(
             for s in op.sources:
                 target_map.setdefault(s, []).append((ax, fl))
         elif (
-            isinstance(op, Normalize) and idx > crop_idx and len(op.sources) == 1 and op.sources[0] not in norm_by_key
+            isinstance(op, Normalize)
+            and idx > crop_idx
+            and len(op.sources) == 1
+            and op.sources[0] not in norm_by_key
         ):
             norm_by_key[op.sources[0]] = (op.mean, op.std)
             if op.targets[0] != op.sources[0]:
@@ -229,7 +283,9 @@ def fast_jax_vol3d_chunk_crop_norm(
         for ax, fl in pre_flips_by_key.get(src, ()):
             dim_sz = in_shapes[:, ax]
             eff_len = np.minimum(crop_size[ax], dim_sz)
-            st[:, ax] = np.where(fl, np.maximum(dim_sz - st[:, ax] - eff_len, 0), st[:, ax])
+            st[:, ax] = np.where(
+                fl, np.maximum(dim_sz - st[:, ax] - eff_len, 0), st[:, ax]
+            )
             if ax == 0:
                 fd ^= fl
             elif ax == 1:
@@ -265,7 +321,9 @@ def fast_jax_vol3d_chunk_crop_norm(
         if isinstance(op, ZScoreScaler):
             op._require_fitted()
             for src, tgt in zip(op.sources, op.targets):
-                out = set_path(out, tgt, jax_zscore_scaler(get_path(out, src), op.mean_, op.scale_))
+                out = set_path(
+                    out, tgt, jax_zscore_scaler(get_path(out, src), op.mean_, op.scale_)
+                )
         elif isinstance(op, PercentileScaler):
             op._require_fitted()
             for src, tgt in zip(op.sources, op.targets):
@@ -273,7 +331,11 @@ def fast_jax_vol3d_chunk_crop_norm(
                     out,
                     tgt,
                     jax_percentile_scaler(
-                        get_path(out, src), op.q_low_, op.scale_, out_range=op.out_range, clip=op.clip
+                        get_path(out, src),
+                        op.q_low_,
+                        op.scale_,
+                        out_range=op.out_range,
+                        clip=op.clip,
                     ),
                 )
         elif isinstance(op, Normalize):

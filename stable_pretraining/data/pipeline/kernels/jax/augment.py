@@ -92,7 +92,9 @@ def contrast(x, f):
     xf = _levels(x)
     gray = _gray(xf)
     gray = gray if _is_float(x) else jnp.floor(gray)
-    return _cast(_blend(xf, gray.mean((1, 2, 3), keepdims=True), _factor(f, x), _bound(x)), x)
+    return _cast(
+        _blend(xf, gray.mean((1, 2, 3), keepdims=True), _factor(f, x), _bound(x)), x
+    )
 
 
 def saturation(x, f):
@@ -108,7 +110,9 @@ def sharpness(x, f):
         return x
     xf = _levels(x)
     tap, centre = 1.0 / 13.0, 5.0 / 13.0
-    around = sum(xf[:, :, i : h - 2 + i, j : w - 2 + j] for i in range(3) for j in range(3))
+    around = sum(
+        xf[:, :, i : h - 2 + i, j : w - 2 + j] for i in range(3) for j in range(3)
+    )
     inner = xf[:, :, 1:-1, 1:-1]
     blur = tap * around + (centre - tap) * inner
     blur = blur if _is_float(x) else jnp.round(blur)
@@ -125,7 +129,9 @@ def autocontrast(x):
 
 
 def solarize(x, threshold: float):
-    return jnp.where(x >= threshold * _bound(x), (1.0 - x) if _is_float(x) else (255 - x), x)
+    return jnp.where(
+        x >= threshold * _bound(x), (1.0 - x) if _is_float(x) else (255 - x), x
+    )
 
 
 def posterize(x, bits: int):
@@ -137,7 +143,11 @@ def posterize(x, bits: int):
 
 def equalize(x):
     b, c, h, w = x.shape
-    flat = (x if not _is_float(x) else (x * 255.999).astype(jnp.uint8)).reshape(b * c, h * w).astype(jnp.int32)
+    flat = (
+        (x if not _is_float(x) else (x * 255.999).astype(jnp.uint8))
+        .reshape(b * c, h * w)
+        .astype(jnp.int32)
+    )
     hist = jax.vmap(lambda v: jnp.bincount(v, length=256))(flat)
     cum = jnp.cumsum(hist, 1)
     step = (h * w - jnp.take_along_axis(hist, cum.argmax(1)[:, None], 1)) // 255
@@ -153,7 +163,14 @@ def warp(x, matrix, interpolation="bilinear", fill=(0.0,), name=None, projective
     dt = x.dtype if x.dtype in (jnp.float32, jnp.float64) else jnp.float32
     ys = jnp.arange(h, dtype=dt) - (h - 1) / 2
     xs = jnp.arange(w, dtype=dt) - (w - 1) / 2
-    base = jnp.stack((jnp.broadcast_to(xs, (h, w)), jnp.broadcast_to(ys[:, None], (h, w)), jnp.ones((h, w), dt)), -1)
+    base = jnp.stack(
+        (
+            jnp.broadcast_to(xs, (h, w)),
+            jnp.broadcast_to(ys[:, None], (h, w)),
+            jnp.ones((h, w), dt),
+        ),
+        -1,
+    )
     pts = jnp.einsum("hwk,bjk->bhwj", base, jnp.asarray(matrix, dt))
     sx = pts[..., 0] / pts[..., 2] + (w - 1) / 2
     sy = pts[..., 1] / pts[..., 2] + (h - 1) / 2
@@ -162,23 +179,37 @@ def warp(x, matrix, interpolation="bilinear", fill=(0.0,), name=None, projective
     def tap(ix, iy):
         inside = (ix >= 0) & (ix < w) & (iy >= 0) & (iy < h)
         at = (jnp.clip(iy, 0, h - 1) * w + jnp.clip(ix, 0, w - 1)).reshape(b, 1, h * w)
-        got = jnp.take_along_axis(img, jnp.broadcast_to(at, (b, c, h * w)), 2).reshape(b, c, h, w)
+        got = jnp.take_along_axis(img, jnp.broadcast_to(at, (b, c, h * w)), 2).reshape(
+            b, c, h, w
+        )
         return got, inside[:, None]
 
     if interpolation == "nearest":
-        got, inside = tap(jnp.round(sx).astype(jnp.int32), jnp.round(sy).astype(jnp.int32))
+        got, inside = tap(
+            jnp.round(sx).astype(jnp.int32), jnp.round(sy).astype(jnp.int32)
+        )
         out, cover = jnp.where(inside, got, 0.0), inside.astype(dt)
     else:
         x0, y0 = jnp.floor(sx), jnp.floor(sy)
         out, cover = 0.0, 0.0
         for dx, dy in ((0, 0), (1, 0), (0, 1), (1, 1)):
-            weight = ((sx - x0) if dx else (1.0 - (sx - x0))) * ((sy - y0) if dy else (1.0 - (sy - y0)))
+            weight = ((sx - x0) if dx else (1.0 - (sx - x0))) * (
+                (sy - y0) if dy else (1.0 - (sy - y0))
+            )
             got, inside = tap((x0 + dx).astype(jnp.int32), (y0 + dy).astype(jnp.int32))
             weight = weight[:, None] * inside
             out, cover = out + got * weight, cover + weight
     fill_t = jnp.asarray(fill, dt).reshape(1, -1, 1, 1) * _bound(x)
-    out = jnp.where(cover < 0.5, fill_t, out) if interpolation == "nearest" else (out - fill_t) * cover + fill_t
-    return out.astype(x.dtype) if _is_float(x) else jnp.clip(jnp.round(out), 0, 255).astype(x.dtype)
+    out = (
+        jnp.where(cover < 0.5, fill_t, out)
+        if interpolation == "nearest"
+        else (out - fill_t) * cover + fill_t
+    )
+    return (
+        out.astype(x.dtype)
+        if _is_float(x)
+        else jnp.clip(jnp.round(out), 0, 255).astype(x.dtype)
+    )
 
 
 def erase(x, box, value, seed=None):
@@ -194,7 +225,9 @@ def erase(x, box, value, seed=None):
         & (col < left + bx[:, 3].reshape(b, 1, 1))
     )
     if value is None:
-        noise = stateless_randn_jax(tuple(x.shape), jnp.asarray(seed), dtype=jnp.float32)
+        noise = stateless_randn_jax(
+            tuple(x.shape), jnp.asarray(seed), dtype=jnp.float32
+        )
         new = noise if _is_float(x) else jnp.round(jnp.clip(noise, 0, 1) * 255)
     else:
         new = jnp.asarray(value, jnp.float32).reshape(1, -1, 1, 1) * _bound(x)

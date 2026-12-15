@@ -15,7 +15,9 @@ import numpy as np
 DCT_SCALE_DENOM: dict[str, int] = {"1/1": 1, "1/2": 2, "1/4": 4, "1/8": 8}
 
 
-def _min_scale_ratios_for_node(node: Any, params: Any, in_shapes: np.ndarray) -> np.ndarray:
+def _min_scale_ratios_for_node(
+    node: Any, params: Any, in_shapes: np.ndarray
+) -> np.ndarray:
     """Per-sample minimum ``min(src_h / out_h, src_w / out_w)`` across branches that consume the decoded image."""
     from .compiler import CompiledPipeline
     from .compose import Compose
@@ -74,4 +76,6 @@ def select_dct_scales(chain: Any, params: Any, full_shapes: np.ndarray) -> np.nd
     """Per-sample safe DCT downscale denominators ``(B,)`` in ``{1, 2, 4, 8}`` for ``dct_scale='auto'``."""
     shapes = np.atleast_2d(np.asarray(full_shapes, dtype=np.float64))
     ratios = _min_scale_ratios_for_node(chain, params, shapes)
-    return np.where(ratios >= 8.0, 8, np.where(ratios >= 4.0, 4, np.where(ratios >= 2.0, 2, 1))).astype(np.int32)
+    return np.where(
+        ratios >= 8.0, 8, np.where(ratios >= 4.0, 4, np.where(ratios >= 2.0, 2, 1))
+    ).astype(np.int32)

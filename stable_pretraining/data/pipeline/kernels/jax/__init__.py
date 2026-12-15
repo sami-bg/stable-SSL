@@ -98,7 +98,11 @@ def convert_batch_to_jax_layout(
         if isinstance(node, list):
             return [_transform_node(item, key_name) for item in node]
         if is_jax_array(node):
-            if spatial_keys is not None and key_name is not None and key_name not in spatial_keys:
+            if (
+                spatial_keys is not None
+                and key_name is not None
+                and key_name not in spatial_keys
+            ):
                 return node
             if key_name in unflat:
                 return convert_nchw_to_layout(node, layout, kind="patches_unflat")

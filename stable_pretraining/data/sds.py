@@ -2,7 +2,8 @@
 
 Every name the fused loader reads from the dataset package is looked up here, so a contract change is one module.
 Importing this module does not import ``stable_datasets``; each name is resolved on first use. The names are the
-public surface: the package root, ``loading``, ``codecs``, ``codecs.registry`` and ``storage.sources``.
+public surface: the package root, ``loading``, ``codecs``, ``codecs.registry``, ``storage``, ``storage.sources``,
+``storage.series_pack`` and ``core.cache``.
 """
 
 from __future__ import annotations
@@ -52,10 +53,12 @@ _bind(
 _bind(
     "stable_datasets.loading",
     (
+        "CanvasPlan",
         "ClassBalanced",
         "DecodeBinding",
         "DecodePlan",
         "DecodeSession",
+        "DecodedCanvas",
         "EpochSampler",
         "Foreground",
         "MappedBytes",
@@ -66,6 +69,7 @@ _bind(
         "Tissue",
         "Uniform",
         "Weighted",
+        "close_pools",
         "coerce_sampler",
         "collate_samples",
         "collate_values",
@@ -73,23 +77,43 @@ _bind(
         "decode_plan",
         "fetch",
         "fetch_mapped",
+        "finish_deferred_h264",
         "reference_decode",
     ),
 )
 _bind(
     "stable_datasets.codecs",
     (
+        "CanvasPlan",
         "Chunks",
         "Codec",
         "DCT_SCALE_DENOM",
+        "DecodedCanvas",
+        "GatherSpec",
         "H264",
         "JpegFrames",
+        "MODE_COPY",
+        "MODE_F32_NORM",
+        "MODE_LUT",
         "Mp4Clips",
+        "NVCOMP_ALGORITHMS",
         "RestartJpeg",
         "Units",
         "VolumeChunks",
+        "_NVCOMP_ALGORITHMS",
+        "chunk_boxes",
+        "close_pools",
+        "finish_deferred_h264",
+        "gather",
         "get",
+        "native",
+        "nvcomp_alignment",
+        "nvcomp_available",
+        "nvcomp_codec",
+        "nvcomp_decode",
+        "nvcomp_decode_into",
         "select_dct_scales",
+        "zstd_native",
     ),
 )
 _bind(
@@ -118,13 +142,57 @@ _bind(
         "open_source",
     ),
 )
-_bind("stable_datasets.features", ("Array4D", "Volume"))
+_bind(
+    "stable_datasets.storage",
+    (
+        "FAILED",
+        "ErrorPolicy",
+        "Formatter",
+        "MiB",
+        "ShardFile",
+        "ShardResolver",
+        "TarFormatError",
+        "TarSample",
+        "check_digest",
+        "compression_of",
+        "detect_format",
+        "iter_members",
+        "iter_tar_samples",
+        "open_tar",
+        "report",
+        "split_name",
+    ),
+)
+_bind(
+    "stable_datasets.storage.series_pack",
+    ("ReadStats", "SeriesPack", "series_pack"),
+)
+_bind("stable_datasets.core.cache", ("default_processed_cache_dir",))
+# ``features`` is a public package attribute, not an importable submodule.
+_FEATURE_EXPORTS = ("Array4D", "Volume")
+# ``parquet_shards`` is the module itself.
+_MODULES = {"parquet_shards": "stable_datasets.storage.parquet_shards"}
+_UNSET = object()
+_canvas_cls: Any = _UNSET
 
 
 def __getattr__(name: str) -> Any:
+    if name in _FEATURE_EXPORTS:
+        import stable_datasets
+
+        value = getattr(stable_datasets.features, name)
+        globals()[name] = value
+        return value
+    module_name = _MODULES.get(name)
+    if module_name is not None:
+        value = importlib.import_module(module_name)
+        globals()[name] = value
+        return value
     spec = _EXPORTS.get(name)
     if spec is None:
-        raise AttributeError(f"module {__name__!r} has no stable-datasets export {name!r}")
+        raise AttributeError(
+            f"module {__name__!r} has no stable-datasets export {name!r}"
+        )
     module_name, attr = spec
     module = importlib.import_module(module_name)
     value = getattr(module, attr)
@@ -133,15 +201,19 @@ def __getattr__(name: str) -> Any:
 
 
 def __dir__() -> list[str]:
-    return sorted({*globals(), *_EXPORTS})
+    return sorted({*globals(), *_EXPORTS, *_FEATURE_EXPORTS, *_MODULES})
 
 
 def is_decoded_canvas(value: Any) -> bool:
-    """Whether ``value`` is a decode canvas.
+    """Whether ``value`` is a :class:`stable_datasets.codecs.DecodedCanvas`.
 
-    The dataset package returns this object from its image and video decoders and does not export the class. A canvas
-    carries ``canvas``, ``origins``, ``boxes``, ``channels``, ``dct_scales``, ``full_shapes`` and
-    ``scaled_origin_in_base``. A tensor batch has none of those.
+    Image and video decoders return that object. A tensor batch is not one. When the datasets package is not
+    installed this is false, so view kernels still run on tensors.
     """
-    needed = ("canvas", "origins", "boxes", "channels", "dct_scales", "full_shapes", "scaled_origin_in_base")
-    return all(hasattr(value, name) for name in needed)
+    global _canvas_cls
+    if _canvas_cls is _UNSET:
+        try:
+            _canvas_cls = __getattr__("DecodedCanvas")
+        except (ImportError, AttributeError):
+            _canvas_cls = None
+    return _canvas_cls is not None and isinstance(value, _canvas_cls)

@@ -69,7 +69,9 @@ class PipelineViewPlan:
 
     kind: str  # "single" | "multiview"
     codec: str
-    signature: tuple[Any, ...] | None  # unified signature if single or homogeneous MultiView, else None
+    signature: (
+        tuple[Any, ...] | None
+    )  # unified signature if single or homogeneous MultiView, else None
     branches: tuple[BranchViewPlan | None, ...]
     branch_names: tuple[str, ...]
     fallback_reasons: tuple[str | None, ...]
@@ -95,7 +97,9 @@ def _infer_modality(transform: Any, modality: str | None = None) -> str:
     return "img2d"
 
 
-def _match_paired_branch(name: str, ops: tuple[Any, ...], *, is_single_op: bool) -> BranchViewPlan | None:
+def _match_paired_branch(
+    name: str, ops: tuple[Any, ...], *, is_single_op: bool
+) -> BranchViewPlan | None:
     """Match paired spatial ops (e.g. ``source=['image', 'mask']`` with bilinear image + nearest mask)."""
     from ...ops import CenterCrop, Flip, Op, RandomCrop, RandomResizedCrop, Resize
 
@@ -114,7 +118,9 @@ def _match_paired_branch(name: str, ops: tuple[Any, ...], *, is_single_op: bool)
         op = ops[idx]
         if not isinstance(op, Op):
             break
-        if len(op.sources) > 1 and isinstance(op, (Flip, RandomResizedCrop, Resize, RandomCrop, CenterCrop)):
+        if len(op.sources) > 1 and isinstance(
+            op, (Flip, RandomResizedCrop, Resize, RandomCrop, CenterCrop)
+        ):
             if shared_sources is None:
                 shared_sources = op.sources
             elif op.sources != shared_sources:
@@ -151,8 +157,12 @@ def _match_paired_branch(name: str, ops: tuple[Any, ...], *, is_single_op: bool)
     if shared_sources is None or rrc_idx == -1:
         return None
     # Require at least one bilinear field and one nearest field (or explicit paired spatial op).
-    img_srcs = tuple(s for s in shared_sources if interp_by_src.get(s, "bilinear") != "nearest")
-    mask_srcs = tuple(s for s in shared_sources if interp_by_src.get(s, "bilinear") == "nearest")
+    img_srcs = tuple(
+        s for s in shared_sources if interp_by_src.get(s, "bilinear") != "nearest"
+    )
+    mask_srcs = tuple(
+        s for s in shared_sources if interp_by_src.get(s, "bilinear") == "nearest"
+    )
     if not mask_srcs or not img_srcs:
         return None
 
@@ -224,7 +234,10 @@ def _match_single_stream_branch(
         paired = _match_paired_branch(name, ops, is_single_op=is_single_op)
         if paired is not None:
             return paired, None
-        return None, f"unsupported multi-source spatial sequence starting with {type(ops[0]).__name__}"
+        return (
+            None,
+            f"unsupported multi-source spatial sequence starting with {type(ops[0]).__name__}",
+        )
 
     # Single-stream SSL / video / sparse-patch pattern:
     #   [Flip(axis=-1)?] -> RandomResizedCrop(bilinear) ->
@@ -247,8 +260,15 @@ def _match_single_stream_branch(
             return None, "UniformTemporalSubsample needs a video source"
         temporal_idx, idx = 0, 1
         stream_src, first_key = lead_op.sources[0], lead_op.targets[0]
-        if not isinstance(ops[1], Op) or len(ops[1].sources) != 1 or ops[1].sources[0] != first_key:
-            return None, "disconnected source/target stream after UniformTemporalSubsample"
+        if (
+            not isinstance(ops[1], Op)
+            or len(ops[1].sources) != 1
+            or ops[1].sources[0] != first_key
+        ):
+            return (
+                None,
+                "disconnected source/target stream after UniformTemporalSubsample",
+            )
     pre_flip_idx: int | None = None
     if idx < len(ops) and isinstance(ops[idx], Flip):
         fl = ops[idx]
@@ -258,12 +278,17 @@ def _match_single_stream_branch(
         idx += 1
 
     if idx >= len(ops) or not isinstance(ops[idx], RandomResizedCrop):
-        first_name = type(ops[idx]).__name__ if idx < len(ops) else type(ops[0]).__name__
+        first_name = (
+            type(ops[idx]).__name__ if idx < len(ops) else type(ops[0]).__name__
+        )
         return None, f"leading op {first_name} has no fused view stage kernel"
 
     rrc = ops[idx]
     if len(rrc.sources) != 1 or rrc.interpolation_for(rrc.sources[0], 0) != "bilinear":
-        return None, "the fused dense/sparse view requires single-source bilinear RandomResizedCrop"
+        return (
+            None,
+            "the fused dense/sparse view requires single-source bilinear RandomResizedCrop",
+        )
     rrc_idx = idx
     stream_src = ops[0].sources[0] if stream_src is None else stream_src
     cur_key = rrc.targets[0]
@@ -337,8 +362,15 @@ def _match_single_stream_branch(
     # Ensure trailing ops remain on the same single stream (no cross-branch surprises).
     for ti in trailing_indices:
         top = ops[ti]
-        if not isinstance(top, Op) or len(top.sources) != 1 or top.sources[0] != cur_key:
-            return None, f"trailing op {type(top).__name__} breaks single-stream view stage composition"
+        if (
+            not isinstance(top, Op)
+            or len(top.sources) != 1
+            or top.sources[0] != cur_key
+        ):
+            return (
+                None,
+                f"trailing op {type(top).__name__} breaks single-stream view stage composition",
+            )
         cur_key = top.targets[0]
 
     extra_targets: tuple[str, ...] = ()
@@ -347,7 +379,10 @@ def _match_single_stream_branch(
         if pm.is_tubelet and modality != "video":
             return None, "tubelet PatchMask needs a video source"
         if pm.is_tubelet and contrast_pivot == "view":
-            return None, "tubelet PatchMask supports only ColorJitter(contrast_pivot='image')"
+            return (
+                None,
+                "tubelet PatchMask supports only ColorJitter(contrast_pivot='image')",
+            )
         extra_targets = pm.extra_targets
         sig = (f"{modality}.sparse_patches", contrast_pivot)
     else:
@@ -379,7 +414,9 @@ def _match_single_stream_branch(
     )
 
 
-def _collect_io_keys(ops: tuple[Any, ...]) -> tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]:
+def _collect_io_keys(
+    ops: tuple[Any, ...],
+) -> tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]:
     written: set[str] = set()
     srcs: list[str] = []
     tgts: list[str] = []
@@ -407,14 +444,23 @@ def _match_keep_source_mask(
     """
     pm, body = ops[-1], ops[:-1]
     if not body:
-        return None, "a PatchMask that keeps its source has no fused view stage of its own"
+        return (
+            None,
+            "a PatchMask that keeps its source has no fused view stage of its own",
+        )
     plan, reason = _match_branch(name, body, modality=modality, is_single_op=False)
     if plan is None:
         return None, reason
     if plan.patch_mask_idx is not None or plan.signature == ("img2d.paired_spatial",):
-        return None, "a PatchMask that keeps its source cannot follow another mask or a paired spatial view"
+        return (
+            None,
+            "a PatchMask that keeps its source cannot follow another mask or a paired spatial view",
+        )
     if plan.contrast_pivot == "view":
-        return None, "ColorJitter(contrast_pivot='view') needs the PatchMask to overwrite its source"
+        return (
+            None,
+            "ColorJitter(contrast_pivot='view') needs the PatchMask to overwrite its source",
+        )
     if pm.is_tubelet and plan.codec != "video":
         return None, "tubelet PatchMask needs a video source"
     if pm.sources[0] not in plan.targets:
@@ -432,7 +478,9 @@ def _match_branch(
     if ops and isinstance(ops[-1], PatchMask) and not ops[-1].overwrites:
         return _match_keep_source_mask(name, ops, modality=modality)
 
-    plan, reason = _match_single_stream_branch(name, ops, modality=modality, is_single_op=is_single_op)
+    plan, reason = _match_single_stream_branch(
+        name, ops, modality=modality, is_single_op=is_single_op
+    )
     if plan is not None:
         return plan, None
     matched = match_ops_signature(ops)
@@ -550,9 +598,15 @@ def select_view_fast(
     plan = match_view_plan(raw, modality=modality)
 
     branch_sels: list[tuple[str, FastSelection]] = []
-    for b_name, bp, reason in zip(plan.branch_names, plan.branches, plan.fallback_reasons):
+    for b_name, bp, reason in zip(
+        plan.branch_names, plan.branches, plan.fallback_reasons
+    ):
         if bp is None:
-            fb = "reference=True" if reference else (reason or "no matching view stage signature")
+            fb = (
+                "reference=True"
+                if reference
+                else (reason or "no matching view stage signature")
+            )
             sel = FastSelection(
                 stage="view",
                 codec=plan.codec,
@@ -571,7 +625,9 @@ def select_view_fast(
                 fallback_reason="a PatchMask that keeps its source gathers torch tensors; JAX runs it as the reference",
             )
         else:
-            sel = select_fast("view", bp.codec, bp.signature, norm_dev, reference=reference)
+            sel = select_fast(
+                "view", bp.codec, bp.signature, norm_dev, reference=reference
+            )
         branch_sels.append((b_name, sel))
 
     if plan.kind == "single":
@@ -579,7 +635,9 @@ def select_view_fast(
 
     # MultiView: if all branches resolved to the same FAST entry, surface it directly as top_selection too.
     if plan.signature is not None:
-        top_sel = select_fast("view", plan.codec, plan.signature, norm_dev, reference=reference)
+        top_sel = select_fast(
+            "view", plan.codec, plan.signature, norm_dev, reference=reference
+        )
     else:
         matched_names = [s.name for _, s in branch_sels if s.matched]
         if reference:
@@ -587,7 +645,11 @@ def select_view_fast(
         elif matched_names:
             fb_reason = f"mixed MultiView branches ({len(matched_names)}/{len(branch_sels)} matched)"
         else:
-            fb_reason = branch_sels[0][1].fallback_reason if branch_sels else "no matching view stage signature"
+            fb_reason = (
+                branch_sels[0][1].fallback_reason
+                if branch_sels
+                else "no matching view stage signature"
+            )
         top_sel = FastSelection(
             stage="view",
             codec=plan.codec,

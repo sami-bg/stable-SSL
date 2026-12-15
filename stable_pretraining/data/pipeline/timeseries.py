@@ -114,7 +114,9 @@ def _normalize_per_key_int(
         return tuple(int(value.get(s, default)) for s in sources)
     vals = tuple(int(v) for v in value)
     if len(vals) != len(sources):
-        raise ValueError(f"{name} sequence length {len(vals)} != sources length {len(sources)}")
+        raise ValueError(
+            f"{name} sequence length {len(vals)} != sources length {len(sources)}"
+        )
     return vals
 
 
@@ -131,7 +133,9 @@ def _normalize_per_key_scalar(
         return tuple(value.get(s, default) for s in sources)
     vals = tuple(value)
     if len(vals) != len(sources):
-        raise ValueError(f"{name} sequence length {len(vals)} != sources length {len(sources)}")
+        raise ValueError(
+            f"{name} sequence length {len(vals)} != sources length {len(sources)}"
+        )
     return vals
 
 
@@ -167,7 +171,9 @@ def _stateless_uniform(shape: tuple[int, ...], seeds, *, device, dtype):
         return u.reshape(shape).to(dtype=dtype)
 
     per_sample = math.prod(shape[1:])
-    idx = (torch.arange(per_sample, device=device, dtype=torch.int64) & 0x7FFFFFFF).unsqueeze(0)
+    idx = (
+        torch.arange(per_sample, device=device, dtype=torch.int64) & 0x7FFFFFFF
+    ).unsqueeze(0)
     s = (seeds.to(device=device, dtype=torch.int64) & _MASK32).unsqueeze(1)
     h = _mix32((s ^ ((idx * 0x9E3779B1) & _MASK32)) & _MASK32)
     u = (h.to(torch.float32) + 0.5) * (1.0 / 4294967296.0)
@@ -195,7 +201,13 @@ def _hash_to_unit(h):
     """float32 ``(h + 0.5) / 2**32`` of the unsigned value whose bits are the int32 tensor ``h`` (consumes ``h``)."""
     import torch
 
-    return h.to(torch.int64).bitwise_and_(_MASK32).to(torch.float32).add_(0.5).mul_(1.0 / 4294967296.0)
+    return (
+        h.to(torch.int64)
+        .bitwise_and_(_MASK32)
+        .to(torch.float32)
+        .add_(0.5)
+        .mul_(1.0 / 4294967296.0)
+    )
 
 
 def _noise_index_products(half: int, device):
@@ -274,7 +286,9 @@ def _stateless_randn_at(flat_index, per_sample: int, seeds, *, dtype):
     return torch.where(flat_index >= half, sin, cos).to(dtype=dtype)
 
 
-def _pad_1d_tensor(x, pad_left: int, pad_right: int, axis: int, mode: str, value: float | int):
+def _pad_1d_tensor(
+    x, pad_left: int, pad_right: int, axis: int, mode: str, value: float | int
+):
     """Pad a torch tensor along ``axis`` on any ndim and any dtype (float, int, bool) on CPU or GPU."""
     import torch
 
@@ -317,14 +331,23 @@ def _pad_1d_tensor(x, pad_left: int, pad_right: int, axis: int, mode: str, value
         if t_len == 0:
             return _pad_1d_tensor(x, pad_left, pad_right, ax, "constant", value)
         if t_len == 1:
-            idx = torch.zeros(pad_left + 1 + pad_right, dtype=torch.long, device=x.device)
+            idx = torch.zeros(
+                pad_left + 1 + pad_right, dtype=torch.long, device=x.device
+            )
         else:
             period = 2 * (t_len - 1)
-            pos = torch.arange(-pad_left, t_len + pad_right, dtype=torch.long, device=x.device) % period
+            pos = (
+                torch.arange(
+                    -pad_left, t_len + pad_right, dtype=torch.long, device=x.device
+                )
+                % period
+            )
             idx = torch.where(pos >= t_len, period - pos, pos)
         return torch.index_select(x, ax, idx)
 
-    raise ValueError(f"Unsupported pad mode {mode!r}; expected one of {_VALID_PAD_MODES}")
+    raise ValueError(
+        f"Unsupported pad mode {mode!r}; expected one of {_VALID_PAD_MODES}"
+    )
 
 
 def _extract_1d_sample_shape(x: Any, time_axis: int) -> np.ndarray:
@@ -343,11 +366,20 @@ def _extract_1d_batch_shapes(xs: Any, time_axis: int) -> np.ndarray:
         ax = _resolve_time_axis(len(xs.shape), time_axis, batched=True)
         return np.full((b, 1), int(xs.shape[ax]), dtype=np.int64)
     if isinstance(xs, (list, tuple)) and b > 0:
-        return np.concatenate([_extract_1d_sample_shape(v, time_axis) for v in xs], axis=0)
+        return np.concatenate(
+            [_extract_1d_sample_shape(v, time_axis) for v in xs], axis=0
+        )
     return np.zeros((b, 1), dtype=np.int64)
 
 
-def _apply_band_mask(x, starts_np: np.ndarray, widths_np: np.ndarray, active_np: np.ndarray, axis: int, mask_value):
+def _apply_band_mask(
+    x,
+    starts_np: np.ndarray,
+    widths_np: np.ndarray,
+    active_np: np.ndarray,
+    axis: int,
+    mask_value,
+):
     """Vectorized 1D band masking along ``axis`` for unbatched ``(M,)`` or batched ``(B, M)`` params."""
     import torch
 
@@ -361,8 +393,12 @@ def _apply_band_mask(x, starts_np: np.ndarray, widths_np: np.ndarray, active_np:
         if not bool(active_np):
             return x
         pos = torch.arange(L, device=x.device, dtype=torch.int64).unsqueeze(0)  # (1, L)
-        st = torch.as_tensor(starts_np, device=x.device, dtype=torch.int64).unsqueeze(1)  # (M, 1)
-        wd = torch.as_tensor(widths_np, device=x.device, dtype=torch.int64).unsqueeze(1)  # (M, 1)
+        st = torch.as_tensor(starts_np, device=x.device, dtype=torch.int64).unsqueeze(
+            1
+        )  # (M, 1)
+        wd = torch.as_tensor(widths_np, device=x.device, dtype=torch.int64).unsqueeze(
+            1
+        )  # (M, 1)
         mask = ((pos >= st) & (pos < st + wd)).any(dim=0)  # (L,)
         if not mask.any():
             return x
@@ -375,9 +411,15 @@ def _apply_band_mask(x, starts_np: np.ndarray, widths_np: np.ndarray, active_np:
         return x
     b = x.shape[0]
     pos = torch.arange(L, device=x.device, dtype=torch.int64).view(1, 1, L)  # (1, 1, L)
-    st = torch.as_tensor(starts_np, device=x.device, dtype=torch.int64).unsqueeze(2)  # (B, M, 1)
-    wd = torch.as_tensor(widths_np, device=x.device, dtype=torch.int64).unsqueeze(2)  # (B, M, 1)
-    act = torch.as_tensor(active_np, device=x.device, dtype=torch.bool).view(b, 1)  # (B, 1)
+    st = torch.as_tensor(starts_np, device=x.device, dtype=torch.int64).unsqueeze(
+        2
+    )  # (B, M, 1)
+    wd = torch.as_tensor(widths_np, device=x.device, dtype=torch.int64).unsqueeze(
+        2
+    )  # (B, M, 1)
+    act = torch.as_tensor(active_np, device=x.device, dtype=torch.bool).view(
+        b, 1
+    )  # (B, 1)
     mask = ((pos >= st) & (pos < st + wd)).any(dim=1) & act  # (B, L)
     shape = [1] * x.ndim
     shape[0] = b
@@ -395,7 +437,15 @@ def window_in_range(starts: np.ndarray, t_len: int, length: int) -> bool:
     return not (np.any(starts < 0) or np.any(starts + length > t_len))
 
 
-def window_batch(xs, starts_t, length: int, t_ax: int, pad_side: str, pad_mode: str, pad_value: float | int):
+def window_batch(
+    xs,
+    starts_t,
+    length: int,
+    t_ax: int,
+    pad_side: str,
+    pad_mode: str,
+    pad_value: float | int,
+):
     """``length``-step windows of a batch along ``t_ax``, one start per sample (a signal shorter than ``length`` is
     padded on ``pad_side`` instead). The kernel of :class:`RandomCrop1D` and ``TokenWindow``; the caller checked
     :func:`window_in_range`.
@@ -444,7 +494,9 @@ class _Window1D:
         out[:, t_col] = self.length
         return out
 
-    def regions(self, params: dict[str, Any], downstream: Regions, shapes: np.ndarray) -> Regions:
+    def regions(
+        self, params: dict[str, Any], downstream: Regions, shapes: np.ndarray
+    ) -> Regions:
         shapes = np.atleast_2d(np.asarray(shapes, dtype=np.int64))
         nd = shapes.shape[1]
         t_col = self._time_axes[0] % nd
@@ -453,7 +505,9 @@ class _Window1D:
             shift = shift - np.maximum(self.length - shapes[:, t_col], 0)
         origins = np.zeros((len(shapes), nd), dtype=np.int64)
         origins[:, t_col] = shift
-        if downstream.ndim != nd:  # downstream changed rank (e.g. a spectrogram): cover the whole window
+        if (
+            downstream.ndim != nd
+        ):  # downstream changed rank (e.g. a spectrogram): cover the whole window
             downstream = Regions.full(self.out_shape(params, shapes))
         return downstream.translate(origins).clip(shapes)
 
@@ -468,18 +522,28 @@ class _Window1D:
             start = max(0, int(params["start"][i]) - int(orig_arr[t_col]))
         else:
             t_ax = _resolve_time_axis(t.ndim, t_axis_cfg, batched=False)
-            start = min(int(params["start"][i]), max(0, int(t.shape[t_ax]) - self.length))
-        out = t.narrow(t_ax, start, max(min(start + self.length, t.shape[t_ax]) - start, 0))
+            start = min(
+                int(params["start"][i]), max(0, int(t.shape[t_ax]) - self.length)
+            )
+        out = t.narrow(
+            t_ax, start, max(min(start + self.length, t.shape[t_ax]) - start, 0)
+        )
         pad_amt = self.length - out.shape[t_ax]
         if pad_amt > 0:
             pl, pr = (pad_amt, 0) if self.pad_side == "left" else (0, pad_amt)
-            out = _pad_1d_tensor(out, pl, pr, t_ax, self.pad_mode, self._pad_value_for(key))
+            out = _pad_1d_tensor(
+                out, pl, pr, t_ax, self.pad_mode, self._pad_value_for(key)
+            )
         return _restore_type(out, was_np)
 
-    def apply_batch_tensor(self, xs, params, origins=None, *, key=None, interpolation=None):
+    def apply_batch_tensor(
+        self, xs, params, origins=None, *, key=None, interpolation=None
+    ):
         fallback = super().apply_batch_tensor
         if not _is_torch_tensor(xs) or xs.shape[0] == 0:
-            return fallback(xs, params, origins=origins, key=key, interpolation=interpolation)
+            return fallback(
+                xs, params, origins=origins, key=key, interpolation=interpolation
+            )
         import torch
 
         t_axis_cfg = self._time_axis_for(key)
@@ -489,9 +553,19 @@ class _Window1D:
             orig_arr = np.atleast_2d(np.asarray(origins, dtype=np.int64))
             starts = starts - orig_arr[:, t_axis_cfg % orig_arr.shape[1]]
         if not window_in_range(starts, xs.shape[t_ax], self.length):
-            return fallback(xs, params, origins=origins, key=key, interpolation=interpolation)
+            return fallback(
+                xs, params, origins=origins, key=key, interpolation=interpolation
+            )
         starts_t = torch.as_tensor(starts, dtype=torch.long, device=xs.device)
-        return window_batch(xs, starts_t, self.length, t_ax, self.pad_side, self.pad_mode, self._pad_value_for(key))
+        return window_batch(
+            xs,
+            starts_t,
+            self.length,
+            t_ax,
+            self.pad_side,
+            self.pad_mode,
+            self._pad_value_for(key),
+        )
 
 
 @dataclass(frozen=True)
@@ -510,7 +584,9 @@ class RandomCrop1D(_Window1D, Op):
     length: int
     time_axis: int | Mapping[str, int] | Sequence[int] = field(default=0, kw_only=True)
     pad_mode: str = field(default="constant", kw_only=True)
-    pad_value: float | int | Mapping[str, float | int] | Sequence[float | int] = field(default=0.0, kw_only=True)
+    pad_value: float | int | Mapping[str, float | int] | Sequence[float | int] = field(
+        default=0.0, kw_only=True
+    )
     source: str | tuple[str, ...] | None = field(default=None, kw_only=True)
     default_source = "series"
     modalities = ("series", "audio")
@@ -523,14 +599,26 @@ class RandomCrop1D(_Window1D, Op):
         if int(self.length) <= 0:
             raise ValueError(f"length must be positive, got {self.length}")
         if self.pad_mode not in _VALID_PAD_MODES:
-            raise ValueError(f"pad_mode must be one of {_VALID_PAD_MODES}, got {self.pad_mode!r}")
+            raise ValueError(
+                f"pad_mode must be one of {_VALID_PAD_MODES}, got {self.pad_mode!r}"
+            )
         object.__setattr__(self, "length", int(self.length))
-        object.__setattr__(self, "_time_axes", _normalize_per_key_int(self.time_axis, self.sources, default=0))
         object.__setattr__(
-            self, "_pad_values", _normalize_per_key_scalar(self.pad_value, self.sources, default=0.0, name="pad_value")
+            self,
+            "_time_axes",
+            _normalize_per_key_int(self.time_axis, self.sources, default=0),
+        )
+        object.__setattr__(
+            self,
+            "_pad_values",
+            _normalize_per_key_scalar(
+                self.pad_value, self.sources, default=0.0, name="pad_value"
+            ),
         )
 
-    def draw(self, rng: np.random.Generator, shapes: np.ndarray) -> dict[str, np.ndarray]:
+    def draw(
+        self, rng: np.random.Generator, shapes: np.ndarray
+    ) -> dict[str, np.ndarray]:
         shapes = np.atleast_2d(np.asarray(shapes, dtype=np.int64))
         t_col = self._time_axes[0] % shapes.shape[1]
         room = np.maximum(shapes[:, t_col] - self.length, 0)
@@ -560,7 +648,9 @@ class Pad1D(Op):
     length: int | None = None
     mode: str = "constant"
     pad: tuple[int, int] | int | None = field(default=None, kw_only=True)
-    value: float | int | Mapping[str, float | int] | Sequence[float | int] = field(default=0.0, kw_only=True)
+    value: float | int | Mapping[str, float | int] | Sequence[float | int] = field(
+        default=0.0, kw_only=True
+    )
     side: str = field(default="right", kw_only=True)
     time_axis: int | Mapping[str, int] | Sequence[int] = field(default=0, kw_only=True)
     source: str | tuple[str, ...] | None = field(default=None, kw_only=True)
@@ -576,19 +666,35 @@ class Pad1D(Op):
         if self.length is not None and int(self.length) <= 0:
             raise ValueError(f"length must be positive, got {self.length}")
         if self.mode not in _VALID_PAD_MODES:
-            raise ValueError(f"mode must be one of {_VALID_PAD_MODES}, got {self.mode!r}")
+            raise ValueError(
+                f"mode must be one of {_VALID_PAD_MODES}, got {self.mode!r}"
+            )
         if self.side not in _VALID_PAD_SIDES:
-            raise ValueError(f"side must be one of {_VALID_PAD_SIDES}, got {self.side!r}")
+            raise ValueError(
+                f"side must be one of {_VALID_PAD_SIDES}, got {self.side!r}"
+            )
         if self.length is not None:
             object.__setattr__(self, "length", int(self.length))
         if self.pad is not None:
-            p = (int(self.pad), int(self.pad)) if isinstance(self.pad, int) else (int(self.pad[0]), int(self.pad[1]))
+            p = (
+                (int(self.pad), int(self.pad))
+                if isinstance(self.pad, int)
+                else (int(self.pad[0]), int(self.pad[1]))
+            )
             if p[0] < 0 or p[1] < 0:
                 raise ValueError(f"pad amounts must be non-negative, got {p}")
             object.__setattr__(self, "pad", p)
-        object.__setattr__(self, "_time_axes", _normalize_per_key_int(self.time_axis, self.sources, default=0))
         object.__setattr__(
-            self, "_values", _normalize_per_key_scalar(self.value, self.sources, default=0.0, name="value")
+            self,
+            "_time_axes",
+            _normalize_per_key_int(self.time_axis, self.sources, default=0),
+        )
+        object.__setattr__(
+            self,
+            "_values",
+            _normalize_per_key_scalar(
+                self.value, self.sources, default=0.0, name="value"
+            ),
         )
 
     def _time_axis_for(self, key: str | None = None) -> int:
@@ -629,7 +735,9 @@ class Pad1D(Op):
             out[:, t_col] = np.maximum(out[:, t_col], self.length)
         return out
 
-    def regions(self, params: dict[str, Any], downstream: Regions, shapes: np.ndarray) -> Regions:
+    def regions(
+        self, params: dict[str, Any], downstream: Regions, shapes: np.ndarray
+    ) -> Regions:
         return Regions.full(shapes)
 
     def apply(self, x, params, i, origin=None, *, key=None, interpolation=None):
@@ -640,9 +748,13 @@ class Pad1D(Op):
         out = _pad_1d_tensor(t, pl, pr, t_ax, self.mode, self._value_for(key))
         return _rewrap_audio(_restore_type(out, was_np), x)
 
-    def apply_batch_tensor(self, xs, params, origins=None, *, key=None, interpolation=None):
+    def apply_batch_tensor(
+        self, xs, params, origins=None, *, key=None, interpolation=None
+    ):
         if not _is_torch_tensor(xs) or xs.shape[0] == 0:
-            return super().apply_batch_tensor(xs, params, origins=origins, key=key, interpolation=interpolation)
+            return super().apply_batch_tensor(
+                xs, params, origins=origins, key=key, interpolation=interpolation
+            )
         batch_t_ax = _resolve_time_axis(xs.ndim, self._time_axis_for(key), batched=True)
         pl, pr = self._compute_pads(xs.shape[batch_t_ax])
         return _pad_1d_tensor(xs, pl, pr, batch_t_ax, self.mode, self._value_for(key))
@@ -665,7 +777,9 @@ def _ffill_along_last(t, fill_value: float):
     last_idx, _ = torch.cummax(valid_idx, dim=-1)
     gathered = torch.gather(t, dim=-1, index=last_idx)
     has_seen = torch.cummax(valid.to(torch.int8), dim=-1).values.bool()
-    return torch.where(has_seen, gathered, torch.tensor(fill_value, dtype=t.dtype, device=t.device))
+    return torch.where(
+        has_seen, gathered, torch.tensor(fill_value, dtype=t.dtype, device=t.device)
+    )
 
 
 @dataclass(frozen=True)
@@ -684,7 +798,9 @@ class NanFill(Op):
     def __post_init__(self) -> None:
         self._validate_keys()
         if self.strategy not in _VALID_NAN_STRATEGIES:
-            raise ValueError(f"strategy must be one of {_VALID_NAN_STRATEGIES}, got {self.strategy!r}")
+            raise ValueError(
+                f"strategy must be one of {_VALID_NAN_STRATEGIES}, got {self.strategy!r}"
+            )
         object.__setattr__(self, "value", float(self.value))
 
     @property
@@ -709,13 +825,23 @@ class NanFill(Op):
         if not t.is_floating_point():
             return t
         if self.strategy == "constant":
-            return torch.where(torch.isnan(t), torch.tensor(self.value, dtype=t.dtype, device=t.device), t)
+            return torch.where(
+                torch.isnan(t),
+                torch.tensor(self.value, dtype=t.dtype, device=t.device),
+                t,
+            )
         if self.strategy == "mean":
             valid = ~torch.isnan(t)
             count = valid.sum(dim=t_ax, keepdim=True)
             safe = torch.where(valid, t, torch.zeros_like(t))
-            mean = safe.sum(dim=t_ax, keepdim=True) / count.clamp_min(1).to(dtype=t.dtype)
-            fill = torch.where(count > 0, mean, torch.tensor(self.value, dtype=t.dtype, device=t.device))
+            mean = safe.sum(dim=t_ax, keepdim=True) / count.clamp_min(1).to(
+                dtype=t.dtype
+            )
+            fill = torch.where(
+                count > 0,
+                mean,
+                torch.tensor(self.value, dtype=t.dtype, device=t.device),
+            )
             return torch.where(valid, t, fill.expand_as(t))
         if self.strategy == "ffill":
             moved = t.movedim(t_ax, -1)
@@ -733,9 +859,13 @@ class NanFill(Op):
         out = self._apply_tensor(t, t_ax)
         return _rewrap_audio(_restore_type(out, was_np), x)
 
-    def apply_batch_tensor(self, xs, params, origins=None, *, key=None, interpolation=None):
+    def apply_batch_tensor(
+        self, xs, params, origins=None, *, key=None, interpolation=None
+    ):
         if not _is_torch_tensor(xs) or xs.shape[0] == 0:
-            return super().apply_batch_tensor(xs, params, origins=origins, key=key, interpolation=interpolation)
+            return super().apply_batch_tensor(
+                xs, params, origins=origins, key=key, interpolation=interpolation
+            )
         batch_t_ax = _resolve_time_axis(xs.ndim, self.time_axis, batched=True)
         return self._apply_tensor(xs, batch_t_ax)
 
@@ -770,7 +900,11 @@ class InstanceNorm1D(Op):
 
     def device_arrays(self, params: Any) -> dict[str, np.ndarray]:
         pairs = (("weight", self.weight), ("bias", self.bias))
-        return {name: np.atleast_1d(np.asarray(v, np.float32)) for name, v in pairs if v is not None}
+        return {
+            name: np.atleast_1d(np.asarray(v, np.float32))
+            for name, v in pairs
+            if v is not None
+        }
 
     def _sample_shape(self, x: Any, *, key: str | None = None) -> np.ndarray:
         del key
@@ -789,7 +923,9 @@ class InstanceNorm1D(Op):
         var = ((y - mean) ** 2).mean(dim=t_ax, keepdim=True)
         out = (y - mean) * torch.rsqrt(var + self.eps)
         if self.weight is not None or self.bias is not None:
-            c_ax = _resolve_channel_axis(y.ndim, self.channel_axis, self.time_axis, batched=batched)
+            c_ax = _resolve_channel_axis(
+                y.ndim, self.channel_axis, self.time_axis, batched=batched
+            )
             if self.weight is not None:
                 if isinstance(self.weight, (int, float)):
                     out = out * float(self.weight)
@@ -797,7 +933,9 @@ class InstanceNorm1D(Op):
                     shape = [1] * y.ndim
                     if c_ax is not None:
                         shape[c_ax] = len(self.weight)
-                    out = out * torch.tensor(self.weight, dtype=out.dtype, device=out.device).view(*shape)
+                    out = out * torch.tensor(
+                        self.weight, dtype=out.dtype, device=out.device
+                    ).view(*shape)
             if self.bias is not None:
                 if isinstance(self.bias, (int, float)):
                     out = out + float(self.bias)
@@ -805,7 +943,9 @@ class InstanceNorm1D(Op):
                     shape = [1] * y.ndim
                     if c_ax is not None:
                         shape[c_ax] = len(self.bias)
-                    out = out + torch.tensor(self.bias, dtype=out.dtype, device=out.device).view(*shape)
+                    out = out + torch.tensor(
+                        self.bias, dtype=out.dtype, device=out.device
+                    ).view(*shape)
         return out
 
     def apply(self, x, params, i, origin=None, *, key=None, interpolation=None):
@@ -814,9 +954,13 @@ class InstanceNorm1D(Op):
         out = self._apply_tensor(t, batched=False)
         return _rewrap_audio(_restore_type(out, was_np), x)
 
-    def apply_batch_tensor(self, xs, params, origins=None, *, key=None, interpolation=None):
+    def apply_batch_tensor(
+        self, xs, params, origins=None, *, key=None, interpolation=None
+    ):
         if not _is_torch_tensor(xs) or xs.shape[0] == 0:
-            return super().apply_batch_tensor(xs, params, origins=origins, key=key, interpolation=interpolation)
+            return super().apply_batch_tensor(
+                xs, params, origins=origins, key=key, interpolation=interpolation
+            )
         return self._apply_tensor(xs, batched=True)
 
     def signature(self) -> tuple:
@@ -857,7 +1001,9 @@ class GaussianNoise(Op):
 
     @property
     def modalities(self) -> tuple[str, ...]:
-        return ("series", "audio") if self.time_axis is not None else ("image", "volume")
+        return (
+            ("series", "audio") if self.time_axis is not None else ("image", "volume")
+        )
 
     @property
     def fusable_1d(self) -> bool:
@@ -893,7 +1039,9 @@ class GaussianNoise(Op):
             return np.zeros((len(xs), 1), dtype=np.int64)
         return _extract_1d_batch_shapes(xs, self.time_axis)
 
-    def draw(self, rng: np.random.Generator, shapes: np.ndarray) -> dict[str, np.ndarray]:
+    def draw(
+        self, rng: np.random.Generator, shapes: np.ndarray
+    ) -> dict[str, np.ndarray]:
         n = len(shapes)
         on = rng.random(n) < self.p
         if isinstance(self.std, float):
@@ -908,7 +1056,11 @@ class GaussianNoise(Op):
         return params
 
     def _float(self, x):
-        return to_unit_float(x) if self.time_axis is None else (x if x.is_floating_point() else x.float())
+        return (
+            to_unit_float(x)
+            if self.time_axis is None
+            else (x if x.is_floating_point() else x.float())
+        )
 
     def _finish(self, y, noisy, stds, means, *, batched: bool):
         """``noisy`` with the clip applied to the samples the noise touched (``y`` for the rest)."""
@@ -934,14 +1086,20 @@ class GaussianNoise(Op):
         y = self._float(t)
         if sig == 0.0 and mu == 0.0:
             return _rewrap_audio(_restore_type(y, was_np), x)
-        seed_t = torch.tensor(int(params["seed"][i]), dtype=torch.int64, device=y.device)
+        seed_t = torch.tensor(
+            int(params["seed"][i]), dtype=torch.int64, device=y.device
+        )
         noise = _stateless_randn(tuple(y.shape), seed_t, device=y.device, dtype=y.dtype)
         noisy = self._finish(y, y + noise * sig + mu, sig, mu, batched=False)
         return _rewrap_audio(_restore_type(noisy, was_np), x)
 
-    def apply_batch_tensor(self, xs, params, origins=None, *, key=None, interpolation=None):
+    def apply_batch_tensor(
+        self, xs, params, origins=None, *, key=None, interpolation=None
+    ):
         if not _is_torch_tensor(xs) or xs.shape[0] == 0:
-            return super().apply_batch_tensor(xs, params, origins=origins, key=key, interpolation=interpolation)
+            return super().apply_batch_tensor(
+                xs, params, origins=origins, key=key, interpolation=interpolation
+            )
         if self.time_axis is None:
             from .ops import _pixel
 
@@ -963,21 +1121,38 @@ class GaussianNoise(Op):
                 xs,
                 seed_t,
                 device_param("std", stds, dtype=torch.float32, device=dev),
-                None if means is None else device_param("mean", means, dtype=torch.float32, device=dev),
+                None
+                if means is None
+                else device_param("mean", means, dtype=torch.float32, device=dev),
                 self.clip,
                 self.time_axis is None,
             )
         y = self._float(xs)
         noisy = _stateless_randn(tuple(y.shape), seed_t, device=y.device, dtype=y.dtype)
-        noisy.mul_(_broadcast_batch_param(stds, y.ndim, device=y.device, dtype=y.dtype, name="std")).add_(y)
+        noisy.mul_(
+            _broadcast_batch_param(
+                stds, y.ndim, device=y.device, dtype=y.dtype, name="std"
+            )
+        ).add_(y)
         if means is not None:
-            noisy.add_(_broadcast_batch_param(means, y.ndim, device=y.device, dtype=y.dtype, name="mean"))
+            noisy.add_(
+                _broadcast_batch_param(
+                    means, y.ndim, device=y.device, dtype=y.dtype, name="mean"
+                )
+            )
         return self._finish(y, noisy, stds, means, batched=True)
 
     def apply_batch_jax(self, xs, params):
         from .kernels.jax.augment import gaussian_noise
 
-        return gaussian_noise(xs, params["std"], params.get("mean"), params["seed"], self.clip, self.time_axis is None)
+        return gaussian_noise(
+            xs,
+            params["std"],
+            params.get("mean"),
+            params["seed"],
+            self.clip,
+            self.time_axis is None,
+        )
 
     def signature(self) -> tuple:
         return ("GaussianNoise", self.std, self.p, self.mean, self.clip, self.time_axis)
@@ -1018,13 +1193,17 @@ class RandomScale(Op):
         del key
         return _extract_1d_batch_shapes(xs, self.time_axis)
 
-    def draw(self, rng: np.random.Generator, shapes: np.ndarray) -> dict[str, np.ndarray]:
+    def draw(
+        self, rng: np.random.Generator, shapes: np.ndarray
+    ) -> dict[str, np.ndarray]:
         n = len(shapes)
         on = rng.random(n) < self.p
         if self.per_channel:
             seeds = rng.integers(0, (1 << 31) - 1, size=n, dtype=np.int64)
             return {"apply": on, "seed": seeds}
-        fac = np.where(on, rng.uniform(self.scale[0], self.scale[1], n), 1.0).astype(np.float32)
+        fac = np.where(on, rng.uniform(self.scale[0], self.scale[1], n), 1.0).astype(
+            np.float32
+        )
         return {"factor": fac}
 
     def apply(self, x, params, i, origin=None, *, key=None, interpolation=None):
@@ -1039,9 +1218,13 @@ class RandomScale(Op):
             return _rewrap_audio(_restore_type(out, was_np), x)
         if not bool(params["apply"][i]):
             return _rewrap_audio(_restore_type(y, was_np), x)
-        c_ax = _resolve_channel_axis(y.ndim, self.channel_axis, self.time_axis, batched=False)
+        c_ax = _resolve_channel_axis(
+            y.ndim, self.channel_axis, self.time_axis, batched=False
+        )
         c_len = 1 if c_ax is None else y.shape[c_ax]
-        seed_t = torch.tensor(int(params["seed"][i]), dtype=torch.int64, device=y.device)
+        seed_t = torch.tensor(
+            int(params["seed"][i]), dtype=torch.int64, device=y.device
+        )
         u = _stateless_uniform((c_len,), seed_t, device=y.device, dtype=y.dtype)
         fac_t = self.scale[0] + u * (self.scale[1] - self.scale[0])
         shape = [1] * y.ndim
@@ -1049,9 +1232,13 @@ class RandomScale(Op):
             shape[c_ax] = c_len
         return _rewrap_audio(_restore_type(y * fac_t.view(*shape), was_np), x)
 
-    def apply_batch_tensor(self, xs, params, origins=None, *, key=None, interpolation=None):
+    def apply_batch_tensor(
+        self, xs, params, origins=None, *, key=None, interpolation=None
+    ):
         if not _is_torch_tensor(xs) or xs.shape[0] == 0:
-            return super().apply_batch_tensor(xs, params, origins=origins, key=key, interpolation=interpolation)
+            return super().apply_batch_tensor(
+                xs, params, origins=origins, key=key, interpolation=interpolation
+            )
         import torch
 
         y = xs if xs.is_floating_point() else xs.float()
@@ -1059,18 +1246,26 @@ class RandomScale(Op):
             facs = params["factor"]
             if not np.any(facs != 1.0):
                 return y
-            ft = _broadcast_batch_param(facs, y.ndim, device=y.device, dtype=y.dtype, name="factor")
+            ft = _broadcast_batch_param(
+                facs, y.ndim, device=y.device, dtype=y.dtype, name="factor"
+            )
             return y * ft
         active = params["apply"]
         if not np.any(active):
             return y
         b = y.shape[0]
-        c_ax = _resolve_channel_axis(y.ndim, self.channel_axis, self.time_axis, batched=True)
+        c_ax = _resolve_channel_axis(
+            y.ndim, self.channel_axis, self.time_axis, batched=True
+        )
         c_len = 1 if c_ax is None else y.shape[c_ax]
-        seed_t = device_param("seed", params["seed"], dtype=torch.int64, device=y.device)
+        seed_t = device_param(
+            "seed", params["seed"], dtype=torch.int64, device=y.device
+        )
         u = _stateless_uniform((b, c_len), seed_t, device=y.device, dtype=y.dtype)
         fac_t = self.scale[0] + u * (self.scale[1] - self.scale[0])
-        act_t = device_param("apply", active, device=y.device, dtype=torch.bool).unsqueeze(1)
+        act_t = device_param(
+            "apply", active, device=y.device, dtype=torch.bool
+        ).unsqueeze(1)
         fac_t = torch.where(act_t, fac_t, torch.ones_like(fac_t))
         shape = [1] * y.ndim
         shape[0] = b
@@ -1103,7 +1298,9 @@ class ChannelMask(Op):
     def __post_init__(self) -> None:
         self._validate_keys()
         if int(self.max_channels) < 0:
-            raise ValueError(f"max_channels must be non-negative, got {self.max_channels}")
+            raise ValueError(
+                f"max_channels must be non-negative, got {self.max_channels}"
+            )
         if int(self.num_masks) <= 0:
             raise ValueError(f"num_masks must be positive, got {self.num_masks}")
         if not (0.0 <= float(self.p) <= 1.0):
@@ -1121,7 +1318,9 @@ class ChannelMask(Op):
         del key
         return _extract_1d_batch_shapes(xs, self.time_axis)
 
-    def draw(self, rng: np.random.Generator, shapes: np.ndarray) -> dict[str, np.ndarray]:
+    def draw(
+        self, rng: np.random.Generator, shapes: np.ndarray
+    ) -> dict[str, np.ndarray]:
         n = len(shapes)
         return {
             "apply": rng.random(n) < self.p,
@@ -1129,7 +1328,9 @@ class ChannelMask(Op):
             "u_start": rng.random((n, self.num_masks)),
         }
 
-    def _resolve_spans(self, u_width: np.ndarray, u_start: np.ndarray, c_len: int) -> tuple[np.ndarray, np.ndarray]:
+    def _resolve_spans(
+        self, u_width: np.ndarray, u_start: np.ndarray, c_len: int
+    ) -> tuple[np.ndarray, np.ndarray]:
         max_w = min(self.max_channels, c_len)
         if max_w <= 0:
             zeros = np.zeros_like(u_width, dtype=np.int64)
@@ -1141,24 +1342,46 @@ class ChannelMask(Op):
     def apply(self, x, params, i, origin=None, *, key=None, interpolation=None):
         arr, _ = _unwrap_audio(x)
         t, was_np = _as_torch(arr)
-        c_ax = _resolve_channel_axis(t.ndim, self.channel_axis, self.time_axis, batched=False)
+        c_ax = _resolve_channel_axis(
+            t.ndim, self.channel_axis, self.time_axis, batched=False
+        )
         if c_ax is None or self.max_channels == 0:
             return _rewrap_audio(_restore_type(t, was_np), x)
-        starts, widths = self._resolve_spans(params["u_width"][i], params["u_start"][i], t.shape[c_ax])
-        out = _apply_band_mask(t, starts, widths, params["apply"][i], c_ax, self.mask_value)
+        starts, widths = self._resolve_spans(
+            params["u_width"][i], params["u_start"][i], t.shape[c_ax]
+        )
+        out = _apply_band_mask(
+            t, starts, widths, params["apply"][i], c_ax, self.mask_value
+        )
         return _rewrap_audio(_restore_type(out, was_np), x)
 
-    def apply_batch_tensor(self, xs, params, origins=None, *, key=None, interpolation=None):
+    def apply_batch_tensor(
+        self, xs, params, origins=None, *, key=None, interpolation=None
+    ):
         if not _is_torch_tensor(xs) or xs.shape[0] == 0:
-            return super().apply_batch_tensor(xs, params, origins=origins, key=key, interpolation=interpolation)
-        c_ax = _resolve_channel_axis(xs.ndim, self.channel_axis, self.time_axis, batched=True)
+            return super().apply_batch_tensor(
+                xs, params, origins=origins, key=key, interpolation=interpolation
+            )
+        c_ax = _resolve_channel_axis(
+            xs.ndim, self.channel_axis, self.time_axis, batched=True
+        )
         if c_ax is None or self.max_channels == 0:
             return xs
-        starts, widths = self._resolve_spans(params["u_width"], params["u_start"], xs.shape[c_ax])
-        return _apply_band_mask(xs, starts, widths, params["apply"], c_ax, self.mask_value)
+        starts, widths = self._resolve_spans(
+            params["u_width"], params["u_start"], xs.shape[c_ax]
+        )
+        return _apply_band_mask(
+            xs, starts, widths, params["apply"], c_ax, self.mask_value
+        )
 
     def signature(self) -> tuple:
-        return ("ChannelMask", self.max_channels, self.num_masks, self.p, self.mask_value)
+        return (
+            "ChannelMask",
+            self.max_channels,
+            self.num_masks,
+            self.p,
+            self.mask_value,
+        )
 
 
 __all__ = [

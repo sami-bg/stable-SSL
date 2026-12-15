@@ -92,7 +92,14 @@ from .ops.photometric import MEAN, STD
 from .random import RandomApply, RandomChoice
 from .regions import Regions, token_footprints
 from .sources import feature_modality, resolve_sources
-from .text import PackSequences, SpanMask, Tokenize, TokenMask, TokenWindow, causal_doc_mask
+from .text import (
+    PackSequences,
+    SpanMask,
+    Tokenize,
+    TokenMask,
+    TokenWindow,
+    causal_doc_mask,
+)
 from .timeseries import (
     ChannelMask,
     GaussianNoise,
@@ -102,6 +109,7 @@ from .timeseries import (
     RandomCrop1D,
     RandomScale,
 )
+
 __all__ = [
     "MEAN",
     "STD",

@@ -71,7 +71,9 @@ def _paired_regions(chain: Compose, params: Any, shapes: np.ndarray) -> Regions:
     """
     per = [chain.regions(params, shapes=shapes, source=s) for s in chain.sources]
     first = per[0]
-    if all(r.kind == first.kind and np.array_equal(r.boxes, first.boxes) for r in per[1:]):
+    if all(
+        r.kind == first.kind and np.array_equal(r.boxes, first.boxes) for r in per[1:]
+    ):
         return first
     return Regions.union(per)
 
@@ -125,7 +127,11 @@ def _lift_clip(spatial: Regions, clip: np.ndarray, tubelet) -> Regions:
         f = clip[sid[rep], np.tile(np.arange(frames), len(box))]
         out_counts = counts * frames
     b = box[rep]
-    b = np.stack([f, b[:, 0], b[:, 1], f + 1, b[:, 2], b[:, 3]], 1) if len(f) else np.zeros((0, 6), np.int64)
+    b = (
+        np.stack([f, b[:, 0], b[:, 1], f + 1, b[:, 2], b[:, 3]], 1)
+        if len(f)
+        else np.zeros((0, 6), np.int64)
+    )
     return Regions(b, np.concatenate([[0], np.cumsum(out_counts)]), kind="union")
 
 
@@ -139,7 +145,9 @@ def _chain_apply(chain: Any, x: Any, params: Any, i: int, origin: np.ndarray) ->
     return chain.apply(x, params, i, origin=origin)
 
 
-def _rescale_node_params(node: Any, params: Any, scales: np.ndarray, scaled_shapes: np.ndarray) -> Any:
+def _rescale_node_params(
+    node: Any, params: Any, scales: np.ndarray, scaled_shapes: np.ndarray
+) -> Any:
     """Rescale drawn transform params for the leading pre-resize segment when decoding at reduced DCT scale."""
     from ..pipeline import CenterCrop, RandomCrop, RandomResizedCrop, Resize
 
@@ -178,7 +186,8 @@ def _rescale_node_params(node: Any, params: Any, scales: np.ndarray, scaled_shap
     if isinstance(node, MultiView):
         p2 = dict(params)
         p2["branches"] = [
-            _rescale_node_params(br, bp, scales, scaled_shapes) for br, bp in zip(node.branches, params["branches"])
+            _rescale_node_params(br, bp, scales, scaled_shapes)
+            for br, bp in zip(node.branches, params["branches"])
         ]
         if "_in" in p2:
             p2["_in"] = scaled_shapes.copy()
@@ -186,7 +195,9 @@ def _rescale_node_params(node: Any, params: Any, scales: np.ndarray, scaled_shap
 
     if isinstance(node, RandomApply):
         p2 = dict(params)
-        p2["inner"] = _rescale_node_params(node.op, params["inner"], scales, scaled_shapes)
+        p2["inner"] = _rescale_node_params(
+            node.op, params["inner"], scales, scaled_shapes
+        )
         if "_in" in p2:
             p2["_in"] = scaled_shapes.copy()
         return p2
@@ -194,7 +205,8 @@ def _rescale_node_params(node: Any, params: Any, scales: np.ndarray, scaled_shap
     if isinstance(node, RandomChoice):
         p2 = dict(params)
         p2["inner"] = [
-            _rescale_node_params(sub, sp, scales, scaled_shapes) for sub, sp in zip(node.ops, params["inner"])
+            _rescale_node_params(sub, sp, scales, scaled_shapes)
+            for sub, sp in zip(node.ops, params["inner"])
         ]
         if "_in" in p2:
             p2["_in"] = scaled_shapes.copy()
@@ -245,7 +257,11 @@ def rescale_params_for_dct(
     s_col = scales[:, None]
     full_s = np.where(s_col == 1, full, -(-full // s_col))
     base_lo_s = np.where(s_col == 1, base[:, :nd], np.maximum(base[:, :nd], 0) // s_col)
-    base_hi_s = np.where(s_col == 1, base[:, nd:], np.minimum(full_s, -(-np.maximum(base[:, nd:], 0) // s_col)))
+    base_hi_s = np.where(
+        s_col == 1,
+        base[:, nd:],
+        np.minimum(full_s, -(-np.maximum(base[:, nd:], 0) // s_col)),
+    )
     scaled_base_shapes = np.maximum(base_hi_s - base_lo_s, 0)
     return _rescale_node_params(chain, params, scales, scaled_base_shapes)
 
@@ -316,13 +332,17 @@ class Plan:
     def spatial_base(self) -> np.ndarray:
         """``base`` without the leading axes: the box the chain draws inside."""
         nd = self.base.shape[1] // 2
-        return np.concatenate([self.base[:, self.lead : nd], self.base[:, nd + self.lead :]], 1)
+        return np.concatenate(
+            [self.base[:, self.lead : nd], self.base[:, nd + self.lead :]], 1
+        )
 
     @property
     def spatial_boxes(self) -> np.ndarray:
         """``boxes`` without the leading axes."""
         nd = self.boxes.shape[1] // 2
-        return np.concatenate([self.boxes[:, self.lead : nd], self.boxes[:, nd + self.lead :]], 1)
+        return np.concatenate(
+            [self.boxes[:, self.lead : nd], self.boxes[:, nd + self.lead :]], 1
+        )
 
     @property
     def origin(self) -> np.ndarray:
@@ -341,6 +361,7 @@ COALESCE_GAP = 16
 
 class Planner:
     """Turns sampler rows into a :class:`Plan`: draws, regions, codec units and coalesced reads."""
+
     def __init__(
         self,
         codec,
@@ -357,13 +378,21 @@ class Planner:
         self.full_decode = bool(full_decode)
         self.windows = windows
         if int(getattr(codec, "lead_dims", 0)) and windows is None:
-            raise ValueError(f"{type(codec).__name__} samples clips: pass windows=ClipWindows(frames, stride)")
+            raise ValueError(
+                f"{type(codec).__name__} samples clips: pass windows=ClipWindows(frames, stride)"
+            )
         self.index = index if index is not None else SamplingIndex.whole(len(records))
         self.sampler = sampler if sampler is not None else Uniform()
         self.gap = int(gap)
 
     def plan(
-        self, rng: np.random.Generator | None, n: int, rows=None, *, full_decode: bool = False, draw_rngs: Any = None
+        self,
+        rng: np.random.Generator | None,
+        n: int,
+        rows=None,
+        *,
+        full_decode: bool = False,
+        draw_rngs: Any = None,
     ) -> Plan:
         """A plan for ``n`` samples drawn by the sampler (or for the given sampling-index rows).
 
@@ -377,16 +406,26 @@ class Planner:
         """
         full_decode = full_decode or self.full_decode
         rec, codec = self.records, self.codec
-        rows = self.sampler.draw(rng, self.index, n) if rows is None else np.asarray(rows, np.int64)
+        rows = (
+            self.sampler.draw(rng, self.index, n)
+            if rows is None
+            else np.asarray(rows, np.int64)
+        )
         record = np.asarray(self.index.record, np.int64)[rows]
         full = codec.shapes(rec.meta, record)
         nd = full.shape[1]
         lead = int(getattr(codec, "lead_dims", 0))
-        base = self._base(rng if draw_rngs is None else draw_rngs.counter, rows, full, lead)
-        base = np.concatenate([np.clip(base[:, :nd], 0, full), np.clip(base[:, nd:], 0, full)], 1)
+        base = self._base(
+            rng if draw_rngs is None else draw_rngs.counter, rows, full, lead
+        )
+        base = np.concatenate(
+            [np.clip(base[:, :nd], 0, full), np.clip(base[:, nd:], 0, full)], 1
+        )
         sd = nd - lead
         base_shapes = base[:, nd + lead :] - base[:, lead:nd]
-        params = _chain_draw(self.chain, rng if draw_rngs is None else draw_rngs, base_shapes)
+        params = _chain_draw(
+            self.chain, rng if draw_rngs is None else draw_rngs, base_shapes
+        )
         clip = None if not lead else self.windows.frame_ids(base[:, 0])
         temporal_window = temporal_index = None
         if lead and not full_decode:
@@ -395,7 +434,9 @@ class Planner:
                 temporal_window = int(clip.shape[1])
                 temporal_index = np.asarray(keep, dtype=np.int64)
                 clip = clip[:, temporal_index]
-        tubelet = self._tubelet(params, clip.shape[1]) if lead and not full_decode else None
+        tubelet = (
+            self._tubelet(params, clip.shape[1]) if lead and not full_decode else None
+        )
         if full_decode:
             local_regions = Regions.full(base_shapes)
         else:
@@ -409,17 +450,29 @@ class Planner:
                 if codec_scale == "auto":
                     per_sample_d = select_dct_scales(self.chain, params, base_shapes)
                 else:
-                    per_sample_d = np.full(len(rows), int(DCT_SCALE_DENOM.get(codec_scale, 1)), dtype=np.int64)
+                    per_sample_d = np.full(
+                        len(rows),
+                        int(DCT_SCALE_DENOM.get(codec_scale, 1)),
+                        dtype=np.int64,
+                    )
                 if np.any(per_sample_d > 1):
                     pad = per_sample_d[local_regions.sample_ids()][:, None]
                     b = local_regions.boxes.copy()
                     b[:, :sd] -= pad
                     b[:, sd:] += pad
-                    local_regions = Regions(b, local_regions.offsets, kind=local_regions.kind).clip(base_shapes)
+                    local_regions = Regions(
+                        b, local_regions.offsets, kind=local_regions.kind
+                    ).clip(base_shapes)
         record_regions = local_regions.translate(base[:, lead:nd]).clip(full[:, lead:])
         if lead:
             record_regions = _lift_clip(record_regions, clip, tubelet)
-        scales = _dct_denominators(self.chain, params, base_shapes, getattr(codec, "dct_scale", None), len(rows))
+        scales = _dct_denominators(
+            self.chain,
+            params,
+            base_shapes,
+            getattr(codec, "dct_scale", None),
+            len(rows),
+        )
         # windows is omitted: this method already placed the clip, and decode_plan would draw another window.
         byte = decode_plan(
             codec,
@@ -466,7 +519,9 @@ class Planner:
             elif box.shape[1] == 2 * lead:
                 base[:, :lead], base[:, nd : nd + lead] = box[:, :lead], box[:, lead:]
             else:
-                raise ValueError(f"a clip index box has {box.shape[1]} columns, expected {2 * lead} or {2 * nd}")
+                raise ValueError(
+                    f"a clip index box has {box.shape[1]} columns, expected {2 * lead} or {2 * nd}"
+                )
         start = self.windows.start(rng, base[:, 0], base[:, nd])
         base[:, 0], base[:, nd] = start, start + self.windows.span
         return base
@@ -481,7 +536,9 @@ class Planner:
         return idx, int(op.tubelet_size), p["_grid_hw"]
 
 
-def _dct_denominators(chain: Any, params: Any, shapes: np.ndarray, codec_scale: Any, n: int) -> np.ndarray | None:
+def _dct_denominators(
+    chain: Any, params: Any, shapes: np.ndarray, codec_scale: Any, n: int
+) -> np.ndarray | None:
     """Per-sample DCT denominators for a restart-JPEG codec, or ``None`` at full resolution."""
     if codec_scale is None or codec_scale == "1/1":
         return None
@@ -542,21 +599,31 @@ def decode_plan_canvas(
     """Decode ``plan`` with :func:`stable_datasets.loading.decode_batch`.
 
     A matched image or video decoder returns a canvas, which the view stage reads without slicing each sample. The
-    reference path returns one channels-first tensor per sample. ``prepared`` is accepted for callers that already
-    built a CPU decode plan; ``decode_batch`` does not take it.
+    reference path returns one channels-first tensor per sample. ``prepared`` is the CPU half of that decoder
+    (a ``CanvasPlan`` for JPEG) and is forwarded to ``decode_batch``.
 
     Returns ``(canvas_or_none, decoded_list_or_none, effective_params, effective_origins, dct_scales)``.
     """
-    del decode_fast, prepared, piece_start
+    del decode_fast, piece_start
     codec = planner.codec
     result = decode_batch(
-        plan, buf, device, records=planner.records, codec=codec, reference=reference
+        plan,
+        buf,
+        device,
+        records=planner.records,
+        codec=codec,
+        reference=reference,
+        prepared=prepared,
     )
     if is_decoded_canvas(result):
         dct_scales = np.asarray(result.dct_scales, dtype=np.int32)
         eff_origin = result.scaled_origin_in_base(plan.spatial_base)
         eff_params = rescale_params_for_dct(
-            planner.chain, plan.params, dct_scales, result.full_shapes, plan.spatial_base
+            planner.chain,
+            plan.params,
+            dct_scales,
+            result.full_shapes,
+            plan.spatial_base,
         )
         return result, None, eff_params, eff_origin, dct_scales
 
@@ -570,12 +637,21 @@ def decode_plan_canvas(
         box_lo_s = np.maximum(plan.boxes[:, :nd], 0) // d
         base_lo_s = np.maximum(plan.base[:, :nd], 0) // d
         eff_origin = box_lo_s - base_lo_s
-        eff_params = rescale_params_for_dct(planner.chain, plan.params, dct_scales, full, plan.base)
+        eff_params = rescale_params_for_dct(
+            planner.chain, plan.params, dct_scales, full, plan.base
+        )
         return None, decoded, eff_params, eff_origin, dct_scales
     return None, decoded, plan.params, plan.origin, np.ones(len(plan), dtype=np.int32)
 
 
-def fetch_and_decode(plan: Plan, planner: Planner, source, *, decode_fast: Any = None, device: str = "cpu") -> list:
+def fetch_and_decode(
+    plan: Plan,
+    planner: Planner,
+    source,
+    *,
+    decode_fast: Any = None,
+    device: str = "cpu",
+) -> list:
     """Execute a plan: read, decode via decode-stage ``FAST`` (when provided) or reference, and apply the chain."""
     from ..pipeline.ops.temporal import bind_plan_temporal_keep
 
@@ -586,4 +662,7 @@ def fetch_and_decode(plan: Plan, planner: Planner, source, *, decode_fast: Any =
         )
         if canvas is not None:
             decoded = [canvas.slice_sample(i) for i in range(len(plan))]
-        return [_chain_apply(planner.chain, decoded[i], eff_params, i, eff_origin[i]) for i in range(len(plan))]
+        return [
+            _chain_apply(planner.chain, decoded[i], eff_params, i, eff_origin[i])
+            for i in range(len(plan))
+        ]

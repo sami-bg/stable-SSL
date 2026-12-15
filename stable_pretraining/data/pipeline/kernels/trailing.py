@@ -37,7 +37,9 @@ def _warn_fallback(message: str) -> None:
     from .._fallbacks import warn_once
     from ..explain import CompileFallbackWarning
 
-    warn_once(f"compile:{message}", message, category=CompileFallbackWarning, stacklevel=4)
+    warn_once(
+        f"compile:{message}", message, category=CompileFallbackWarning, stacklevel=4
+    )
 
 
 class TrailingCompiled:
@@ -62,7 +64,9 @@ class TrailingCompiled:
         fullgraph: bool = False,
     ) -> None:
         if not callable(fn):
-            raise TypeError(f"compile_trailing_op expects a callable, got {type(fn).__name__}")
+            raise TypeError(
+                f"compile_trailing_op expects a callable, got {type(fn).__name__}"
+            )
         if kind not in ("torch", "jax"):
             raise ValueError(f"kind must be 'torch' or 'jax', got {kind!r}")
         self.fn = fn
@@ -89,7 +93,9 @@ class TrailingCompiled:
         self._failed = True
         self.fallback_reason = reason
         name = getattr(self.fn, "__name__", type(self.fn).__name__)
-        _warn_fallback(f"compile_custom_ops: {self.kind} compile of {name!r} failed ({reason}); running it eagerly")
+        _warn_fallback(
+            f"compile_custom_ops: {self.kind} compile of {name!r} failed ({reason}); running it eagerly"
+        )
 
     def _init_compile(self, target: Callable[..., Any]) -> None:
         try:
@@ -103,7 +109,10 @@ class TrailingCompiled:
             if not hasattr(torch, "compile"):
                 self._fail("torch.compile unavailable")
                 return
-            kwargs: dict[str, Any] = {"dynamic": self.dynamic, "fullgraph": self.fullgraph}
+            kwargs: dict[str, Any] = {
+                "dynamic": self.dynamic,
+                "fullgraph": self.fullgraph,
+            }
             if self.backend is not None:
                 kwargs["backend"] = self.backend
             if self.mode is not None:
@@ -114,7 +123,12 @@ class TrailingCompiled:
 
     @property
     def is_compiled(self) -> bool:
-        return self._compiled is not None and not self._failed and not self.reference and self.enabled
+        return (
+            self._compiled is not None
+            and not self._failed
+            and not self.reference
+            and self.enabled
+        )
 
     def __call__(self, *args: Any, **kwargs: Any) -> Any:
         if not self.is_compiled or self._compiled is None:
@@ -128,7 +142,11 @@ class TrailingCompiled:
 
     def __repr__(self) -> str:
         name = getattr(self.fn, "__name__", type(self.fn).__name__)
-        state = f"compiled[{self.kind}]" if self.is_compiled else f"eager({self.fallback_reason})"
+        state = (
+            f"compiled[{self.kind}]"
+            if self.is_compiled
+            else f"eager({self.fallback_reason})"
+        )
         return f"TrailingCompiled({name!r}, state={state!r})"
 
 
@@ -168,11 +186,15 @@ def run_custom_callable_jax(op: Any, batch: Any) -> Any:
     if cached is None:
         import jax
 
-        cached = op._compiled["jax_batch"] = TrailingCompiled(_eager, kind="jax", compile_fn=jax.vmap(fn))
+        cached = op._compiled["jax_batch"] = TrailingCompiled(
+            _eager, kind="jax", compile_fn=jax.vmap(fn)
+        )
     return to_jax_array(cached(batch))
 
 
-def trailing_arrays(ops: Sequence[Any], params: Sequence[Any]) -> dict[int, dict[str, Any]]:
+def trailing_arrays(
+    ops: Sequence[Any], params: Sequence[Any]
+) -> dict[int, dict[str, Any]]:
     """The host arrays each built-in trailing op would copy to its device (:meth:`Op.device_arrays`), by op position."""
     from ..ops import Op
 
@@ -184,7 +206,9 @@ def trailing_arrays(ops: Sequence[Any], params: Sequence[Any]) -> dict[int, dict
     return out
 
 
-def stage_trailing(arrays: dict[int, dict[str, Any]], device: Any) -> dict[int, dict[str, Any]]:
+def stage_trailing(
+    arrays: dict[int, dict[str, Any]], device: Any
+) -> dict[int, dict[str, Any]]:
     """Copy every trailing op's arrays to ``device`` as ONE buffer: ``{op position: {name: device tensor}}``.
 
     This is the main-process fallback of what a CPU worker does ahead of time (:class:`PackedViews` carries the same
@@ -192,7 +216,11 @@ def stage_trailing(arrays: dict[int, dict[str, Any]], device: Any) -> dict[int, 
     """
     from .views.launch import pack_launches, trailing_key
 
-    flat = {trailing_key(j, name): a for j, named in arrays.items() for name, a in named.items()}
+    flat = {
+        trailing_key(j, name): a
+        for j, named in arrays.items()
+        for name, a in named.items()
+    }
     if not flat:
         return {}
     return pack_launches([({}, flat)]).to(device).launch(0).trailing
@@ -213,7 +241,9 @@ def apply_staged(op: Any, xs: Any, params: Any, **kw: Any) -> Any:
         return op.apply_batch_tensor(xs, params, **kw)
 
 
-def _chain(ops: Sequence[Any], params: Sequence[Any], x: Any, staged: dict[int, dict[str, Any]]) -> Any:
+def _chain(
+    ops: Sequence[Any], params: Sequence[Any], x: Any, staged: dict[int, dict[str, Any]]
+) -> Any:
     """Every op of ``ops`` in turn on ``x``."""
     from ..ops import Op, staged_params
 
@@ -257,7 +287,9 @@ def run_trailing_ops(
     if staged is None:
         device = getattr(x, "device", None)
         staged = (
-            stage_trailing(trailing_arrays(ops, params), device) if getattr(device, "type", "cpu") != "cpu" else {}
+            stage_trailing(trailing_arrays(ops, params), device)
+            if getattr(device, "type", "cpu") != "cpu"
+            else {}
         )
     n, step = len(x), block_images(x, CPU_BLOCK_BYTES)
     with custom_ops_reference(reference):
@@ -265,7 +297,12 @@ def run_trailing_ops(
             return _chain(ops, params, x, staged)
         out = None
         for a in range(0, n, step):
-            y = _chain(ops, [chunk_params(p, a, a + step, n) for p in params], x[a : a + step], staged)
+            y = _chain(
+                ops,
+                [chunk_params(p, a, a + step, n) for p in params],
+                x[a : a + step],
+                staged,
+            )
             if out is None:
                 out = torch.empty((n, *y.shape[1:]), dtype=y.dtype)
             out[a : a + step] = y
@@ -292,6 +329,10 @@ def run_trailing_whole_batch(
         for op, p in zip(ops, params):
             for src, tgt in zip(op.sources, op.targets):
                 val = get_path(out, src)
-                res = run_custom_callable_jax(op, val) if jax_out else op.apply_batch_tensor(val, p, key=src)
+                res = (
+                    run_custom_callable_jax(op, val)
+                    if jax_out
+                    else op.apply_batch_tensor(val, p, key=src)
+                )
                 out = set_path(out, tgt, res)
     return out

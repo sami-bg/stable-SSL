@@ -10,6 +10,7 @@ import stable_pretraining.data.pipeline as T
 
 pytestmark = pytest.mark.unit
 
+
 class _UnmarkedCustomOp(T.Op):
     def apply(self, x, params, i, origin=None, *, key=None, interpolation=None):
         return x
@@ -51,9 +52,16 @@ def test_explain_clean_pipelines_emit_no_warnings():
             "global": T.Compose(
                 T.RandomResizedCrop(224, scale=(0.4, 1.0), source="video"),
                 T.Flip(p=0.5, source="video"),
-                T.ColorJitter(0.4, 0.4, 0.2, 0.1, p=0.8, contrast_pivot="view", source="video"),
+                T.ColorJitter(
+                    0.4, 0.4, 0.2, 0.1, p=0.8, contrast_pivot="view", source="video"
+                ),
                 T.Normalize(source="video"),
-                T.PatchMask(patch_size=16, keep_ratio=0.25, source="video", mask_target="patch_idx"),
+                T.PatchMask(
+                    patch_size=16,
+                    keep_ratio=0.25,
+                    source="video",
+                    mask_target="patch_idx",
+                ),
             ),
             "local": T.Compose(
                 T.RandomResizedCrop(96, scale=(0.08, 0.4), source="video"),
@@ -83,14 +91,19 @@ def test_explain_clean_pipelines_emit_no_warnings():
         T.Flip(p=0.5, source="video"),
         T.ColorJitter(0.4, 0.4, 0.2, 0.1, p=0.8, source="video"),
         T.Normalize(source="video"),
-        T.PatchMask(patch_size=16, keep_ratio=0.25, source="video", mask_target="patch_idx"),
+        T.PatchMask(
+            patch_size=16, keep_ratio=0.25, source="video", mask_target="patch_idx"
+        ),
     )
     rep_exact = exact_sparse.explain()
     assert rep_exact.sparse_patches is False
     assert rep_exact.partial_decode is True
     assert rep_exact.branches[0].view_site == "view_patches"
     assert rep_exact.branches[0].contrast_pivot == "image"
-    assert rep_exact.branches[0].fast_view_signature == ("video.sparse_patches", "image")
+    assert rep_exact.branches[0].fast_view_signature == (
+        "video.sparse_patches",
+        "image",
+    )
 
 
 def test_unrecognized_callables_emit_fusion_break_warning_and_flag_silences_it():
@@ -122,7 +135,10 @@ def test_unrecognized_callables_emit_fusion_break_warning_and_flag_silences_it()
         warnings.simplefilter("always")
         rep_q = tf_quiet.explain()
         tf_quiet.compile()
-        out = tf_quiet({"image": np.ones((3, 64, 64), dtype=np.float32)}, rng=np.random.default_rng(0))
+        out = tf_quiet(
+            {"image": np.ones((3, 64, 64), dtype=np.float32)},
+            rng=np.random.default_rng(0),
+        )
     assert not [w for w in caught if issubclass(w.category, T.FusionBreakWarning)]
     assert rep_q.partial_decode is False
     assert rep_q.has_fusion_breaks is True

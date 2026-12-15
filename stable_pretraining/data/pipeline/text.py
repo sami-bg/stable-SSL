@@ -55,7 +55,9 @@ def _torch_dtype_from_name(name: str):
         "uint8": torch.uint8,
     }
     if name not in mapping:
-        raise ValueError(f"Unsupported token dtype {name!r}; expected one of {_TORCH_INT_DTYPES}")
+        raise ValueError(
+            f"Unsupported token dtype {name!r}; expected one of {_TORCH_INT_DTYPES}"
+        )
     return mapping[name]
 
 
@@ -66,7 +68,9 @@ def _normalize_replace_probs(
     if replace_probs is None:
         return (0.8, 0.1, 0.1) if vocab_size is not None else (1.0, 0.0, 0.0)
     if len(replace_probs) != 3:
-        raise ValueError(f"replace_probs must be a 3-tuple (p_mask, p_random, p_keep), got {replace_probs!r}")
+        raise ValueError(
+            f"replace_probs must be a 3-tuple (p_mask, p_random, p_keep), got {replace_probs!r}"
+        )
     probs = tuple(float(p) for p in replace_probs)
     if any(p < 0.0 for p in probs):
         raise ValueError(f"replace_probs entries must be non-negative, got {probs!r}")
@@ -75,11 +79,15 @@ def _normalize_replace_probs(
         raise ValueError(f"replace_probs must sum to 1.0, got {probs!r} (sum={total})")
     probs = tuple(p / total for p in probs)
     if probs[1] > 0.0 and vocab_size is None:
-        raise ValueError("vocab_size is required when replace_probs[1] (random replacement prob) > 0")
+        raise ValueError(
+            "vocab_size is required when replace_probs[1] (random replacement prob) > 0"
+        )
     return probs
 
 
-def _solve_span_params(mask_ratio: float, mean_span_length: float, max_span_length: int | None) -> tuple[float, float]:
+def _solve_span_params(
+    mask_ratio: float, mean_span_length: float, max_span_length: int | None
+) -> tuple[float, float]:
     """Solve exact stationary ``(p_start, q_geom)`` for the vectorized ``cummax`` geometric-span process.
 
     In stationarity, ``P(M_t = 0, M_{t+1} = 1) = (1 - r) * p_start``, so setting ``p_start = r / ((1 - r) * mu)``
@@ -143,11 +151,17 @@ def _make_attention_mask_batch(
     import torch
 
     b = len(valid_lens)
-    vl = torch.as_tensor(np.clip(valid_lens, 0, length), dtype=torch.int64, device=device).unsqueeze(1)
+    vl = torch.as_tensor(
+        np.clip(valid_lens, 0, length), dtype=torch.int64, device=device
+    ).unsqueeze(1)
     pos = torch.arange(length, device=device, dtype=torch.int64).unsqueeze(0)
     m = (pos < vl) if pad_side == "right" else (pos >= (length - vl))
     if lead_mid:
-        m = m.view(b, *([1] * len(lead_mid)), length).expand(b, *lead_mid, length).clone()
+        m = (
+            m.view(b, *([1] * len(lead_mid)), length)
+            .expand(b, *lead_mid, length)
+            .clone()
+        )
     return m
 
 
@@ -176,7 +190,9 @@ def _apply_replacement_rule(
 
     p_mask, p_rand, _p_keep = replace_probs
     out_dtype = tokens.dtype
-    labels = torch.where(selected, tokens_i64, torch.full_like(tokens_i64, ignore_index))
+    labels = torch.where(
+        selected, tokens_i64, torch.full_like(tokens_i64, ignore_index)
+    )
 
     if p_mask >= 1.0:
         mask_fill = torch.full_like(tokens, mask_token_id, dtype=out_dtype)
@@ -184,7 +200,9 @@ def _apply_replacement_rule(
         return masked_tokens, labels
 
     rule_seeds = seeds ^ 0x243F6A88
-    u_rule = _stateless_uniform(tuple(tokens.shape), rule_seeds, device=tokens.device, dtype=torch.float32)
+    u_rule = _stateless_uniform(
+        tuple(tokens.shape), rule_seeds, device=tokens.device, dtype=torch.float32
+    )
     do_mask = selected & (u_rule < p_mask)
     mask_fill = torch.full_like(tokens, mask_token_id, dtype=out_dtype)
     masked_tokens = torch.where(do_mask, mask_fill, tokens)
@@ -193,9 +211,17 @@ def _apply_replacement_rule(
         assert vocab_size is not None
         do_rand = selected & (u_rule >= p_mask) & (u_rule < (p_mask + p_rand))
         tok_seeds = seeds ^ 0x85A308D3
-        u_tok = _stateless_uniform(tuple(tokens.shape), tok_seeds, device=tokens.device, dtype=torch.float32)
-        rand_tok = torch.floor(u_tok * float(vocab_size)).to(torch.int64).clamp(0, vocab_size - 1)
-        masked_tokens = torch.where(do_rand, rand_tok.to(dtype=out_dtype), masked_tokens)
+        u_tok = _stateless_uniform(
+            tuple(tokens.shape), tok_seeds, device=tokens.device, dtype=torch.float32
+        )
+        rand_tok = (
+            torch.floor(u_tok * float(vocab_size))
+            .to(torch.int64)
+            .clamp(0, vocab_size - 1)
+        )
+        masked_tokens = torch.where(
+            do_rand, rand_tok.to(dtype=out_dtype), masked_tokens
+        )
 
     return masked_tokens, labels
 
@@ -220,7 +246,9 @@ def _token_mask_core(
     elif mask_ratio >= 1.0:
         selected = eligible
     else:
-        u_sel = _stateless_uniform(tuple(tokens.shape), seeds, device=tokens.device, dtype=torch.float32)
+        u_sel = _stateless_uniform(
+            tuple(tokens.shape), seeds, device=tokens.device, dtype=torch.float32
+        )
         selected = eligible & (u_sel < mask_ratio)
 
     masked_tokens, labels = _apply_replacement_rule(
@@ -265,19 +293,25 @@ def _span_mask_core(
     else:
         t_moved = eligible.movedim(ax, -1)
         shape_m = tuple(t_moved.shape)
-        u_start = _stateless_uniform(shape_m, seeds, device=tokens.device, dtype=torch.float32)
+        u_start = _stateless_uniform(
+            shape_m, seeds, device=tokens.device, dtype=torch.float32
+        )
         starts = (u_start < p_start) & t_moved
         if q_geom >= 1.0:
             lens = torch.ones(shape_m, dtype=torch.int64, device=tokens.device)
         else:
             len_seeds = seeds ^ 0x13198A2E
-            u_len = _stateless_uniform(shape_m, len_seeds, device=tokens.device, dtype=torch.float32).clamp(
-                1e-7, 1.0 - 1e-7
+            u_len = _stateless_uniform(
+                shape_m, len_seeds, device=tokens.device, dtype=torch.float32
+            ).clamp(1e-7, 1.0 - 1e-7)
+            lens = 1 + torch.floor(torch.log(u_len) / math.log(1.0 - q_geom)).to(
+                torch.int64
             )
-            lens = 1 + torch.floor(torch.log(u_len) / math.log(1.0 - q_geom)).to(torch.int64)
             if max_span_length is not None:
                 lens = lens.clamp(max=max_span_length)
-        pos = torch.arange(seq_len, device=tokens.device, dtype=torch.int64).view(*([1] * (len(shape_m) - 1)), seq_len)
+        pos = torch.arange(seq_len, device=tokens.device, dtype=torch.int64).view(
+            *([1] * (len(shape_m) - 1)), seq_len
+        )
         ends = torch.where(starts, pos + lens, torch.full_like(lens, -1))
         covered = torch.cummax(ends, dim=-1).values > pos
         selected = (covered & t_moved).movedim(-1, ax)
@@ -346,17 +380,31 @@ class Tokenize(Op):
         name: str | None = None,
     ):
         if not callable(tokenizer) and not hasattr(tokenizer, "encode"):
-            raise TypeError(f"Tokenize expects a callable or tokenizer with .encode(), got {type(tokenizer).__name__}")
+            raise TypeError(
+                f"Tokenize expects a callable or tokenizer with .encode(), got {type(tokenizer).__name__}"
+            )
         if max_length is not None and int(max_length) <= 0:
             raise ValueError(f"max_length must be positive, got {max_length}")
         _torch_dtype_from_name(dtype)
 
-        resolved_bos = bos_token_id if bos_token_id is not None else getattr(tokenizer, "bos_token_id", None)
-        resolved_eos = eos_token_id if eos_token_id is not None else getattr(tokenizer, "eos_token_id", None)
+        resolved_bos = (
+            bos_token_id
+            if bos_token_id is not None
+            else getattr(tokenizer, "bos_token_id", None)
+        )
+        resolved_eos = (
+            eos_token_id
+            if eos_token_id is not None
+            else getattr(tokenizer, "eos_token_id", None)
+        )
         if add_bos and resolved_bos is None:
-            raise ValueError("add_bos=True requires bos_token_id or tokenizer.bos_token_id")
+            raise ValueError(
+                "add_bos=True requires bos_token_id or tokenizer.bos_token_id"
+            )
         if add_eos and resolved_eos is None:
-            raise ValueError("add_eos=True requires eos_token_id or tokenizer.eos_token_id")
+            raise ValueError(
+                "add_eos=True requires eos_token_id or tokenizer.eos_token_id"
+            )
 
         self.tokenizer = tokenizer
         self.max_length = None if max_length is None else int(max_length)
@@ -432,7 +480,9 @@ class Tokenize(Op):
             ids = [*ids, self.eos_token_id]
         return torch.tensor(ids, dtype=_torch_dtype_from_name(self.dtype))
 
-    def apply_batch_tensor(self, xs, params, origins=None, *, key=None, interpolation=None):
+    def apply_batch_tensor(
+        self, xs, params, origins=None, *, key=None, interpolation=None
+    ):
         import torch
 
         items = [self.apply(v, params, i, key=key) for i, v in enumerate(xs)]
@@ -455,9 +505,7 @@ class Tokenize(Op):
         )
 
     def __repr__(self) -> str:
-        return (
-            f"Tokenize({self.name!r}, max_length={self.max_length!r}, source={self.source!r}, target={self.target!r})"
-        )
+        return f"Tokenize({self.name!r}, max_length={self.max_length!r}, source={self.source!r}, target={self.target!r})"
 
 
 @dataclass(frozen=True)
@@ -476,7 +524,9 @@ class TokenWindow(_Window1D, Op):
     length: int
     mode: str = field(default="random", kw_only=True)
     stride: int = field(default=1, kw_only=True)
-    pad_value: int | float | Mapping[str, int | float] | Sequence[int | float] = field(default=0, kw_only=True)
+    pad_value: int | float | Mapping[str, int | float] | Sequence[int | float] = field(
+        default=0, kw_only=True
+    )
     pad_side: str = field(default="right", kw_only=True)
     time_axis: int | Mapping[str, int] | Sequence[int] = field(default=-1, kw_only=True)
     attention_mask_target: str | None = field(default=None, kw_only=True)
@@ -492,32 +542,51 @@ class TokenWindow(_Window1D, Op):
         if int(self.length) <= 0:
             raise ValueError(f"length must be positive, got {self.length}")
         if self.mode not in _VALID_WINDOW_MODES:
-            raise ValueError(f"mode must be one of {_VALID_WINDOW_MODES}, got {self.mode!r}")
+            raise ValueError(
+                f"mode must be one of {_VALID_WINDOW_MODES}, got {self.mode!r}"
+            )
         if int(self.stride) <= 0:
             raise ValueError(f"stride must be positive, got {self.stride}")
         if self.pad_side not in _VALID_SIDES:
-            raise ValueError(f"pad_side must be one of {_VALID_SIDES}, got {self.pad_side!r}")
+            raise ValueError(
+                f"pad_side must be one of {_VALID_SIDES}, got {self.pad_side!r}"
+            )
         object.__setattr__(self, "length", int(self.length))
         object.__setattr__(self, "stride", int(self.stride))
-        object.__setattr__(self, "_time_axes", _normalize_per_key_int(self.time_axis, self.sources, default=-1))
+        object.__setattr__(
+            self,
+            "_time_axes",
+            _normalize_per_key_int(self.time_axis, self.sources, default=-1),
+        )
         object.__setattr__(
             self,
             "_pad_values",
-            _normalize_per_key_scalar(self.pad_value, self.sources, default=0, name="pad_value"),
+            _normalize_per_key_scalar(
+                self.pad_value, self.sources, default=0, name="pad_value"
+            ),
         )
 
     @property
     def extra_targets(self) -> tuple[str, ...]:
-        return (self.attention_mask_target,) if self.attention_mask_target is not None else ()
+        return (
+            (self.attention_mask_target,)
+            if self.attention_mask_target is not None
+            else ()
+        )
 
-    def draw(self, rng: np.random.Generator, shapes: np.ndarray) -> dict[str, np.ndarray]:
+    def draw(
+        self, rng: np.random.Generator, shapes: np.ndarray
+    ) -> dict[str, np.ndarray]:
         shapes = np.atleast_2d(np.asarray(shapes, dtype=np.int64))
         t_col = self._time_axes[0] % shapes.shape[1]
         t_len = shapes[:, t_col]
         room = np.maximum(t_len - self.length, 0)
         if self.mode == "random":
             steps = room // self.stride
-            start = np.floor(rng.random(len(shapes)) * (steps + 1)).astype(np.int64) * self.stride
+            start = (
+                np.floor(rng.random(len(shapes)) * (steps + 1)).astype(np.int64)
+                * self.stride
+            )
         elif self.mode == "start":
             start = np.zeros(len(shapes), dtype=np.int64)
         elif self.mode == "center":
@@ -537,7 +606,9 @@ class TokenWindow(_Window1D, Op):
         t_ax = _resolve_time_axis(t.ndim, self._time_axes[0], batched=False)
         valid_len = min(int(t.shape[t_ax]), self.length)
         lead = tuple(t.shape[:t_ax])
-        mask = _make_attention_mask(valid_len, self.length, self.pad_side, lead_shape=lead, device=t.device)
+        mask = _make_attention_mask(
+            valid_len, self.length, self.pad_side, lead_shape=lead, device=t.device
+        )
         return (_restore_type(mask, was_np),)
 
     def extra_outputs_batch(self, params: dict[str, Any], xs: Any) -> tuple[Any, ...]:
@@ -546,9 +617,13 @@ class TokenWindow(_Window1D, Op):
         if not _is_torch_tensor(xs):
             return super().extra_outputs_batch(params, xs)
         batch_t_ax = _resolve_time_axis(xs.ndim, self._time_axes[0], batched=True)
-        valid_lens = np.full(xs.shape[0], min(int(xs.shape[batch_t_ax]), self.length), dtype=np.int64)
+        valid_lens = np.full(
+            xs.shape[0], min(int(xs.shape[batch_t_ax]), self.length), dtype=np.int64
+        )
         lead_mid = tuple(xs.shape[1:batch_t_ax])
-        mask = _make_attention_mask_batch(valid_lens, self.length, self.pad_side, lead_mid=lead_mid, device=xs.device)
+        mask = _make_attention_mask_batch(
+            valid_lens, self.length, self.pad_side, lead_mid=lead_mid, device=xs.device
+        )
         return (mask,)
 
     def signature(self) -> tuple:
@@ -563,7 +638,9 @@ class TokenWindow(_Window1D, Op):
         )
 
 
-def _split_stream_by_eos(seq_1d, eos_token_id: int, pad_token_id: int | None, add_eos: bool) -> list[Any]:
+def _split_stream_by_eos(
+    seq_1d, eos_token_id: int, pad_token_id: int | None, add_eos: bool
+) -> list[Any]:
     """Split a 1D token tensor into document segments terminated by ``eos_token_id``."""
     import torch
 
@@ -591,7 +668,9 @@ def _split_stream_by_eos(seq_1d, eos_token_id: int, pad_token_id: int | None, ad
     if cur < n:
         tail = seq_1d[cur:n]
         if add_eos:
-            eos_t = torch.tensor([eos_token_id], dtype=seq_1d.dtype, device=seq_1d.device)
+            eos_t = torch.tensor(
+                [eos_token_id], dtype=seq_1d.dtype, device=seq_1d.device
+            )
             tail = torch.cat([tail, eos_t], dim=0)
         docs.append(tail)
     return docs
@@ -615,7 +694,9 @@ def _pack_docs_into_one_bin(
     for raw_doc in docs:
         d, _ = _as_torch(raw_doc)
         if d.ndim != 1:
-            raise ValueError(f"PackSequences expects 1D documents, got shape {tuple(d.shape)}")
+            raise ValueError(
+                f"PackSequences expects 1D documents, got shape {tuple(d.shape)}"
+            )
         if d.numel() == 0:
             continue
         if dtype is None:
@@ -646,7 +727,9 @@ def _pack_docs_into_one_bin(
         take = min(int(d.shape[0]), rem)
         tokens[offset : offset + take] = d[:take]
         doc_ids[offset : offset + take] = doc_idx
-        position_ids[offset : offset + take] = torch.arange(take, dtype=torch.int64, device=device)
+        position_ids[offset : offset + take] = torch.arange(
+            take, dtype=torch.int64, device=device
+        )
         attention_mask[offset : offset + take] = True
         offset += take
         cu.append(offset)
@@ -703,14 +786,22 @@ class PackSequences(Op):
 
     @property
     def extra_targets(self) -> tuple[str, ...]:
-        targets = [self.doc_ids_target, self.position_ids_target, self.cu_seqlens_target]
+        targets = [
+            self.doc_ids_target,
+            self.position_ids_target,
+            self.cu_seqlens_target,
+        ]
         if self.attention_mask_target is not None:
             targets.append(self.attention_mask_target)
         return tuple(targets)
 
     def _sample_shape(self, x: Any, *, key: str | None = None) -> np.ndarray:
         del key
-        if isinstance(x, (list, tuple)) and x and not isinstance(x[0], (int, np.integer)):
+        if (
+            isinstance(x, (list, tuple))
+            and x
+            and not isinstance(x[0], (int, np.integer))
+        ):
             total = sum(int(np.asarray(d).shape[0]) for d in x)
             return np.array([[total]], dtype=np.int64)
         return _extract_1d_sample_shape(x, -1)
@@ -732,7 +823,9 @@ class PackSequences(Op):
 
     def _pack_single(self, x: Any):
         was_np = isinstance(x, np.ndarray)
-        if isinstance(x, (list, tuple)) and (not x or not isinstance(x[0], (int, np.integer))):
+        if isinstance(x, (list, tuple)) and (
+            not x or not isinstance(x[0], (int, np.integer))
+        ):
             docs = list(x)
             tokens, doc_ids, pos_ids, cu_seqlens, attn = _pack_docs_into_one_bin(
                 docs,
@@ -751,7 +844,9 @@ class PackSequences(Op):
             raise ValueError(
                 f"PackSequences expects a 1D sequence or list of 1D documents, got shape {tuple(t.shape)}"
             )
-        docs = _split_stream_by_eos(seq, self.eos_token_id, self.pad_token_id, add_eos=self.add_eos)
+        docs = _split_stream_by_eos(
+            seq, self.eos_token_id, self.pad_token_id, add_eos=self.add_eos
+        )
         tokens, doc_ids, pos_ids, cu_seqlens, attn = _pack_docs_into_one_bin(
             docs,
             length=self.length,
@@ -832,11 +927,15 @@ class PackSequences(Op):
             raw = get_path(item, src_key) if isinstance(item, Mapping) else item
             d, _ = _as_torch(raw)
             if d.ndim != 1:
-                raise ValueError(f"PackSequences.pack expects 1D documents, got shape {tuple(d.shape)}")
+                raise ValueError(
+                    f"PackSequences.pack expects 1D documents, got shape {tuple(d.shape)}"
+                )
             if d.numel() == 0:
                 continue
             if self.add_eos and int(d[-1].to(torch.int64).item()) != self.eos_token_id:
-                eos_t = torch.tensor([self.eos_token_id], dtype=d.dtype, device=d.device)
+                eos_t = torch.tensor(
+                    [self.eos_token_id], dtype=d.dtype, device=d.device
+                )
                 d = torch.cat([d, eos_t], dim=0)
             if int(d.shape[0]) > self.length:
                 if self.split_long_docs:
@@ -844,7 +943,9 @@ class PackSequences(Op):
                         segments.append(d[start : start + self.length])
                 else:
                     if self.add_eos:
-                        eos_t = torch.tensor([self.eos_token_id], dtype=d.dtype, device=d.device)
+                        eos_t = torch.tensor(
+                            [self.eos_token_id], dtype=d.dtype, device=d.device
+                        )
                         segments.append(torch.cat([d[: self.length - 1], eos_t], dim=0))
                     else:
                         segments.append(d[: self.length])
@@ -947,10 +1048,20 @@ class TokenMask(Op):
         )
         object.__setattr__(self, "mask_token_id", int(self.mask_token_id))
         object.__setattr__(self, "mask_ratio", float(self.mask_ratio))
-        object.__setattr__(self, "vocab_size", None if self.vocab_size is None else int(self.vocab_size))
+        object.__setattr__(
+            self,
+            "vocab_size",
+            None if self.vocab_size is None else int(self.vocab_size),
+        )
         object.__setattr__(self, "ignore_index", int(self.ignore_index))
-        object.__setattr__(self, "pad_token_id", None if self.pad_token_id is None else int(self.pad_token_id))
-        object.__setattr__(self, "special_token_ids", tuple(int(s) for s in self.special_token_ids))
+        object.__setattr__(
+            self,
+            "pad_token_id",
+            None if self.pad_token_id is None else int(self.pad_token_id),
+        )
+        object.__setattr__(
+            self, "special_token_ids", tuple(int(s) for s in self.special_token_ids)
+        )
         object.__setattr__(self, "_replace_probs", resolved_probs)
         object.__setattr__(self, "_all_special_ids", specials)
 
@@ -971,7 +1082,9 @@ class TokenMask(Op):
         del key
         return _extract_1d_batch_shapes(xs, self.time_axis)
 
-    def draw(self, rng: np.random.Generator, shapes: np.ndarray) -> dict[str, np.ndarray]:
+    def draw(
+        self, rng: np.random.Generator, shapes: np.ndarray
+    ) -> dict[str, np.ndarray]:
         n = len(np.atleast_2d(np.asarray(shapes, dtype=np.int64)))
         return {"seed": rng.integers(0, 2**31 - 1, size=n, dtype=np.int64)}
 
@@ -1008,12 +1121,18 @@ class TokenMask(Op):
             out.append(_restore_type(selected, was_np))
         return tuple(out)
 
-    def apply_batch_tensor(self, xs, params, origins=None, *, key=None, interpolation=None):
+    def apply_batch_tensor(
+        self, xs, params, origins=None, *, key=None, interpolation=None
+    ):
         if not _is_torch_tensor(xs) or xs.shape[0] == 0:
-            return super().apply_batch_tensor(xs, params, origins=origins, key=key, interpolation=interpolation)
+            return super().apply_batch_tensor(
+                xs, params, origins=origins, key=key, interpolation=interpolation
+            )
         import torch
 
-        seeds = device_param("seed", params["seed"], dtype=torch.int64, device=xs.device)
+        seeds = device_param(
+            "seed", params["seed"], dtype=torch.int64, device=xs.device
+        )
         masked, _labels, _sel = _token_mask_core(
             xs,
             seeds,
@@ -1033,7 +1152,9 @@ class TokenMask(Op):
             return super().extra_outputs_batch(params, xs)
         import torch
 
-        seeds = device_param("seed", params["seed"], dtype=torch.int64, device=xs.device)
+        seeds = device_param(
+            "seed", params["seed"], dtype=torch.int64, device=xs.device
+        )
         _masked, labels, selected = _token_mask_core(
             xs,
             seeds,
@@ -1098,9 +1219,13 @@ class SpanMask(Op):
         if not (0.0 <= float(self.mask_ratio) <= 1.0):
             raise ValueError(f"mask_ratio must be in [0, 1], got {self.mask_ratio}")
         if float(self.mean_span_length) < 1.0:
-            raise ValueError(f"mean_span_length must be >= 1.0, got {self.mean_span_length}")
+            raise ValueError(
+                f"mean_span_length must be >= 1.0, got {self.mean_span_length}"
+            )
         if self.max_span_length is not None and int(self.max_span_length) < 1:
-            raise ValueError(f"max_span_length must be >= 1, got {self.max_span_length}")
+            raise ValueError(
+                f"max_span_length must be >= 1, got {self.max_span_length}"
+            )
         if self.vocab_size is not None and int(self.vocab_size) <= 0:
             raise ValueError(f"vocab_size must be positive, got {self.vocab_size}")
         resolved_probs = _normalize_replace_probs(self.replace_probs, self.vocab_size)
@@ -1119,12 +1244,24 @@ class SpanMask(Op):
         object.__setattr__(self, "mask_ratio", float(self.mask_ratio))
         object.__setattr__(self, "mean_span_length", float(self.mean_span_length))
         object.__setattr__(
-            self, "max_span_length", None if self.max_span_length is None else int(self.max_span_length)
+            self,
+            "max_span_length",
+            None if self.max_span_length is None else int(self.max_span_length),
         )
-        object.__setattr__(self, "vocab_size", None if self.vocab_size is None else int(self.vocab_size))
+        object.__setattr__(
+            self,
+            "vocab_size",
+            None if self.vocab_size is None else int(self.vocab_size),
+        )
         object.__setattr__(self, "ignore_index", int(self.ignore_index))
-        object.__setattr__(self, "pad_token_id", None if self.pad_token_id is None else int(self.pad_token_id))
-        object.__setattr__(self, "special_token_ids", tuple(int(s) for s in self.special_token_ids))
+        object.__setattr__(
+            self,
+            "pad_token_id",
+            None if self.pad_token_id is None else int(self.pad_token_id),
+        )
+        object.__setattr__(
+            self, "special_token_ids", tuple(int(s) for s in self.special_token_ids)
+        )
         object.__setattr__(self, "_replace_probs", resolved_probs)
         object.__setattr__(self, "_all_special_ids", specials)
         object.__setattr__(self, "_p_start", p_start)
@@ -1147,7 +1284,9 @@ class SpanMask(Op):
         del key
         return _extract_1d_batch_shapes(xs, self.time_axis)
 
-    def draw(self, rng: np.random.Generator, shapes: np.ndarray) -> dict[str, np.ndarray]:
+    def draw(
+        self, rng: np.random.Generator, shapes: np.ndarray
+    ) -> dict[str, np.ndarray]:
         n = len(np.atleast_2d(np.asarray(shapes, dtype=np.int64)))
         return {"seed": rng.integers(0, 2**31 - 1, size=n, dtype=np.int64)}
 
@@ -1189,13 +1328,19 @@ class SpanMask(Op):
             out.append(_restore_type(selected, was_np))
         return tuple(out)
 
-    def apply_batch_tensor(self, xs, params, origins=None, *, key=None, interpolation=None):
+    def apply_batch_tensor(
+        self, xs, params, origins=None, *, key=None, interpolation=None
+    ):
         if not _is_torch_tensor(xs) or xs.shape[0] == 0:
-            return super().apply_batch_tensor(xs, params, origins=origins, key=key, interpolation=interpolation)
+            return super().apply_batch_tensor(
+                xs, params, origins=origins, key=key, interpolation=interpolation
+            )
         import torch
 
         seq_ax = _resolve_time_axis(xs.ndim, self.time_axis, batched=True)
-        seeds = device_param("seed", params["seed"], dtype=torch.int64, device=xs.device)
+        seeds = device_param(
+            "seed", params["seed"], dtype=torch.int64, device=xs.device
+        )
         masked, _labels, _sel = _span_mask_core(
             xs,
             seeds,
@@ -1220,7 +1365,9 @@ class SpanMask(Op):
         import torch
 
         seq_ax = _resolve_time_axis(xs.ndim, self.time_axis, batched=True)
-        seeds = device_param("seed", params["seed"], dtype=torch.int64, device=xs.device)
+        seeds = device_param(
+            "seed", params["seed"], dtype=torch.int64, device=xs.device
+        )
         _masked, labels, selected = _span_mask_core(
             xs,
             seeds,

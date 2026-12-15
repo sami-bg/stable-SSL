@@ -32,7 +32,13 @@ def inverse_affine(angle, translate, scale, shear, center=(0.0, 0.0)) -> np.ndar
     d = -np.sin(rot - sy) * np.tan(sx) / np.cos(sy) + np.cos(rot)
     scale = np.asarray(scale, dtype=np.float64)
     m = np.zeros((n, 3, 3))
-    m[:, 0, 0], m[:, 0, 1], m[:, 1, 0], m[:, 1, 1], m[:, 2, 2] = d / scale, -b / scale, -c / scale, a / scale, 1.0
+    m[:, 0, 0], m[:, 0, 1], m[:, 1, 0], m[:, 1, 1], m[:, 2, 2] = (
+        d / scale,
+        -b / scale,
+        -c / scale,
+        a / scale,
+        1.0,
+    )
     m[:, 0, 2] = m[:, 0, 0] * (-cx - tx) + m[:, 0, 1] * (-cy - ty) + cx
     m[:, 1, 2] = m[:, 1, 0] * (-cx - tx) + m[:, 1, 1] * (-cy - ty) + cy
     return m
@@ -49,7 +55,9 @@ class _Warp(_ImageOp):
     def __post_init__(self) -> None:
         super().__post_init__()
         if self.interpolation not in ("bilinear", "nearest"):
-            raise ValueError(f"interpolation must be 'bilinear' or 'nearest', got {self.interpolation!r}")
+            raise ValueError(
+                f"interpolation must be 'bilinear' or 'nearest', got {self.interpolation!r}"
+            )
         object.__setattr__(self, "fill", unit_fraction(self.fill, "fill"))
 
     def _channel_values(self):
@@ -83,14 +91,22 @@ class RandomRotation(_Warp):
 
     def __post_init__(self) -> None:
         super().__post_init__()
-        object.__setattr__(self, "degrees", pair(self.degrees, "degrees", symmetric=True))
+        object.__setattr__(
+            self, "degrees", pair(self.degrees, "degrees", symmetric=True)
+        )
         object.__setattr__(self, "p", probability(self.p))
 
-    def draw(self, rng: np.random.Generator, shapes: np.ndarray) -> dict[str, np.ndarray]:
+    def draw(
+        self, rng: np.random.Generator, shapes: np.ndarray
+    ) -> dict[str, np.ndarray]:
         n = len(shapes)
         on = rng.random(n) < self.p
         angle = np.where(on, rng.uniform(*self.degrees, n), 0.0)
-        return {"on": on, "angle": angle, "matrix": inverse_affine(-angle, 0.0, 1.0, 0.0).astype(np.float32)}
+        return {
+            "on": on,
+            "angle": angle,
+            "matrix": inverse_affine(-angle, 0.0, 1.0, 0.0).astype(np.float32),
+        }
 
 
 @dataclass(frozen=True)
@@ -110,12 +126,16 @@ class RandomAffine(_Warp):
 
     def __post_init__(self) -> None:
         super().__post_init__()
-        object.__setattr__(self, "degrees", pair(self.degrees, "degrees", symmetric=True))
+        object.__setattr__(
+            self, "degrees", pair(self.degrees, "degrees", symmetric=True)
+        )
         object.__setattr__(self, "p", probability(self.p))
         if self.translate is not None:
             translate = tuple(float(t) for t in self.translate)
             if len(translate) != 2 or not all(0.0 <= t <= 1.0 for t in translate):
-                raise ValueError(f"translate must be two fractions in [0, 1], got {self.translate!r}")
+                raise ValueError(
+                    f"translate must be two fractions in [0, 1], got {self.translate!r}"
+                )
             object.__setattr__(self, "translate", translate)
         if self.scale is not None:
             scale = pair(self.scale, "scale")
@@ -128,19 +148,31 @@ class RandomAffine(_Warp):
                 if np.ndim(self.shear) == 0 or len(self.shear) == 2
                 else tuple(float(s) for s in self.shear)
             )
-            if len(shear) not in (2, 4) or (len(shear) == 4 and not (shear[0] <= shear[1] and shear[2] <= shear[3])):
+            if len(shear) not in (2, 4) or (
+                len(shear) == 4 and not (shear[0] <= shear[1] and shear[2] <= shear[3])
+            ):
                 raise ValueError(
                     f"shear must be a number, (min, max) or (x_min, x_max, y_min, y_max), got {self.shear!r}"
                 )
             object.__setattr__(self, "shear", shear)
 
-    def draw(self, rng: np.random.Generator, shapes: np.ndarray) -> dict[str, np.ndarray]:
+    def draw(
+        self, rng: np.random.Generator, shapes: np.ndarray
+    ) -> dict[str, np.ndarray]:
         n = len(shapes)
         on = rng.random(n) < self.p
         angle = np.where(on, rng.uniform(*self.degrees, n), 0.0)
-        reach = np.zeros((n, 2)) if self.translate is None else shapes[:, ::-1] * np.asarray(self.translate)
-        shift = np.where(on[:, None], np.round(rng.uniform(-1.0, 1.0, (n, 2)) * reach), 0.0)
-        zoom = np.where(on, 1.0 if self.scale is None else rng.uniform(*self.scale, n), 1.0)
+        reach = (
+            np.zeros((n, 2))
+            if self.translate is None
+            else shapes[:, ::-1] * np.asarray(self.translate)
+        )
+        shift = np.where(
+            on[:, None], np.round(rng.uniform(-1.0, 1.0, (n, 2)) * reach), 0.0
+        )
+        zoom = np.where(
+            on, 1.0 if self.scale is None else rng.uniform(*self.scale, n), 1.0
+        )
         shear = np.zeros((n, 2))
         if self.shear is not None:
             shear[:, 0] = rng.uniform(self.shear[0], self.shear[1], n)
@@ -148,7 +180,14 @@ class RandomAffine(_Warp):
                 shear[:, 1] = rng.uniform(self.shear[2], self.shear[3], n)
         shear = np.where(on[:, None], shear, 0.0)
         matrix = inverse_affine(angle, shift, zoom, shear).astype(np.float32)
-        return {"on": on, "angle": angle, "translate": shift, "scale": zoom, "shear": shear, "matrix": matrix}
+        return {
+            "on": on,
+            "angle": angle,
+            "translate": shift,
+            "scale": zoom,
+            "shear": shear,
+            "matrix": matrix,
+        }
 
 
 @dataclass(frozen=True)
@@ -164,10 +203,14 @@ class RandomPerspective(_Warp):
     def __post_init__(self) -> None:
         super().__post_init__()
         if not 0.0 <= self.distortion_scale <= 1.0:
-            raise ValueError(f"distortion_scale must be in [0, 1], got {self.distortion_scale}")
+            raise ValueError(
+                f"distortion_scale must be in [0, 1], got {self.distortion_scale}"
+            )
         object.__setattr__(self, "p", probability(self.p))
 
-    def draw(self, rng: np.random.Generator, shapes: np.ndarray) -> dict[str, np.ndarray]:
+    def draw(
+        self, rng: np.random.Generator, shapes: np.ndarray
+    ) -> dict[str, np.ndarray]:
         n = len(shapes)
         h, w = shapes[:, 0], shapes[:, 1]
         on = rng.random(n) < self.p
@@ -186,7 +229,11 @@ class RandomPerspective(_Warp):
             ),
             1,
         ).astype(np.float64)
-        zero, wide, tall = np.zeros(n), (w - 1).astype(np.float64), (h - 1).astype(np.float64)
+        zero, wide, tall = (
+            np.zeros(n),
+            (w - 1).astype(np.float64),
+            (h - 1).astype(np.float64),
+        )
         starts = np.stack(
             (
                 np.stack((zero, zero), 1),
@@ -201,7 +248,9 @@ class RandomPerspective(_Warp):
         return {"on": on, "endpoints": ends.reshape(n, 8), "matrix": matrix}
 
 
-def _projective(starts: np.ndarray, ends: np.ndarray, h: np.ndarray, w: np.ndarray) -> np.ndarray:
+def _projective(
+    starts: np.ndarray, ends: np.ndarray, h: np.ndarray, w: np.ndarray
+) -> np.ndarray:
     """``(n, 3, 3)`` map from output to input coordinates that sends the corners ``ends`` to ``starts``, in the
     image-centre frame: solves the 8 coefficients of the homography in top-left pixel coordinates (as
     ``torchvision.transforms.v2.functional.perspective``, whose sampling grid sits at half-pixel offsets) and
@@ -211,9 +260,31 @@ def _projective(starts: np.ndarray, ends: np.ndarray, h: np.ndarray, w: np.ndarr
     a = np.zeros((n, 8, 8))
     for k in range(4):
         (px, py), (qx, qy) = ends[:, k].T, starts[:, k].T
-        a[:, 2 * k, :] = np.stack((px, py, np.ones(n), np.zeros(n), np.zeros(n), np.zeros(n), -qx * px, -qx * py), 1)
+        a[:, 2 * k, :] = np.stack(
+            (
+                px,
+                py,
+                np.ones(n),
+                np.zeros(n),
+                np.zeros(n),
+                np.zeros(n),
+                -qx * px,
+                -qx * py,
+            ),
+            1,
+        )
         a[:, 2 * k + 1, :] = np.stack(
-            (np.zeros(n), np.zeros(n), np.zeros(n), px, py, np.ones(n), -qy * px, -qy * py), 1
+            (
+                np.zeros(n),
+                np.zeros(n),
+                np.zeros(n),
+                px,
+                py,
+                np.ones(n),
+                -qy * px,
+                -qy * py,
+            ),
+            1,
         )
     coef = np.linalg.solve(a, starts.reshape(n, 8, 1))[..., 0]
     homography = np.concatenate((coef, np.ones((n, 1))), 1).reshape(n, 3, 3)

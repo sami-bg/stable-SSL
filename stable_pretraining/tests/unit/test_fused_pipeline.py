@@ -54,7 +54,11 @@ def test_an_external_op_runs_untouched_and_warns_once():
     ext = _external()
     native_first = Compose(RandomResizedCrop(8), ext)
     (crop, wrapped) = native_first.ops
-    assert isinstance(crop, RandomResizedCrop) and isinstance(wrapped, _UnmarkedCallable) and wrapped.fn is ext
+    assert (
+        isinstance(crop, RandomResizedCrop)
+        and isinstance(wrapped, _UnmarkedCallable)
+        and wrapped.fn is ext
+    )
     with pytest.warns(FusionBreakWarning) as caught:
         report = native_first.explain()
     assert len(caught) == 1
@@ -83,21 +87,39 @@ def test_storage_spec_inferred_from_frames_stride_and_opaque_ops():
         modality="video",
     ).storage_spec_inferred
     assert video.codec == "h264" and video.profile == "baseline"
-    assert video.short_edge_px == 128 and video.keyint == 16 and video.fps == 30.0 and video.crf == 23
+    assert (
+        video.short_edge_px == 128
+        and video.keyint == 16
+        and video.fps == 30.0
+        and video.crf == 23
+    )
 
     sparse = compile_pipeline(
-        Compose(Resize(112, source="video"), PatchMask(patch_size=16, keep_ratio=0.25, source="video")),
+        Compose(
+            Resize(112, source="video"),
+            PatchMask(patch_size=16, keep_ratio=0.25, source="video"),
+        ),
         frames=16,
         stride=1,
     ).storage_spec_inferred
-    assert sparse.codec == "jpeg" and sparse.short_edge_px == 112 and sparse.profile == "baseline"
+    assert (
+        sparse.codec == "jpeg"
+        and sparse.short_edge_px == 112
+        and sparse.profile == "baseline"
+    )
 
-    stepped = compile_pipeline(Compose(Resize(64, source="video")), frames=16, stride=4).storage_spec_inferred
+    stepped = compile_pipeline(
+        Compose(Resize(64, source="video")), frames=16, stride=4
+    ).storage_spec_inferred
     assert stepped.codec == "jpeg" and stepped.keyint == 61
     assert stepped.fps == pytest.approx(16 * 30 / 61)
 
     hidden = compile_pipeline(
-        Compose(_external(), Resize(128, source="video"), PatchMask(patch_size=16, keep_ratio=0.25, source="video")),
+        Compose(
+            _external(),
+            Resize(128, source="video"),
+            PatchMask(patch_size=16, keep_ratio=0.25, source="video"),
+        ),
         frames=16,
         stride=1,
     ).storage_spec_inferred
@@ -115,10 +137,18 @@ def test_multiview_unions_temporal_indices_and_remaps_them():
 
     mixed = MultiView([Compose(four), Compose(eight)])
     union = frame_positions(mixed, 16)
-    np.testing.assert_array_equal(union, np.unique(np.concatenate([four.indices(16), eight.indices(16)])))
+    np.testing.assert_array_equal(
+        union, np.unique(np.concatenate([four.indices(16), eight.indices(16)]))
+    )
 
-    assert frame_positions(MultiView([Compose(four), Compose(Flip(source="video"))]), 16) is None
-    outer = Compose(eight, MultiView([Compose(Flip(source="video")), Compose(Resize(16, source="video"))]))
+    assert (
+        frame_positions(MultiView([Compose(four), Compose(Flip(source="video"))]), 16)
+        is None
+    )
+    outer = Compose(
+        eight,
+        MultiView([Compose(Flip(source="video")), Compose(Resize(16, source="video"))]),
+    )
     np.testing.assert_array_equal(frame_positions(outer, 16), eight.indices(16))
     assert frame_positions(RandomApply(eight, p=1.0), 16) is not None
     assert frame_positions(RandomApply(eight, p=0.5), 16) is None
@@ -128,6 +158,72 @@ def test_multiview_unions_temporal_indices_and_remaps_them():
     with bind_plan_temporal_keep(_Keep(16, union)):
         got = four.apply(decoded, {}, 0)
     np.testing.assert_array_equal(got, full[four.indices(16)])
+
+
+def test_public_loader_symbols_resolve():
+    pytest.importorskip("stable_datasets")
+    import inspect
+
+    from stable_datasets import StableDataset
+
+    from stable_pretraining.data.sds import (
+        MODE_COPY,
+        MODE_F32_NORM,
+        MODE_LUT,
+        NVCOMP_ALGORITHMS,
+        CanvasPlan,
+        DecodedCanvas,
+        ErrorPolicy,
+        FAILED,
+        Formatter,
+        GatherSpec,
+        ReadStats,
+        SeriesPack,
+        ShardFile,
+        ShardResolver,
+        check_digest,
+        chunk_boxes,
+        close_pools,
+        default_processed_cache_dir,
+        detect_format,
+        finish_deferred_h264,
+        gather,
+        native,
+        nvcomp_available,
+        parquet_shards,
+        report,
+        series_pack,
+        zstd_native,
+    )
+    import stable_pretraining.data.loader.series as series_mod
+    import stable_pretraining.data.loader.shards as shards
+    import stable_pretraining.data.pipeline.kernels.volume as volume
+
+    assert shards.Formatter is Formatter
+    assert shards.ErrorPolicy is ErrorPolicy and shards.FAILED is FAILED
+    assert (
+        callable(series_pack)
+        and isinstance(SeriesPack, type)
+        and isinstance(ReadStats, type)
+    )
+    assert volume.fused_batch is not None and series_mod.plan_series_site1 is not None
+    assert chunk_boxes((8, 8), (4, 4)).shape == (4, 4)
+    assert MODE_COPY == 0 and MODE_F32_NORM == 1 and MODE_LUT == 2
+    assert NVCOMP_ALGORITHMS["zstd"] == "Zstd"
+    assert callable(native) and callable(zstd_native) and callable(gather)
+    assert callable(nvcomp_available) and isinstance(GatherSpec, type)
+    assert isinstance(DecodedCanvas, type) and isinstance(CanvasPlan, type)
+    assert callable(finish_deferred_h264) and callable(close_pools)
+    assert callable(check_digest) and callable(detect_format) and callable(report)
+    assert isinstance(ShardFile, type) and isinstance(ShardResolver, type)
+    assert callable(default_processed_cache_dir)
+    assert hasattr(parquet_shards, "read_info")
+    params = inspect.signature(StableDataset.materialize).parameters
+    assert params["spec"].kind is inspect.Parameter.POSITIONAL_OR_KEYWORD
+    assert params["storage"].kind is inspect.Parameter.KEYWORD_ONLY
+    assert params["inplace"].kind is inspect.Parameter.KEYWORD_ONLY
+    finish_deferred_h264("cpu")
+    close_pools()
 
 
 def test_cpu_decode_fraction_accepts_a_share_or_auto():

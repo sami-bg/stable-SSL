@@ -48,7 +48,12 @@ def _hz_to_mel(freq_hz: np.ndarray, scale: str) -> np.ndarray:
         logstep = math.log(6.4) / 27.0
         mels = (freq_hz - f_min) / f_sp
         above = freq_hz >= min_log_hz
-        mels = np.where(above, min_log_mel + np.log(np.maximum(freq_hz, min_log_hz) / min_log_hz) / logstep, mels)
+        mels = np.where(
+            above,
+            min_log_mel
+            + np.log(np.maximum(freq_hz, min_log_hz) / min_log_hz) / logstep,
+            mels,
+        )
         return mels
     raise ValueError(f"mel_scale must be 'htk' or 'slaney', got {scale!r}")
 
@@ -64,7 +69,9 @@ def _mel_to_hz(mels: np.ndarray, scale: str) -> np.ndarray:
         logstep = math.log(6.4) / 27.0
         freqs = f_min + f_sp * mels
         above = mels >= min_log_mel
-        freqs = np.where(above, min_log_hz * np.exp(logstep * (mels - min_log_mel)), freqs)
+        freqs = np.where(
+            above, min_log_hz * np.exp(logstep * (mels - min_log_mel)), freqs
+        )
         return freqs
     raise ValueError(f"mel_scale must be 'htk' or 'slaney', got {scale!r}")
 
@@ -116,7 +123,17 @@ def get_mel_filterbank_tensor(
     """Return a cached ``(n_mels, n_freqs)`` mel filterbank tensor on ``device`` with ``dtype``."""
     import torch
 
-    key = (n_freqs, sample_rate, n_mels, f_min, f_max, mel_scale, norm, str(device), dtype)
+    key = (
+        n_freqs,
+        sample_rate,
+        n_mels,
+        f_min,
+        f_max,
+        mel_scale,
+        norm,
+        str(device),
+        dtype,
+    )
     fb = _MEL_FB_CACHE.get(key)
     if fb is None:
         fb_np = build_mel_filterbank(
@@ -174,7 +191,9 @@ def compute_log_mel_spectrogram(
         flat = F.pad(flat, (0, n_fft - t_len))
     pad_mode = "reflect" if (center and t_len > n_fft // 2) else "constant"
 
-    fft_dtype = torch.float32 if flat.dtype in (torch.float16, torch.bfloat16) else flat.dtype
+    fft_dtype = (
+        torch.float32 if flat.dtype in (torch.float16, torch.bfloat16) else flat.dtype
+    )
     flat_f = flat.to(dtype=fft_dtype)
     window = get_hann_window_tensor(win_length, device=flat.device, dtype=fft_dtype)
     stft = torch.stft(
@@ -250,11 +269,15 @@ class RandomGain(Op):
         del key
         return _extract_1d_batch_shapes(xs, self.time_axis)
 
-    def draw(self, rng: np.random.Generator, shapes: np.ndarray) -> dict[str, np.ndarray]:
+    def draw(
+        self, rng: np.random.Generator, shapes: np.ndarray
+    ) -> dict[str, np.ndarray]:
         n = len(shapes)
         on = rng.random(n) < self.p
         assert isinstance(self.gain_db, tuple)
-        db = np.where(on, rng.uniform(self.gain_db[0], self.gain_db[1], n), 0.0).astype(np.float32)
+        db = np.where(on, rng.uniform(self.gain_db[0], self.gain_db[1], n), 0.0).astype(
+            np.float32
+        )
         gain = (10.0 ** (db / 20.0)).astype(np.float32)
         return {"gain_db": db, "gain": gain}
 
@@ -266,14 +289,20 @@ class RandomGain(Op):
         out = y if g == 1.0 else y * g
         return _rewrap_audio(_restore_type(out, was_np), x)
 
-    def apply_batch_tensor(self, xs, params, origins=None, *, key=None, interpolation=None):
+    def apply_batch_tensor(
+        self, xs, params, origins=None, *, key=None, interpolation=None
+    ):
         if not _is_torch_tensor(xs) or xs.shape[0] == 0:
-            return super().apply_batch_tensor(xs, params, origins=origins, key=key, interpolation=interpolation)
+            return super().apply_batch_tensor(
+                xs, params, origins=origins, key=key, interpolation=interpolation
+            )
         y = xs if xs.is_floating_point() else xs.float()
         gains = params["gain"]
         if not np.any(gains != 1.0):
             return y
-        gt = _broadcast_batch_param(gains, y.ndim, device=y.device, dtype=y.dtype, name="gain")
+        gt = _broadcast_batch_param(
+            gains, y.ndim, device=y.device, dtype=y.dtype, name="gain"
+        )
         return y * gt
 
     def signature(self) -> tuple:
@@ -308,7 +337,9 @@ class PolarityInvert(Op):
         del key
         return _extract_1d_batch_shapes(xs, self.time_axis)
 
-    def draw(self, rng: np.random.Generator, shapes: np.ndarray) -> dict[str, np.ndarray]:
+    def draw(
+        self, rng: np.random.Generator, shapes: np.ndarray
+    ) -> dict[str, np.ndarray]:
         return {"invert": rng.random(len(shapes)) < self.p}
 
     def apply(self, x, params, i, origin=None, *, key=None, interpolation=None):
@@ -317,9 +348,13 @@ class PolarityInvert(Op):
         out = -t if bool(params["invert"][i]) else t
         return _rewrap_audio(_restore_type(out, was_np), x)
 
-    def apply_batch_tensor(self, xs, params, origins=None, *, key=None, interpolation=None):
+    def apply_batch_tensor(
+        self, xs, params, origins=None, *, key=None, interpolation=None
+    ):
         if not _is_torch_tensor(xs) or xs.shape[0] == 0:
-            return super().apply_batch_tensor(xs, params, origins=origins, key=key, interpolation=interpolation)
+            return super().apply_batch_tensor(
+                xs, params, origins=origins, key=key, interpolation=interpolation
+            )
         import torch
 
         inv = params["invert"]
@@ -327,7 +362,9 @@ class PolarityInvert(Op):
             return xs
         if np.all(inv):
             return -xs
-        mask = _broadcast_batch_param(inv, xs.ndim, device=xs.device, dtype=torch.bool, name="invert")
+        mask = _broadcast_batch_param(
+            inv, xs.ndim, device=xs.device, dtype=torch.bool, name="invert"
+        )
         return torch.where(mask, -xs, xs)
 
     def signature(self) -> tuple:
@@ -370,14 +407,18 @@ class LogMelSpectrogram(Op):
         hop = self.n_fft // 4 if self.hop_length is None else int(self.hop_length)
         win = self.n_fft if self.win_length is None else int(self.win_length)
         if hop <= 0 or win <= 0 or win > self.n_fft:
-            raise ValueError(f"Invalid hop_length={hop}, win_length={win} for n_fft={self.n_fft}")
+            raise ValueError(
+                f"Invalid hop_length={hop}, win_length={win} for n_fft={self.n_fft}"
+            )
         if int(self.n_mels) <= 0:
             raise ValueError(f"n_mels must be positive, got {self.n_mels}")
         f_hi = self.sample_rate / 2.0 if self.f_max is None else float(self.f_max)
         if not (0.0 <= float(self.f_min) < f_hi):
             raise ValueError(f"Expected 0 <= f_min < f_max, got ({self.f_min}, {f_hi})")
         if self.mel_scale not in ("htk", "slaney"):
-            raise ValueError(f"mel_scale must be 'htk' or 'slaney', got {self.mel_scale!r}")
+            raise ValueError(
+                f"mel_scale must be 'htk' or 'slaney', got {self.mel_scale!r}"
+            )
         if self.norm not in (None, "slaney"):
             raise ValueError(f"norm must be None or 'slaney', got {self.norm!r}")
         object.__setattr__(self, "sample_rate", int(self.sample_rate))
@@ -411,13 +452,19 @@ class LogMelSpectrogram(Op):
         n_mels = np.full(len(shapes), self.n_mels, dtype=np.int64)
         return np.stack([n_mels, n_frames], axis=1)
 
-    def regions(self, params: dict[str, Any], downstream: Regions, shapes: np.ndarray) -> Regions:
+    def regions(
+        self, params: dict[str, Any], downstream: Regions, shapes: np.ndarray
+    ) -> Regions:
         return Regions.full(shapes)
 
     def apply(self, x, params, i, origin=None, *, key=None, interpolation=None):
         arr, _ = _unwrap_audio(x)
         t, was_np = _as_torch(arr)
-        assert self.hop_length is not None and self.win_length is not None and self.f_max is not None
+        assert (
+            self.hop_length is not None
+            and self.win_length is not None
+            and self.f_max is not None
+        )
         out = compute_log_mel_spectrogram(
             t,
             sample_rate=self.sample_rate,
@@ -437,10 +484,18 @@ class LogMelSpectrogram(Op):
         )
         return _restore_type(out, was_np)
 
-    def apply_batch_tensor(self, xs, params, origins=None, *, key=None, interpolation=None):
+    def apply_batch_tensor(
+        self, xs, params, origins=None, *, key=None, interpolation=None
+    ):
         if not _is_torch_tensor(xs) or xs.shape[0] == 0:
-            return super().apply_batch_tensor(xs, params, origins=origins, key=key, interpolation=interpolation)
-        assert self.hop_length is not None and self.win_length is not None and self.f_max is not None
+            return super().apply_batch_tensor(
+                xs, params, origins=origins, key=key, interpolation=interpolation
+            )
+        assert (
+            self.hop_length is not None
+            and self.win_length is not None
+            and self.f_max is not None
+        )
         return compute_log_mel_spectrogram(
             xs,
             sample_rate=self.sample_rate,
@@ -517,7 +572,9 @@ class TimeMask(Op):
         nd = min(2, arr.ndim)
         return np.array([arr.shape[-nd:]], dtype=np.int64)
 
-    def draw(self, rng: np.random.Generator, shapes: np.ndarray) -> dict[str, np.ndarray]:
+    def draw(
+        self, rng: np.random.Generator, shapes: np.ndarray
+    ) -> dict[str, np.ndarray]:
         n = len(shapes)
         return {
             "apply": rng.random(n) < self.p,
@@ -525,7 +582,9 @@ class TimeMask(Op):
             "u_start": rng.random((n, self.num_masks)),
         }
 
-    def _resolve_spans(self, u_width: np.ndarray, u_start: np.ndarray, length: int) -> tuple[np.ndarray, np.ndarray]:
+    def _resolve_spans(
+        self, u_width: np.ndarray, u_start: np.ndarray, length: int
+    ) -> tuple[np.ndarray, np.ndarray]:
         max_w = min(self.max_width, length)
         widths = np.floor(u_width * (max_w + 1)).astype(np.int64)
         starts = np.floor(u_start * np.maximum(length - widths + 1, 1)).astype(np.int64)
@@ -535,16 +594,28 @@ class TimeMask(Op):
         arr, _ = _unwrap_audio(x)
         t, was_np = _as_torch(arr)
         t_ax = _resolve_time_axis(t.ndim, self.time_axis, batched=False)
-        starts, widths = self._resolve_spans(params["u_width"][i], params["u_start"][i], t.shape[t_ax])
-        out = _apply_band_mask(t, starts, widths, params["apply"][i], t_ax, self.mask_value)
+        starts, widths = self._resolve_spans(
+            params["u_width"][i], params["u_start"][i], t.shape[t_ax]
+        )
+        out = _apply_band_mask(
+            t, starts, widths, params["apply"][i], t_ax, self.mask_value
+        )
         return _rewrap_audio(_restore_type(out, was_np), x)
 
-    def apply_batch_tensor(self, xs, params, origins=None, *, key=None, interpolation=None):
+    def apply_batch_tensor(
+        self, xs, params, origins=None, *, key=None, interpolation=None
+    ):
         if not _is_torch_tensor(xs) or xs.shape[0] == 0:
-            return super().apply_batch_tensor(xs, params, origins=origins, key=key, interpolation=interpolation)
+            return super().apply_batch_tensor(
+                xs, params, origins=origins, key=key, interpolation=interpolation
+            )
         batch_t_ax = _resolve_time_axis(xs.ndim, self.time_axis, batched=True)
-        starts, widths = self._resolve_spans(params["u_width"], params["u_start"], xs.shape[batch_t_ax])
-        return _apply_band_mask(xs, starts, widths, params["apply"], batch_t_ax, self.mask_value)
+        starts, widths = self._resolve_spans(
+            params["u_width"], params["u_start"], xs.shape[batch_t_ax]
+        )
+        return _apply_band_mask(
+            xs, starts, widths, params["apply"], batch_t_ax, self.mask_value
+        )
 
     def signature(self) -> tuple:
         return ("TimeMask", self.max_width, self.num_masks, self.p, self.mask_value)
@@ -580,7 +651,9 @@ class FreqMask(Op):
         object.__setattr__(self, "p", float(self.p))
         object.__setattr__(self, "mask_value", float(self.mask_value))
 
-    def draw(self, rng: np.random.Generator, shapes: np.ndarray) -> dict[str, np.ndarray]:
+    def draw(
+        self, rng: np.random.Generator, shapes: np.ndarray
+    ) -> dict[str, np.ndarray]:
         n = len(shapes)
         return {
             "apply": rng.random(n) < self.p,
@@ -588,7 +661,9 @@ class FreqMask(Op):
             "u_start": rng.random((n, self.num_masks)),
         }
 
-    def _resolve_spans(self, u_width: np.ndarray, u_start: np.ndarray, length: int) -> tuple[np.ndarray, np.ndarray]:
+    def _resolve_spans(
+        self, u_width: np.ndarray, u_start: np.ndarray, length: int
+    ) -> tuple[np.ndarray, np.ndarray]:
         max_w = min(self.max_width, length)
         widths = np.floor(u_width * (max_w + 1)).astype(np.int64)
         starts = np.floor(u_start * np.maximum(length - widths + 1, 1)).astype(np.int64)
@@ -597,16 +672,28 @@ class FreqMask(Op):
     def apply(self, x, params, i, origin=None, *, key=None, interpolation=None):
         t, was_np = _as_torch(x)
         f_ax = _resolve_time_axis(t.ndim, self.freq_axis, batched=False)
-        starts, widths = self._resolve_spans(params["u_width"][i], params["u_start"][i], t.shape[f_ax])
-        out = _apply_band_mask(t, starts, widths, params["apply"][i], f_ax, self.mask_value)
+        starts, widths = self._resolve_spans(
+            params["u_width"][i], params["u_start"][i], t.shape[f_ax]
+        )
+        out = _apply_band_mask(
+            t, starts, widths, params["apply"][i], f_ax, self.mask_value
+        )
         return _restore_type(out, was_np)
 
-    def apply_batch_tensor(self, xs, params, origins=None, *, key=None, interpolation=None):
+    def apply_batch_tensor(
+        self, xs, params, origins=None, *, key=None, interpolation=None
+    ):
         if not _is_torch_tensor(xs) or xs.shape[0] == 0:
-            return super().apply_batch_tensor(xs, params, origins=origins, key=key, interpolation=interpolation)
+            return super().apply_batch_tensor(
+                xs, params, origins=origins, key=key, interpolation=interpolation
+            )
         batch_f_ax = _resolve_time_axis(xs.ndim, self.freq_axis, batched=True)
-        starts, widths = self._resolve_spans(params["u_width"], params["u_start"], xs.shape[batch_f_ax])
-        return _apply_band_mask(xs, starts, widths, params["apply"], batch_f_ax, self.mask_value)
+        starts, widths = self._resolve_spans(
+            params["u_width"], params["u_start"], xs.shape[batch_f_ax]
+        )
+        return _apply_band_mask(
+            xs, starts, widths, params["apply"], batch_f_ax, self.mask_value
+        )
 
     def signature(self) -> tuple:
         return ("FreqMask", self.max_width, self.num_masks, self.p, self.mask_value)

@@ -96,7 +96,9 @@ def windowed_epoch_order(
     sizes_nz = np.flatnonzero(sizes)
     if n == 0:
         return np.empty(0, np.int64)
-    streams = default_num_streams(len(sizes_nz)) if num_streams is None else int(num_streams)
+    streams = (
+        default_num_streams(len(sizes_nz)) if num_streams is None else int(num_streams)
+    )
     if streams < 1:
         raise ValueError(f"num_streams must be at least 1, got {streams}")
     streams = min(streams, n)
@@ -107,10 +109,16 @@ def windowed_epoch_order(
     run_rng = np.random.default_rng(np.random.SeedSequence([int(seed), 0x57AB1E]))
     shard_run = sizes_nz[run_rng.permutation(len(sizes_nz))]
     run_start = np.concatenate(([0], np.cumsum(sizes[shard_run])[:-1]))
-    run_ids = np.repeat(starts[shard_run] - run_start, sizes[shard_run]) + np.arange(n, dtype=np.int64)
+    run_ids = np.repeat(starts[shard_run] - run_start, sizes[shard_run]) + np.arange(
+        n, dtype=np.int64
+    )
     q, r = divmod(n, streams)
-    bound = np.arange(streams + 1, dtype=np.int64) * q + np.minimum(np.arange(streams + 1), r)
-    cuts = np.unique(np.concatenate((run_start, bound, [n])))  # pieces: a shard cut at stream boundaries
+    bound = np.arange(streams + 1, dtype=np.int64) * q + np.minimum(
+        np.arange(streams + 1), r
+    )
+    cuts = np.unique(
+        np.concatenate((run_start, bound, [n]))
+    )  # pieces: a shard cut at stream boundaries
     piece_lo, piece_hi = cuts[:-1], cuts[1:]
     piece_stream = np.searchsorted(bound, piece_lo, side="right") - 1
 
@@ -122,7 +130,12 @@ def windowed_epoch_order(
         mine = np.flatnonzero(piece_stream == c)
         mine = mine[rng.permutation(len(mine))]
         lengths = piece_hi[mine] - piece_lo[mine]
-        body = np.concatenate([run_ids[lo:hi] for lo, hi in zip(piece_lo[mine].tolist(), piece_hi[mine].tolist())])
+        body = np.concatenate(
+            [
+                run_ids[lo:hi]
+                for lo, hi in zip(piece_lo[mine].tolist(), piece_hi[mine].tolist())
+            ]
+        )
         edges = np.concatenate(([0], np.cumsum(lengths)))[::window]
         edges = np.unique(np.append(edges, len(body)))
         for lo, hi in zip(edges[:-1].tolist(), edges[1:].tolist()):
@@ -234,7 +247,11 @@ def order_key(layout: ShardLayout | None, num_streams: int | None, window: int) 
     """
     if layout is None:
         return "-"
-    streams = default_num_streams(layout.num_shards) if num_streams is None else int(num_streams)
+    streams = (
+        default_num_streams(layout.num_shards)
+        if num_streams is None
+        else int(num_streams)
+    )
     return f"{layout.digest()}:{streams}:{int(window)}"
 
 
@@ -247,7 +264,11 @@ def detect_ranks_per_node(world_size: int) -> int | None:
     """
     for name in ("LOCAL_WORLD_SIZE", "SLURM_NTASKS_PER_NODE"):
         text = os.environ.get(name, "").split("(")[0].split(",")[0].strip()
-        if text.isdigit() and 1 <= int(text) <= world_size and world_size % int(text) == 0:
+        if (
+            text.isdigit()
+            and 1 <= int(text) <= world_size
+            and world_size % int(text) == 0
+        ):
             return int(text)
     return None
 
@@ -258,7 +279,10 @@ def node_ram() -> int:
         total = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
     except (ValueError, OSError, AttributeError):
         total = 0
-    for path in ("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"):
+    for path in (
+        "/sys/fs/cgroup/memory.max",
+        "/sys/fs/cgroup/memory/memory.limit_in_bytes",
+    ):
         try:
             with open(path) as f:
                 text = f.read().strip()
@@ -281,7 +305,9 @@ def filesystem_type(path: str) -> str | None:
                 if len(fields) < 5 or not tail:
                     continue
                 mount = fields[4].replace("\\040", " ")
-                if (real == mount or real.startswith(mount.rstrip("/") + "/")) and len(mount) > len(best):
+                if (real == mount or real.startswith(mount.rstrip("/") + "/")) and len(
+                    mount
+                ) > len(best):
                     best, kind = mount, tail.split()[0]
         return kind
     except OSError:
@@ -366,7 +392,9 @@ def _pressure(
                 ": every rank draws from all of it each epoch, so every node re-reads what it evicted"
             )
         return None
-    files = [f for f in getattr(source, "files", ()) if isinstance(f, str) and "://" not in f]
+    files = [
+        f for f in getattr(source, "files", ()) if isinstance(f, str) and "://" not in f
+    ]
     if not files or ranks_per_node is None or world_size // ranks_per_node < 2:
         return None
     if not is_shared_filesystem(files[0]):
@@ -401,7 +429,9 @@ def resolve_shuffle(
     if shuffle is None or shuffle is False:
         return "sequential"
     if shuffle is True:
-        why = _pressure(source, dataset_bytes, world_size=world_size, ranks_per_node=ranks_per_node)
+        why = _pressure(
+            source, dataset_bytes, world_size=world_size, ranks_per_node=ranks_per_node
+        )
         if why is not None:
             warn_once(
                 "shuffle:uniform-exceeds-cache",
@@ -412,9 +442,13 @@ def resolve_shuffle(
             )
         return "uniform"
     if not isinstance(shuffle, str) or shuffle not in SHUFFLE_MODES:
-        raise ValueError(f"shuffle must be a bool or one of {SHUFFLE_MODES}, got {shuffle!r}")
+        raise ValueError(
+            f"shuffle must be a bool or one of {SHUFFLE_MODES}, got {shuffle!r}"
+        )
     if shuffle == "auto":
-        pressure = _pressure(source, dataset_bytes, world_size=world_size, ranks_per_node=ranks_per_node)
+        pressure = _pressure(
+            source, dataset_bytes, world_size=world_size, ranks_per_node=ranks_per_node
+        )
         return "uniform" if pressure is None else "windowed"
     return shuffle
 

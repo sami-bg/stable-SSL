@@ -11,7 +11,16 @@ from collections.abc import Sequence
 from typing import Any
 
 from .audio import FreqMask, LogMelSpectrogram, PolarityInvert, RandomGain, TimeMask
-from .ops import CenterCrop, Flip, Normalize, Op, PatchMask, PercentileScaler, RandomCrop, ZScoreScaler
+from .ops import (
+    CenterCrop,
+    Flip,
+    Normalize,
+    Op,
+    PatchMask,
+    PercentileScaler,
+    RandomCrop,
+    ZScoreScaler,
+)
 from .ops.callables import _UnmarkedCallable
 from .text import SpanMask, TokenMask, TokenWindow
 from .timeseries import (
@@ -26,12 +35,38 @@ from .timeseries import (
 
 
 _WINDOW = (RandomCrop1D, Pad1D)
-_WAVE = (RandomGain, PolarityInvert, GaussianNoise, RandomScale, NanFill, InstanceNorm1D, ChannelMask)
+_WAVE = (
+    RandomGain,
+    PolarityInvert,
+    GaussianNoise,
+    RandomScale,
+    NanFill,
+    InstanceNorm1D,
+    ChannelMask,
+)
 _SCALE = (Normalize, ZScoreScaler, PercentileScaler)
 _SPEC = (TimeMask, FreqMask, *_SCALE)
 _RAW_WAVE = (*_WINDOW, *_WAVE, *_SCALE)
-_TS1D = (*_WINDOW, NanFill, InstanceNorm1D, GaussianNoise, RandomScale, ChannelMask, TimeMask, PatchMask, *_SCALE)
-_TS1D_CORE = (*_WINDOW, NanFill, InstanceNorm1D, GaussianNoise, RandomScale, ChannelMask, PatchMask)
+_TS1D = (
+    *_WINDOW,
+    NanFill,
+    InstanceNorm1D,
+    GaussianNoise,
+    RandomScale,
+    ChannelMask,
+    TimeMask,
+    PatchMask,
+    *_SCALE,
+)
+_TS1D_CORE = (
+    *_WINDOW,
+    NanFill,
+    InstanceNorm1D,
+    GaussianNoise,
+    RandomScale,
+    ChannelMask,
+    PatchMask,
+)
 _TEXT = (TokenWindow, TokenMask, SpanMask)
 _VOL3D = (RandomCrop, CenterCrop, Flip, Normalize, ZScoreScaler, PercentileScaler)
 
@@ -41,7 +76,12 @@ def _all(ops: Sequence[Op], types: tuple[type, ...]) -> bool:
 
 
 def _is_patch_mask(op: Any, dims: int) -> bool:
-    return isinstance(op, PatchMask) and op.ndim == dims and not op.is_tubelet and op.overwrites
+    return (
+        isinstance(op, PatchMask)
+        and op.ndim == dims
+        and not op.is_tubelet
+        and op.overwrites
+    )
 
 
 def _vol3d(ops: Sequence[Op]) -> str | None:
@@ -58,7 +98,9 @@ def _vol3d(ops: Sequence[Op]) -> str | None:
 
 def _vol3d_tokenizer(body: Sequence[Op], pm: PatchMask) -> bool:
     """The mask patchifies a stream the crop wrote, and nothing else reads that stream after it."""
-    tracked = {s for op in body if isinstance(op, (RandomCrop, CenterCrop)) for s in op.targets}
+    tracked = {
+        s for op in body if isinstance(op, (RandomCrop, CenterCrop)) for s in op.targets
+    }
     for op in body:
         if isinstance(op, (RandomCrop, CenterCrop)):
             continue
@@ -67,7 +109,11 @@ def _vol3d_tokenizer(body: Sequence[Op], pm: PatchMask) -> bool:
 
 
 def _vol3d_body(ops: Sequence[Op]) -> bool:
-    crops = [i for i, op in enumerate(ops) if isinstance(op, (RandomCrop, CenterCrop)) and op.ndim == 3]
+    crops = [
+        i
+        for i, op in enumerate(ops)
+        if isinstance(op, (RandomCrop, CenterCrop)) and op.ndim == 3
+    ]
     if len(crops) != 1 or not _all(ops, _VOL3D):
         return False
     c = crops[0]
@@ -105,14 +151,20 @@ def _raw_waveform(ops: Sequence[Op]) -> bool:
         return True
     src = ops[0].sources[0]
     is_audio_key = src == "audio" or src.endswith(".audio")
-    return is_audio_key and any(isinstance(op, (RandomCrop1D, Pad1D, GaussianNoise)) for op in ops)
+    return is_audio_key and any(
+        isinstance(op, (RandomCrop1D, Pad1D, GaussianNoise)) for op in ops
+    )
 
 
 def _ts1d(ops: Sequence[Op]) -> bool:
     if not (_all(ops, _TS1D) and any(isinstance(op, _TS1D_CORE) for op in ops)):
         return False
     tokenizers = [i for i, op in enumerate(ops) if isinstance(op, PatchMask)]
-    if any(op.ndim != 1 or op.is_tubelet or not op.overwrites for op in ops if isinstance(op, PatchMask)):
+    if any(
+        op.ndim != 1 or op.is_tubelet or not op.overwrites
+        for op in ops
+        if isinstance(op, PatchMask)
+    ):
         return False
     return not tokenizers or tokenizers == [len(ops) - 1]
 
@@ -122,7 +174,9 @@ def is_compiled_callable(op: Any) -> bool:
     return isinstance(op, _UnmarkedCallable) and not op.cpu_only
 
 
-def split_trailing_callables(ops: Sequence[Any]) -> tuple[tuple[Any, ...], tuple[Any, ...]]:
+def split_trailing_callables(
+    ops: Sequence[Any],
+) -> tuple[tuple[Any, ...], tuple[Any, ...]]:
     """``(native, trailing)``: ``ops`` without its final run of ``compile_custom_ops`` callables, and that run."""
     n = len(ops)
     while n > 0 and is_compiled_callable(ops[n - 1]):

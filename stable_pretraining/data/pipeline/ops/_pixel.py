@@ -78,7 +78,9 @@ def fused_randaugment(x, meta, interpolation: str, fill, bits: int, threshold: f
     from ..kernels import image_triton
 
     device_meta = device_param("meta", meta, device=x.device, dtype=torch.float32)
-    return image_triton.randaugment(x, device_meta, meta[..., 0], interpolation, fill, bits, threshold)
+    return image_triton.randaugment(
+        x, device_meta, meta[..., 0], interpolation, fill, bits, threshold
+    )
 
 
 def block_images(x, block_bytes: int | None) -> int:
@@ -93,7 +95,10 @@ def block_images(x, block_bytes: int | None) -> int:
 
 def chunk_params(params, a: int, b: int, n: int):
     """``params`` of a batch of ``n`` images cut to the images ``a:b``: every per-sample array is sliced."""
-    return {k: v[a:b] if isinstance(v, np.ndarray) and v.ndim and len(v) == n else v for k, v in params.items()}
+    return {
+        k: v[a:b] if isinstance(v, np.ndarray) and v.ndim and len(v) == n else v
+        for k, v in params.items()
+    }
 
 
 def blocked(xs, params, run, block_bytes: int | None):
@@ -114,7 +119,11 @@ def blocked(xs, params, run, block_bytes: int | None):
 
 def _factor(f, x):
     return (
-        float(f) if np.ndim(f) == 0 else rows(f, x, dtype=torch.float64 if x.dtype == torch.float64 else torch.float32)
+        float(f)
+        if np.ndim(f) == 0
+        else rows(
+            f, x, dtype=torch.float64 if x.dtype == torch.float64 else torch.float32
+        )
     )
 
 
@@ -137,7 +146,9 @@ def contrast(x, f):
     xf = _levels(x)
     gray = _gray(xf)
     gray = gray if x.is_floating_point() else gray.floor()
-    return _cast(_blend(xf, gray.mean((1, 2, 3), keepdim=True), _factor(f, x), _bound(x)), x)
+    return _cast(
+        _blend(xf, gray.mean((1, 2, 3), keepdim=True), _factor(f, x), _bound(x)), x
+    )
 
 
 def saturation(x, f):
@@ -161,13 +172,19 @@ def sharpness(x, f):
         return x
     xf = _levels(x)
     inner = xf[..., 1:-1, 1:-1]
-    if x.device.type == "cpu":  # shifted sums are 3x faster than a grouped conv on CPU, cuDNN is faster on CUDA
+    if (
+        x.device.type == "cpu"
+    ):  # shifted sums are 3x faster than a grouped conv on CPU, cuDNN is faster on CUDA
         rowsum = xf[..., :-2] + xf[..., 1:-1] + xf[..., 2:]
         blur = (
-            (rowsum[..., :-2, :] + rowsum[..., 1:-1, :] + rowsum[..., 2:, :]).add_(inner, alpha=4.0).mul_(1.0 / 13.0)
+            (rowsum[..., :-2, :] + rowsum[..., 1:-1, :] + rowsum[..., 2:, :])
+            .add_(inner, alpha=4.0)
+            .mul_(1.0 / 13.0)
         )
     else:
-        blur = F.conv2d(xf, _blur_kernel(xf.dtype, x.device).expand(c, 1, 3, 3), groups=c)
+        blur = F.conv2d(
+            xf, _blur_kernel(xf.dtype, x.device).expand(c, 1, 3, 3), groups=c
+        )
     blur = blur if x.is_floating_point() else blur.round_()
     out = xf.clone()
     out[..., 1:-1, 1:-1] = torch.lerp(blur, inner, _factor(f, x))
@@ -176,7 +193,10 @@ def sharpness(x, f):
 
 def autocontrast(x):
     """Stretch each channel of each image to the full range; a constant channel is left as it is."""
-    lo, hi = _levels(x.amin((2, 3), keepdim=True)), _levels(x.amax((2, 3), keepdim=True))
+    lo, hi = (
+        _levels(x.amin((2, 3), keepdim=True)),
+        _levels(x.amax((2, 3), keepdim=True)),
+    )
     flat = hi == lo
     scale = torch.where(flat, torch.ones_like(hi), (hi - lo) * (1.0 / _bound(x)))
     out = _levels(x) - torch.where(flat, torch.zeros_like(lo), lo)
@@ -185,7 +205,9 @@ def autocontrast(x):
 
 def solarize(x, threshold: float):
     """Invert the pixels at or above ``threshold``, a fraction of the full range."""
-    return torch.where(x >= threshold * _bound(x), (1.0 - x) if x.is_floating_point() else (255 - x), x)
+    return torch.where(
+        x >= threshold * _bound(x), (1.0 - x) if x.is_floating_point() else (255 - x), x
+    )
 
 
 def invert(x, on, name: str | None = None):
@@ -211,14 +233,20 @@ def equalize(x):
     planes = b * c
     levels = x if not x.is_floating_point() else (x * 255.999).to(torch.uint8)
     cpu = x.device.type == "cpu"
-    wide = torch.int32 if cpu else torch.long  # CPU bincount takes int32; CUDA scatter_add_ takes int64 only
+    wide = (
+        torch.int32 if cpu else torch.long
+    )  # CPU bincount takes int32; CUDA scatter_add_ takes int64 only
     offset = torch.arange(0, planes * 256, 256, dtype=wide, device=x.device)
     index = levels.reshape(planes, h * w).to(wide).add_(offset[:, None]).view(-1)
     if cpu:
         hist = torch.bincount(index, minlength=planes * 256)
     else:  # on CUDA bincount reads back the largest bin to size its output, a host sync
         hist = torch.zeros(planes * 256, dtype=torch.long, device=x.device)
-        hist.scatter_add_(0, index, torch.ones(1, dtype=torch.long, device=x.device).expand(index.numel()))
+        hist.scatter_add_(
+            0,
+            index,
+            torch.ones(1, dtype=torch.long, device=x.device).expand(index.numel()),
+        )
     hist = hist.view(planes, 256)
     cum = hist.cumsum(1)
     step = (h * w - hist.gather(1, cum.argmax(1, keepdim=True))) // 255
@@ -238,7 +266,14 @@ def _constant(values: tuple, device, dtype):
 _WARP_DTYPES = ("uint8", "float16", "bfloat16", "float32")
 
 
-def warp(x, matrix, interpolation: str = "bilinear", fill=(0.0,), name: str | None = "matrix", projective=False):
+def warp(
+    x,
+    matrix,
+    interpolation: str = "bilinear",
+    fill=(0.0,),
+    name: str | None = "matrix",
+    projective=False,
+):
     """Resample every image through its ``(3, 3)`` ``matrix``, which maps output pixel coordinates to input ones.
 
     Coordinates are pixel-centre units with the origin at the image centre. Pixels sampled from outside the image take
@@ -250,10 +285,14 @@ def warp(x, matrix, interpolation: str = "bilinear", fill=(0.0,), name: str | No
     from ..kernels import image_triton
 
     differentiable = x.requires_grad and torch.is_grad_enabled()
-    if not (differentiable or torch.compiler.is_compiling()) and image_triton.usable(x, _WARP_DTYPES):
+    if not (differentiable or torch.compiler.is_compiling()) and image_triton.usable(
+        x, _WARP_DTYPES
+    ):
         return image_triton.warp(
             x,
-            device_param(name, matrix, device=x.device, dtype=torch.float32).contiguous(),
+            device_param(
+                name, matrix, device=x.device, dtype=torch.float32
+            ).contiguous(),
             _constant(tuple(fill), x.device, torch.float32),
             interpolation == "nearest",
             projective,
@@ -265,15 +304,33 @@ def warp(x, matrix, interpolation: str = "bilinear", fill=(0.0,), name: str | No
     if projective:
         ys = torch.arange(h, device=dev, dtype=dt) - (h - 1) / 2
         xs = torch.arange(w, device=dev, dtype=dt) - (w - 1) / 2
-        base = torch.stack((xs.expand(h, w), ys[:, None].expand(h, w), torch.ones(h, w, device=dev, dtype=dt)), -1)
+        base = torch.stack(
+            (
+                xs.expand(h, w),
+                ys[:, None].expand(h, w),
+                torch.ones(h, w, device=dev, dtype=dt),
+            ),
+            -1,
+        )
         pts = base.reshape(1, h * w, 3) @ m.transpose(1, 2)
         scale = _constant((w / 2, h / 2), dev, dt)
         grid = (pts[..., :2] / pts[..., 2:] / scale).reshape(b, h, w, 2)
     else:
         to_unit = _constant(((1, h / w, 2 / w), (w / h, 1, 2 / h)), dev, dt)
         grid = F.affine_grid(m[:, :2] * to_unit, (b, c, h, w), align_corners=False)
-    out = F.grid_sample(_levels(x).to(dt), grid, mode=interpolation, padding_mode="zeros", align_corners=False)
-    cover = F.grid_sample(torch.ones(b, 1, h, w, device=dev, dtype=dt), grid, mode=interpolation, align_corners=False)
+    out = F.grid_sample(
+        _levels(x).to(dt),
+        grid,
+        mode=interpolation,
+        padding_mode="zeros",
+        align_corners=False,
+    )
+    cover = F.grid_sample(
+        torch.ones(b, 1, h, w, device=dev, dtype=dt),
+        grid,
+        mode=interpolation,
+        align_corners=False,
+    )
     fill_t = _constant(tuple(fill), dev, dt).view(1, -1, 1, 1) * _bound(x)
     inside = (cover >= 0.5).to(dt) if interpolation == "nearest" else cover
     out = torch.lerp(fill_t, out, inside) if any(fill) else out.mul_(inside)
@@ -291,17 +348,24 @@ def erase(x, box, value, seed=None):
     b, c, h, w = x.shape
     if b == 1 and value is not None:
         top, left, height, width = (int(v) for v in box[0])
-        fill = torch.tensor(value, device=x.device, dtype=torch.float32).view(1, -1, 1, 1) * _bound(x)
+        fill = torch.tensor(value, device=x.device, dtype=torch.float32).view(
+            1, -1, 1, 1
+        ) * _bound(x)
         out = x.clone()
-        out[..., top : top + height, left : left + width] = (fill if x.is_floating_point() else fill.round()).to(
-            x.dtype
-        )
+        out[..., top : top + height, left : left + width] = (
+            fill if x.is_floating_point() else fill.round()
+        ).to(x.dtype)
         return out
     bx = device_param("box", box, device=x.device, dtype=torch.long)
     row = torch.arange(h, device=x.device).view(1, h, 1)
     col = torch.arange(w, device=x.device).view(1, 1, w)
     top, left = bx[:, 0].view(b, 1, 1), bx[:, 1].view(b, 1, 1)
-    mask = (row >= top) & (row < top + bx[:, 2].view(b, 1, 1)) & (col >= left) & (col < left + bx[:, 3].view(b, 1, 1))
+    mask = (
+        (row >= top)
+        & (row < top + bx[:, 2].view(b, 1, 1))
+        & (col >= left)
+        & (col < left + bx[:, 3].view(b, 1, 1))
+    )
     if value is None:
         noise = _stateless_randn(
             tuple(x.shape),
@@ -311,7 +375,9 @@ def erase(x, box, value, seed=None):
         )
         new = noise if x.is_floating_point() else (noise.clamp(0, 1) * 255).round()
     else:
-        new = torch.tensor(value, device=x.device, dtype=torch.float32).view(1, -1, 1, 1) * _bound(x)
+        new = torch.tensor(value, device=x.device, dtype=torch.float32).view(
+            1, -1, 1, 1
+        ) * _bound(x)
         new = new if x.is_floating_point() else new.round()
     return torch.where(mask.unsqueeze(1), new.to(x.dtype), x)
 
@@ -336,11 +402,18 @@ def permute_channels(x, seed, on=None):
         return image_triton.permute_channels(x, seeds, flags)
     cpu = torch.device("cpu")
     u = _stateless_uniform(
-        (b, c), torch.as_tensor(np.asarray(seed), dtype=torch.long), device=cpu, dtype=torch.float32
+        (b, c),
+        torch.as_tensor(np.asarray(seed), dtype=torch.long),
+        device=cpu,
+        dtype=torch.float32,
     )
     order = u.argsort(dim=1, stable=True)
     if on is not None:
-        order = torch.where(torch.as_tensor(np.asarray(on)).view(b, 1), order, torch.arange(c))
+        order = torch.where(
+            torch.as_tensor(np.asarray(on)).view(b, 1), order, torch.arange(c)
+        )
     rows = (order + torch.arange(0, b * c, c).view(b, 1)).view(-1)
-    picked = x.reshape(b * c, -1).index_select(0, device_param(None, rows, device=x.device, dtype=torch.long))
+    picked = x.reshape(b * c, -1).index_select(
+        0, device_param(None, rows, device=x.device, dtype=torch.long)
+    )
     return picked.view(x.shape)

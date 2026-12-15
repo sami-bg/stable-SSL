@@ -13,16 +13,25 @@ import pytest
 import torch
 
 import stable_pretraining.data.pipeline as T
-from stable_pretraining.data.pipeline import UniformTemporalSubsample, uniform_temporal_indices
+from stable_pretraining.data.pipeline import (
+    UniformTemporalSubsample,
+    uniform_temporal_indices,
+)
 from stable_pretraining.data.pipeline.kernels.views import match_view_plan
 from stable_pretraining.data.pipeline.ops.temporal import pushdown_site
 
 
 pytestmark = pytest.mark.unit
 
+
 def _clip(t: int, *, base: int = 0) -> torch.Tensor:
     """A ``(t, 3, 4, 5)`` clip whose frame ``k`` is filled with ``base + k``."""
-    return (torch.arange(t, dtype=torch.float32) + base).view(t, 1, 1, 1).expand(t, 3, 4, 5).contiguous()
+    return (
+        (torch.arange(t, dtype=torch.float32) + base)
+        .view(t, 1, 1, 1)
+        .expand(t, 3, 4, 5)
+        .contiguous()
+    )
 
 
 def _frames(x: torch.Tensor) -> list[int]:
@@ -57,7 +66,11 @@ def test_indices_without_torch_match_torch(monkeypatch):
     temporal._indices.cache_clear()
     monkeypatch.setattr(builtins, "__import__", no_torch)
     try:
-        got = {(n, t): temporal._indices(n, t).copy() for n in (1, 2, 5, 8, 16, 33) for t in range(1, 70)}
+        got = {
+            (n, t): temporal._indices(n, t).copy()
+            for n in (1, 2, 5, 8, 16, 33)
+            for t in range(1, 70)
+        }
     finally:
         monkeypatch.undo()
         temporal._indices.cache_clear()
@@ -78,7 +91,9 @@ def test_edge_cases_one_frame_equal_length_and_upsampling():
     assert _frames(UniformTemporalSubsample(4)(clip)) == [0, 3, 6, 9]
     assert _frames(UniformTemporalSubsample(1)(_clip(1))) == [0]
     up = UniformTemporalSubsample(7)(_clip(3))
-    assert _frames(up) == torch.linspace(0, 2, 7).long().tolist() == [0, 0, 0, 1, 1, 1, 2]
+    assert (
+        _frames(up) == torch.linspace(0, 2, 7).long().tolist() == [0, 0, 0, 1, 1, 1, 2]
+    )
 
 
 def test_invalid_arguments_raise_value_error():
@@ -115,7 +130,9 @@ def test_signature_and_defaults():
     assert op.default_source == "video" and op.modalities == ("video",) and op.pointwise
     assert op.sources == ("video",) and op.targets == ("video",)
     assert UniformTemporalSubsample(8, source="clip").sources == ("clip",)
-    assert UniformTemporalSubsample(8, source="clip", target="small").targets == ("small",)
+    assert UniformTemporalSubsample(8, source="clip", target="small").targets == (
+        "small",
+    )
     assert op.signature() == ("UniformTemporalSubsample", 8, 0)
     assert op.signature() != UniformTemporalSubsample(4).signature()
     assert op.signature() != UniformTemporalSubsample(8, temporal_dim=1).signature()
@@ -161,7 +178,10 @@ def test_batched_apply_through_a_compiled_pipeline_and_a_dict_key():
     out = pipe.apply_batch({"clip": batch, "label": torch.tensor([0, 1])})
     torch.testing.assert_close(out["clip"], batch[:, [0, 5, 11]])
     torch.testing.assert_close(out["label"], torch.tensor([0, 1]))
-    renamed_pipe = T.Compose(UniformTemporalSubsample(3, source="clip", target="small"), warn_fusion_breaks=False)
+    renamed_pipe = T.Compose(
+        UniformTemporalSubsample(3, source="clip", target="small"),
+        warn_fusion_breaks=False,
+    )
     renamed = renamed_pipe.apply_batch({"clip": batch})
     torch.testing.assert_close(renamed["small"], batch[:, [0, 5, 11]])
     torch.testing.assert_close(renamed["clip"], batch)
@@ -194,7 +214,9 @@ def test_jax_arrays_match_torch():
     np.testing.assert_array_equal(np.asarray(got), want)
     one = op(jnp.asarray(batch[0].numpy()))
     np.testing.assert_array_equal(np.asarray(one), want[0])
-    ragged = op.apply_batch_tensor([jnp.asarray(_clip(9).numpy()), jnp.asarray(_clip(21).numpy())], {})
+    ragged = op.apply_batch_tensor(
+        [jnp.asarray(_clip(9).numpy()), jnp.asarray(_clip(21).numpy())], {}
+    )
     assert ragged.shape == (2, 4, 3, 4, 5)
     pipe = T.Compose(op).apply_batch({"video": jnp.asarray(batch.numpy())})["video"]
     np.testing.assert_array_equal(np.asarray(pipe), want)
@@ -211,7 +233,12 @@ def test_pushdown_site_accepts_per_frame_ops_before_it():
     uts = UniformTemporalSubsample(4)
     assert _site(uts) == (0, None)
     assert _site(T.RandomResizedCrop(16), T.Flip(), uts, T.Normalize()) == (2, None)
-    assert _site(T.Resize((8, 8)), T.ColorJitter(0.4, 0.4, 0.4, 0.1), T.Grayscale(), uts)[0] == 3
+    assert (
+        _site(T.Resize((8, 8)), T.ColorJitter(0.4, 0.4, 0.4, 0.1), T.Grayscale(), uts)[
+            0
+        ]
+        == 3
+    )
     assert _site(T.RandomApply(T.Flip(), p=0.5), uts)[0] == 1
     assert _site(T.Compose(T.CenterCrop(8), T.Flip()), uts)[0] == 1
     assert _site(T.ColorJitter(0.4, 0.4, 0.4, 0.1, contrast_pivot="image"), uts)[0] == 1
@@ -224,8 +251,17 @@ def test_pushdown_site_accepts_per_frame_ops_before_it():
         ((UniformTemporalSubsample(4), UniformTemporalSubsample(2)), "several"),
         ((UniformTemporalSubsample(4, temporal_dim=1),), "temporal_dim"),
         ((UniformTemporalSubsample(4, source="a", target="b"),), "one key"),
-        ((T.ColorJitter(0.4, 0.4, 0.4, 0.1, contrast_pivot="view"), UniformTemporalSubsample(4)), "ColorJitter"),
-        ((T.PatchMask(patch_size=4, num_keep=2), UniformTemporalSubsample(4)), "PatchMask"),
+        (
+            (
+                T.ColorJitter(0.4, 0.4, 0.4, 0.1, contrast_pivot="view"),
+                UniformTemporalSubsample(4),
+            ),
+            "ColorJitter",
+        ),
+        (
+            (T.PatchMask(patch_size=4, num_keep=2), UniformTemporalSubsample(4)),
+            "PatchMask",
+        ),
         ((lambda x: x, UniformTemporalSubsample(4)), "before UniformTemporalSubsample"),
     ],
 )
@@ -247,8 +283,17 @@ def test_leading_op_keeps_the_dense_clip_view_fused():
     )
     plan = match_view_plan(pipe, modality="video")
     (bp,) = plan.branches
-    assert bp is not None and bp.signature == ("video.dense_clips",) and bp.temporal_idx == 0
-    assert bp.rrc_idx == 1 and bp.post_flip_indices == (2,) and bp.cj_idx == 3 and bp.norm_idx == 4
+    assert (
+        bp is not None
+        and bp.signature == ("video.dense_clips",)
+        and bp.temporal_idx == 0
+    )
+    assert (
+        bp.rrc_idx == 1
+        and bp.post_flip_indices == (2,)
+        and bp.cj_idx == 3
+        and bp.norm_idx == 4
+    )
     assert bp.sources == ("video",) and bp.targets == ("video",)
 
 
@@ -259,7 +304,11 @@ def test_leading_op_keeps_tubelet_patch_mask_fused():
         T.PatchMask(patch_size=16, tubelet_size=2, num_keep=2, source="video"),
     )
     (bp,) = match_view_plan(pipe, modality="video").branches
-    assert bp is not None and bp.signature[0] == "video.sparse_patches" and bp.temporal_idx == 0
+    assert (
+        bp is not None
+        and bp.signature[0] == "video.sparse_patches"
+        and bp.temporal_idx == 0
+    )
     assert bp.patch_mask_idx == 2
 
 
@@ -275,14 +324,18 @@ def test_trailing_op_runs_after_the_fused_view_stage():
 
 def test_a_leading_op_on_another_frame_axis_does_not_fuse():
     pipe = T.Compose(
-        UniformTemporalSubsample(4, temporal_dim=1, source="video"), T.RandomResizedCrop((16, 16), source="video")
+        UniformTemporalSubsample(4, temporal_dim=1, source="video"),
+        T.RandomResizedCrop((16, 16), source="video"),
     )
     (bp,) = match_view_plan(pipe, modality="video").branches
     assert bp is None
 
 
 def test_a_disconnected_stream_after_the_op_does_not_fuse():
-    pipe = T.Compose(UniformTemporalSubsample(4, source="video"), T.RandomResizedCrop((16, 16), source="other"))
+    pipe = T.Compose(
+        UniformTemporalSubsample(4, source="video"),
+        T.RandomResizedCrop((16, 16), source="other"),
+    )
     (bp,) = match_view_plan(pipe, modality="video").branches
     assert bp is None
 
@@ -302,20 +355,31 @@ def test_view_runner_subsamples_a_batch_it_was_not_decoded_for():
     assert again is got
     with pytest.raises(ValueError):
         subsample_frames(batch[0], bp)
-    no_op = match_view_plan(T.Compose(T.RandomResizedCrop((16, 16), source="video")), modality="video").branches[0]
+    no_op = match_view_plan(
+        T.Compose(T.RandomResizedCrop((16, 16), source="video")), modality="video"
+    ).branches[0]
     assert subsample_frames(batch, no_op) is batch
 
 
-def _make_video_batch(b: int = 2, t: int = 4, h: int = 80, w: int = 96, seed: int = 1) -> torch.Tensor:
+def _make_video_batch(
+    b: int = 2, t: int = 4, h: int = 80, w: int = 96, seed: int = 1
+) -> torch.Tensor:
     """``(B, T, 3, H, W)`` uint8 clip."""
     g = torch.Generator().manual_seed(seed)
     return torch.randint(0, 256, (b, t, 3, h, w), generator=g, dtype=torch.uint8)
 
 
 def _compiled_clips(*ops, t=12):
-    batch = {"video": _make_video_batch(2, t, 80, 96, seed=3), "label": torch.tensor([0, 1])}
-    compiled = T.compile_pipeline(T.Compose(*ops), input_keys=list(batch), warn_fusion_breaks=False)
-    params = compiled.draw(np.random.default_rng(5), {"video": np.tile([80, 96], (2, 1))})
+    batch = {
+        "video": _make_video_batch(2, t, 80, 96, seed=3),
+        "label": torch.tensor([0, 1]),
+    }
+    compiled = T.compile_pipeline(
+        T.Compose(*ops), input_keys=list(batch), warn_fusion_breaks=False
+    )
+    params = compiled.draw(
+        np.random.default_rng(5), {"video": np.tile([80, 96], (2, 1))}
+    )
     return compiled, batch, params
 
 
@@ -330,15 +394,22 @@ def _video_ops(*tail):
 
 @pytest.mark.parametrize("layout", ["NCHW", "NHWC"])
 def test_compiled_clip_pipeline_subsamples_before_the_fused_views(layout):
-    ops = _video_ops(T.ColorJitter(0.4, 0.4, 0.4, 0.1, source="video"), T.Normalize(source="video"))
+    ops = _video_ops(
+        T.ColorJitter(0.4, 0.4, 0.4, 0.1, source="video"), T.Normalize(source="video")
+    )
     compiled, batch, params = _compiled_clips(*ops)
     ref = compiled.apply_batch(batch, params, reference=True)["video"]
     fast = compiled.apply_batch(batch, params, layout=layout)["video"]
     want = ref if layout == "NCHW" else ref.movedim(-3, -1)
     assert ref.shape == (2, 4, 3, 16, 16) and fast.shape == want.shape
     assert torch.allclose(fast.float(), want.float(), atol=1e-3)
-    sel = T.kernels.views.select_view_fast(T.Compose(*ops), device="cpu", modality="video")[2]
-    assert sel.branches[0].signature == ("video.dense_clips",) and sel.branches[0].temporal_idx == 0
+    sel = T.kernels.views.select_view_fast(
+        T.Compose(*ops), device="cpu", modality="video"
+    )[2]
+    assert (
+        sel.branches[0].signature == ("video.dense_clips",)
+        and sel.branches[0].temporal_idx == 0
+    )
 
 
 def test_compiled_clip_pipeline_with_tubelets_subsamples_first():
@@ -350,7 +421,9 @@ def test_compiled_clip_pipeline_with_tubelets_subsamples_first():
     compiled, batch, params = _compiled_clips(*ops, t=16)
     ref = compiled.apply_batch(batch, params, reference=True)["video"]
     fast = compiled.apply_batch(batch, params)["video"]
-    assert ref.shape == fast.shape and torch.allclose(fast.float(), ref.float(), atol=1e-3)
+    assert ref.shape == fast.shape and torch.allclose(
+        fast.float(), ref.float(), atol=1e-3
+    )
 
 
 def test_compiled_clip_pipeline_on_jax_matches_the_torch_reference():
@@ -359,19 +432,22 @@ def test_compiled_clip_pipeline_on_jax_matches_the_torch_reference():
     compiled, batch, params = _compiled_clips(*ops)
     ref = compiled.apply_batch(batch, params, reference=True)["video"]
     for reference in (False, True):
-        out = compiled.apply_batch(batch, params, backend="jax", layout="NCHW", reference=reference)["video"]
+        out = compiled.apply_batch(
+            batch, params, backend="jax", layout="NCHW", reference=reference
+        )["video"]
         assert isinstance(out, jax.Array)
         np.testing.assert_allclose(np.asarray(out), ref.numpy(), atol=2e-3)
 
 
 def test_decoded_canvas_is_subsampled_by_the_view_runner():
-    from stable_pretraining.data.pipeline.kernels.canvas import PackedCanvas
+    pytest.importorskip("stable_datasets")
     from stable_pretraining.data.pipeline.kernels.views.runners import subsample_frames
+    from stable_pretraining.data.sds import DecodedCanvas
 
     pipe = T.Compose(_video_ops())
     (bp,) = match_view_plan(pipe, modality="video").branches
     pixels = torch.randint(0, 255, (2, 12, 8, 8, 3), dtype=torch.uint8)
-    canvas = PackedCanvas(
+    canvas = DecodedCanvas(
         canvas=pixels,
         origins=np.zeros((2, 2), np.int64),
         boxes=np.tile([0, 0, 8, 8], (2, 1)).astype(np.int64),
@@ -380,7 +456,7 @@ def test_decoded_canvas_is_subsampled_by_the_view_runner():
         full_shapes=np.tile([8, 8], (2, 1)).astype(np.int64),
     )
     got = subsample_frames(canvas, bp)
-    assert isinstance(got, PackedCanvas) and tuple(got.canvas.shape) == (2, 4, 8, 8, 3)
+    assert isinstance(got, DecodedCanvas) and tuple(got.canvas.shape) == (2, 4, 8, 8, 3)
     torch.testing.assert_close(got.canvas, pixels[:, [0, 3, 7, 11]])
     assert got.boxes is canvas.boxes and subsample_frames(got, bp).canvas is got.canvas
 
@@ -402,18 +478,34 @@ def test_explain_reports_the_pushdown_without_a_fusion_break():
     (br,) = report.branches
     assert report.temporal_pushdown and br.temporal_pushdown
     assert report.partial_decode and not report.has_fusion_breaks
-    assert "pushed into video decode" in br.temporal_decode and "num_frames=8" in br.temporal_decode
-    assert "temporal_pushdown" in br.decode_site and br.decode_site.startswith("partial_crop")
-    assert br.view_site == "view_frames" and br.fast_view_signature == ("video.dense_clips",)
+    assert (
+        "pushed into video decode" in br.temporal_decode
+        and "num_frames=8" in br.temporal_decode
+    )
+    assert "temporal_pushdown" in br.decode_site and br.decode_site.startswith(
+        "partial_crop"
+    )
+    assert br.view_site == "view_frames" and br.fast_view_signature == (
+        "video.dense_clips",
+    )
     assert br.ops[0].role == "temporal_subsample"
     text = str(report)
-    assert "temporal: UniformTemporalSubsample(num_frames=8) @ 0 pushed into video decode" in text
+    assert (
+        "temporal: UniformTemporalSubsample(num_frames=8) @ 0 pushed into video decode"
+        in text
+    )
 
 
 def test_explain_of_the_op_alone_is_a_partial_frame_decode():
     report = T.Compose(UniformTemporalSubsample(4)).explain()
-    assert report.partial_decode and report.temporal_pushdown and not report.has_fusion_breaks
-    assert report.branches[0].decode_site == "temporal_pushdown (UniformTemporalSubsample)"
+    assert (
+        report.partial_decode
+        and report.temporal_pushdown
+        and not report.has_fusion_breaks
+    )
+    assert (
+        report.branches[0].decode_site == "temporal_pushdown (UniformTemporalSubsample)"
+    )
     assert T.Compose(T.RandomResizedCrop(16)).explain().temporal_pushdown is False
 
 
@@ -433,17 +525,29 @@ def test_explain_with_tubelet_patch_mask_stays_sparse_and_fused():
 
 def test_explain_warns_when_the_op_cannot_be_pushed_down():
     pipe = T.Compose(T.PatchMask(patch_size=4, num_keep=2), UniformTemporalSubsample(4))
-    with pytest.warns(T.FusionBreakWarning, match="UniformTemporalSubsample is not pushed into video decode"):
+    with pytest.warns(
+        T.FusionBreakWarning,
+        match="UniformTemporalSubsample is not pushed into video decode",
+    ):
         report = pipe.explain()
     assert report.has_fusion_breaks and not report.temporal_pushdown
     assert "runs after a full decode" in report.branches[0].temporal_decode
-    quiet = T.Compose(T.PatchMask(patch_size=4, num_keep=2), UniformTemporalSubsample(4), warn_fusion_breaks=False)
+    quiet = T.Compose(
+        T.PatchMask(patch_size=4, num_keep=2),
+        UniformTemporalSubsample(4),
+        warn_fusion_breaks=False,
+    )
     with warnings.catch_warnings():
         warnings.simplefilter("error", T.FusionBreakWarning)
         report = quiet.explain()
     assert report.branches[0].fusion_breaks[0].silenced
-    bad_dim = T.Compose(UniformTemporalSubsample(4, temporal_dim=1), warn_fusion_breaks=False).explain()
-    assert not bad_dim.temporal_pushdown and "temporal_dim=1" in bad_dim.branches[0].temporal_decode
+    bad_dim = T.Compose(
+        UniformTemporalSubsample(4, temporal_dim=1), warn_fusion_breaks=False
+    ).explain()
+    assert (
+        not bad_dim.temporal_pushdown
+        and "temporal_dim=1" in bad_dim.branches[0].temporal_decode
+    )
 
 
 def _external(module: str, **attrs):

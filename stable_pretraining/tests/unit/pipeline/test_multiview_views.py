@@ -16,7 +16,9 @@ from stable_pretraining.data.pipeline.multiview import carry_unused, direct_mult
 
 
 def _branch(size):
-    return T.Compose(T.RandomResizedCrop(size, scale=(0.3, 1.0)), T.Flip(p=0.5), T.Normalize())
+    return T.Compose(
+        T.RandomResizedCrop(size, scale=(0.3, 1.0)), T.Flip(p=0.5), T.Normalize()
+    )
 
 
 def _list_view(**kw):
@@ -73,7 +75,10 @@ def test_keep_unused_false_leaves_only_what_the_branches_produce(make):
 
 def test_views_are_addressable_by_dotted_path():
     out = _list_view()(_sample(), rng=np.random.default_rng(0))
-    assert get_path(out, "views.1.label") == 7 and get_path(out, "views.0.image").shape[-1] == 32
+    assert (
+        get_path(out, "views.1.label") == 7
+        and get_path(out, "views.0.image").shape[-1] == 32
+    )
     named = _named_view()(_sample(), rng=np.random.default_rng(0))
     assert get_path(named, "teacher.sample_idx") == 11
 
@@ -85,23 +90,31 @@ def test_compiled_batch_matches_the_reference_structure(make, wrap):
     tf = T.Compose(mv) if wrap else mv
     batch = _batch()
     compiled = compile_pipeline(tf, input_keys=list(batch), warn_fusion_breaks=False)
-    params = compiled.draw(np.random.default_rng(3), {"image": np.full((4, 2), 48, np.int64)})
+    params = compiled.draw(
+        np.random.default_rng(3), {"image": np.full((4, 2), 48, np.int64)}
+    )
     out = compiled.apply_batch(batch, params)
     ref = compiled.apply_batch(batch, params, reference=True)
     inner = direct_multiview(compiled.transform)
     for got in (out, ref):
         assert set(got) == (set(inner.names) if inner.is_named else {"views"})
         for v in _views(got, inner):
-            assert torch.equal(v["label"], batch["label"]) and torch.equal(v["sample_idx"], batch["sample_idx"])
+            assert torch.equal(v["label"], batch["label"]) and torch.equal(
+                v["sample_idx"], batch["sample_idx"]
+            )
     for a, b in zip(_views(out, inner), _views(ref, inner)):
         torch.testing.assert_close(a["image"], b["image"], atol=1e-4, rtol=0)
 
 
 def test_compiled_single_sample_call_nests_the_unused_keys():
     tf = _list_view()
-    compiled = compile_pipeline(tf, input_keys=["image", "label", "sample_idx"], warn_fusion_breaks=False)
+    compiled = compile_pipeline(
+        tf, input_keys=["image", "label", "sample_idx"], warn_fusion_breaks=False
+    )
     out = compiled(_sample(), rng=np.random.default_rng(0))
-    assert set(out) == {"views"} and all(v["label"] == 7 and v["sample_idx"] == 11 for v in out["views"])
+    assert set(out) == {"views"} and all(
+        v["label"] == 7 and v["sample_idx"] == 11 for v in out["views"]
+    )
 
 
 def test_record_params_stays_a_top_level_key_next_to_the_views():
@@ -115,7 +128,14 @@ def test_carry_unused_nests_into_views_and_never_overwrites_a_view_key():
     mv = _list_view()
     out = {"views": [{"image": 1, "label": "own"}, {"image": 2}]}
     carry_unused(out, {"label": "extra", "idx": 5}, mv)
-    assert out == {"views": [{"image": 1, "label": "own", "idx": 5}, {"image": 2, "label": "extra", "idx": 5}]}
+    assert out == {
+        "views": [
+            {"image": 1, "label": "own", "idx": 5},
+            {"image": 2, "label": "extra", "idx": 5},
+        ]
+    }
     flat = carry_unused({"image": 1}, {"label": 3}, None)
     assert flat == {"image": 1, "label": 3}
-    assert carry_unused({"views": [{}, {}]}, {"label": 3}, _list_view(keep_unused=False)) == {"views": [{}, {}]}
+    assert carry_unused(
+        {"views": [{}, {}]}, {"label": 3}, _list_view(keep_unused=False)
+    ) == {"views": [{}, {}]}

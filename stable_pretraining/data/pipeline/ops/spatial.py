@@ -11,7 +11,14 @@ import numpy as np
 
 from .._optional import require_roi_align
 from ..regions import Regions
-from .base import _VALID_INTERP, Op, _broadcast_batch_param, _is_torch_tensor, _normalize_interpolation, _sizes
+from .base import (
+    _VALID_INTERP,
+    Op,
+    _broadcast_batch_param,
+    _is_torch_tensor,
+    _normalize_interpolation,
+    _sizes,
+)
 
 
 def _crop_region(x, start: np.ndarray, size: np.ndarray, origin) -> Any:
@@ -23,7 +30,9 @@ def _crop_region(x, start: np.ndarray, size: np.ndarray, origin) -> Any:
     import torch.nn.functional as F
 
     nd = len(size)
-    rel = np.asarray(start, dtype=np.int64) - (0 if origin is None else np.asarray(origin, dtype=np.int64))
+    rel = np.asarray(start, dtype=np.int64) - (
+        0 if origin is None else np.asarray(origin, dtype=np.int64)
+    )
     spatial = np.array(x.shape[-nd:], dtype=np.int64)
     lo = np.clip(rel, 0, spatial)
     hi = np.maximum(np.minimum(rel + size, spatial), lo)
@@ -31,7 +40,14 @@ def _crop_region(x, start: np.ndarray, size: np.ndarray, origin) -> Any:
     before = lo - rel
     after = size - before - (hi - lo)
     if before.any() or after.any():
-        out = F.pad(out, [p for b, a in zip(reversed(before.tolist()), reversed(after.tolist())) for p in (b, a)])
+        out = F.pad(
+            out,
+            [
+                p
+                for b, a in zip(reversed(before.tolist()), reversed(after.tolist()))
+                for p in (b, a)
+            ],
+        )
     return out
 
 
@@ -60,19 +76,27 @@ class RandomCrop(Op):
     def _size(self, ndim: int) -> np.ndarray:
         return np.array(_sizes(self.size, ndim), dtype=np.int64)
 
-    def draw(self, rng: np.random.Generator, shapes: np.ndarray) -> dict[str, np.ndarray]:
+    def draw(
+        self, rng: np.random.Generator, shapes: np.ndarray
+    ) -> dict[str, np.ndarray]:
         size = self._size(shapes.shape[1])
         room = np.maximum(shapes - size, 0)
-        return {"start": np.floor(rng.random(shapes.shape) * (room + 1)).astype(np.int64)}
+        return {
+            "start": np.floor(rng.random(shapes.shape) * (room + 1)).astype(np.int64)
+        }
 
     def out_shape(self, params: dict[str, Any], shapes: np.ndarray) -> np.ndarray:
         return np.broadcast_to(self._size(shapes.shape[1]), shapes.shape).copy()
 
-    def regions(self, params: dict[str, Any], downstream: Regions, shapes: np.ndarray) -> Regions:
+    def regions(
+        self, params: dict[str, Any], downstream: Regions, shapes: np.ndarray
+    ) -> Regions:
         return downstream.translate(params["start"]).clip(shapes)
 
     def apply(self, x, params, i, origin=None, *, key=None, interpolation=None):
-        return _crop_region(x, params["start"][i], self._size(len(params["start"][i])), origin)
+        return _crop_region(
+            x, params["start"][i], self._size(len(params["start"][i])), origin
+        )
 
     def signature(self) -> tuple:
         return ("RandomCrop", self.size)
@@ -101,7 +125,9 @@ class CenterCrop(Op):
     def _size(self, ndim: int) -> np.ndarray:
         return np.array(_sizes(self.size, ndim), dtype=np.int64)
 
-    def draw(self, rng: np.random.Generator, shapes: np.ndarray) -> dict[str, np.ndarray]:
+    def draw(
+        self, rng: np.random.Generator, shapes: np.ndarray
+    ) -> dict[str, np.ndarray]:
         size = self._size(shapes.shape[1])
         start = np.maximum((shapes - size) // 2, 0).astype(np.int64)
         return {"start": start}
@@ -109,13 +135,19 @@ class CenterCrop(Op):
     def out_shape(self, params: dict[str, Any], shapes: np.ndarray) -> np.ndarray:
         return np.broadcast_to(self._size(shapes.shape[1]), shapes.shape).copy()
 
-    def regions(self, params: dict[str, Any], downstream: Regions, shapes: np.ndarray) -> Regions:
+    def regions(
+        self, params: dict[str, Any], downstream: Regions, shapes: np.ndarray
+    ) -> Regions:
         return downstream.translate(params["start"]).clip(shapes)
 
     def apply(self, x, params, i, origin=None, *, key=None, interpolation=None):
-        return _crop_region(x, params["start"][i], self._size(len(params["start"][i])), origin)
+        return _crop_region(
+            x, params["start"][i], self._size(len(params["start"][i])), origin
+        )
 
-    def apply_batch_tensor(self, xs, params, origins=None, *, key=None, interpolation=None):
+    def apply_batch_tensor(
+        self, xs, params, origins=None, *, key=None, interpolation=None
+    ):
         if _is_torch_tensor(xs) and origins is None and len(xs) > 0:
             starts = params["start"]
             if np.all(starts == starts[0]):
@@ -129,9 +161,13 @@ class CenterCrop(Op):
                 out = xs[(..., *[slice(int(a), int(b)) for a, b in zip(start, stop)])]
                 pad = size - (stop - start)
                 if pad.any():
-                    out = F.pad(out, [p for q in reversed(pad.tolist()) for p in (0, q)])
+                    out = F.pad(
+                        out, [p for q in reversed(pad.tolist()) for p in (0, q)]
+                    )
                 return out
-        return super().apply_batch_tensor(xs, params, origins=origins, key=key, interpolation=interpolation)
+        return super().apply_batch_tensor(
+            xs, params, origins=origins, key=key, interpolation=interpolation
+        )
 
     def signature(self) -> tuple:
         return ("CenterCrop", self.size)
@@ -151,7 +187,9 @@ class RandomResizedCrop(Op):
     size: int | tuple[int, int] = 224
     scale: tuple[float, float] = (0.08, 1.0)
     ratio: tuple[float, float] = (3 / 4, 4 / 3)
-    interpolation: str | Mapping[str, str] | Sequence[str] = field(default="bilinear", kw_only=True)
+    interpolation: str | Mapping[str, str] | Sequence[str] = field(
+        default="bilinear", kw_only=True
+    )
     source: str | tuple[str, ...] | None = field(default=None, kw_only=True)
     default_source = "image"
     modalities = ("image", "video")
@@ -164,7 +202,9 @@ class RandomResizedCrop(Op):
             object.__setattr__(self, "size", tuple(int(s) for s in self.size))
         object.__setattr__(self, "scale", (float(self.scale[0]), float(self.scale[1])))
         object.__setattr__(self, "ratio", (float(self.ratio[0]), float(self.ratio[1])))
-        modes = _normalize_interpolation(self.interpolation, self.sources, allowed=("bilinear", "nearest"))
+        modes = _normalize_interpolation(
+            self.interpolation, self.sources, allowed=("bilinear", "nearest")
+        )
         object.__setattr__(self, "_interp_modes", modes)
 
     def _out_hw(self) -> tuple[int, int]:
@@ -178,7 +218,9 @@ class RandomResizedCrop(Op):
                     return m
         return modes[idx] if idx < len(modes) else modes[0]
 
-    def draw(self, rng: np.random.Generator, shapes: np.ndarray) -> dict[str, np.ndarray]:
+    def draw(
+        self, rng: np.random.Generator, shapes: np.ndarray
+    ) -> dict[str, np.ndarray]:
         n = len(shapes)
         H, W = shapes[:, 0].astype(np.float64), shapes[:, 1].astype(np.float64)
         area = H * W * rng.uniform(*self.scale, n)
@@ -204,9 +246,13 @@ class RandomResizedCrop(Op):
 
     def out_shape(self, params: dict[str, Any], shapes: np.ndarray) -> np.ndarray:
         out_h, out_w = self._out_hw()
-        return np.broadcast_to(np.array([out_h, out_w], dtype=np.int64), shapes.shape).copy()
+        return np.broadcast_to(
+            np.array([out_h, out_w], dtype=np.int64), shapes.shape
+        ).copy()
 
-    def regions(self, params: dict[str, Any], downstream: Regions, shapes: np.ndarray) -> Regions:
+    def regions(
+        self, params: dict[str, Any], downstream: Regions, shapes: np.ndarray
+    ) -> Regions:
         """Map downstream output boxes (dense crop or sparse patch boxes) back through ``roi_align``."""
         if downstream.num_boxes == 0:
             return downstream
@@ -236,7 +282,9 @@ class RandomResizedCrop(Op):
     def apply(self, x, params, i, origin=None, *, key=None, interpolation=None):
         import torch
 
-        mode = interpolation if interpolation is not None else self.interpolation_for(key)
+        mode = (
+            interpolation if interpolation is not None else self.interpolation_for(key)
+        )
         out_h, out_w = self._out_hw()
         y0, x0, y1, x1 = (float(v) for v in params["box"][i])
         if origin is not None:
@@ -248,12 +296,20 @@ class RandomResizedCrop(Op):
             bin_h = (y1 - y0) / out_h
             bin_w = (x1 - x0) / out_w
             ys = (
-                torch.floor(y0 + (torch.arange(out_h, device=x.device, dtype=torch.float32) + 0.5) * bin_h)
+                torch.floor(
+                    y0
+                    + (torch.arange(out_h, device=x.device, dtype=torch.float32) + 0.5)
+                    * bin_h
+                )
                 .long()
                 .clamp(0, h_in - 1)
             )
             xs = (
-                torch.floor(x0 + (torch.arange(out_w, device=x.device, dtype=torch.float32) + 0.5) * bin_w)
+                torch.floor(
+                    x0
+                    + (torch.arange(out_w, device=x.device, dtype=torch.float32) + 0.5)
+                    * bin_w
+                )
                 .long()
                 .clamp(0, w_in - 1)
             )
@@ -265,18 +321,37 @@ class RandomResizedCrop(Op):
         t = x[None] if squeeze_ch else x
         lead = t.shape[:-3]
         frames = t.reshape(-1, *t.shape[-3:])
-        frames = frames.float() if frames.is_floating_point() else frames.float().div(255)
-        rois = torch.tensor([[k, x0, y0, x1, y1] for k in range(len(frames))], dtype=torch.float32, device=x.device)
-        out = roi_align(frames, rois, (out_h, out_w), 1.0, self.sampling_ratio(params["_in"][i]), aligned=True)
+        frames = (
+            frames.float() if frames.is_floating_point() else frames.float().div(255)
+        )
+        rois = torch.tensor(
+            [[k, x0, y0, x1, y1] for k in range(len(frames))],
+            dtype=torch.float32,
+            device=x.device,
+        )
+        out = roi_align(
+            frames,
+            rois,
+            (out_h, out_w),
+            1.0,
+            self.sampling_ratio(params["_in"][i]),
+            aligned=True,
+        )
         out = out.reshape(*lead, *out.shape[-3:])
         return out[0] if squeeze_ch else out
 
-    def apply_batch_tensor(self, xs, params, origins=None, *, key=None, interpolation=None):
+    def apply_batch_tensor(
+        self, xs, params, origins=None, *, key=None, interpolation=None
+    ):
         if not _is_torch_tensor(xs) or xs.shape[0] == 0:
-            return super().apply_batch_tensor(xs, params, origins=origins, key=key, interpolation=interpolation)
+            return super().apply_batch_tensor(
+                xs, params, origins=origins, key=key, interpolation=interpolation
+            )
         import torch
 
-        mode = interpolation if interpolation is not None else self.interpolation_for(key)
+        mode = (
+            interpolation if interpolation is not None else self.interpolation_for(key)
+        )
         out_h, out_w = self._out_hw()
         b = xs.shape[0]
         boxes = params["box"].astype(np.float32, copy=True)
@@ -293,10 +368,18 @@ class RandomResizedCrop(Op):
             y0, x0, y1, x1 = box_t[:, 0:1], box_t[:, 1:2], box_t[:, 2:3], box_t[:, 3:4]
             bin_h = (y1 - y0) / out_h
             bin_w = (x1 - x0) / out_w
-            ry = torch.arange(out_h, device=xs.device, dtype=torch.float32).unsqueeze(0) + 0.5
-            rx = torch.arange(out_w, device=xs.device, dtype=torch.float32).unsqueeze(0) + 0.5
+            ry = (
+                torch.arange(out_h, device=xs.device, dtype=torch.float32).unsqueeze(0)
+                + 0.5
+            )
+            rx = (
+                torch.arange(out_w, device=xs.device, dtype=torch.float32).unsqueeze(0)
+                + 0.5
+            )
             ys = torch.floor(y0 + ry * bin_h).long().clamp(0, h_in - 1)  # (B, out_h)
-            xs_idx = torch.floor(x0 + rx * bin_w).long().clamp(0, w_in - 1)  # (B, out_w)
+            xs_idx = (
+                torch.floor(x0 + rx * bin_w).long().clamp(0, w_in - 1)
+            )  # (B, out_w)
             b_idx = torch.arange(b, device=xs.device, dtype=torch.long)
             if xs.ndim == 3:  # (B, H, W)
                 return xs[b_idx[:, None, None], ys[:, :, None], xs_idx[:, None, :]]
@@ -335,7 +418,9 @@ class RandomResizedCrop(Op):
                 return out
         ratios = np.unique(sampling)
         if len(ratios) != 1:
-            return super().apply_batch_tensor(xs, params, origins=origins, key=key, interpolation=interpolation)
+            return super().apply_batch_tensor(
+                xs, params, origins=origins, key=key, interpolation=interpolation
+            )
         sampling_ratio = int(ratios[0])
 
         roi_align = require_roi_align()
@@ -345,9 +430,15 @@ class RandomResizedCrop(Op):
         lead_mid = t.shape[1:-3]
         frames_per_sample = int(np.prod(lead_mid)) if lead_mid else 1
         frames = t.reshape(b * frames_per_sample, *t.shape[-3:])
-        frames = frames.float() if frames.is_floating_point() else frames.float().div(255)
-        batch_ids = torch.arange(b * frames_per_sample, dtype=torch.float32, device=xs.device).unsqueeze(1)
-        box_t = torch.as_tensor(boxes[:, [1, 0, 3, 2]], dtype=torch.float32, device=xs.device)
+        frames = (
+            frames.float() if frames.is_floating_point() else frames.float().div(255)
+        )
+        batch_ids = torch.arange(
+            b * frames_per_sample, dtype=torch.float32, device=xs.device
+        ).unsqueeze(1)
+        box_t = torch.as_tensor(
+            boxes[:, [1, 0, 3, 2]], dtype=torch.float32, device=xs.device
+        )
         if frames_per_sample > 1:
             box_t = box_t.repeat_interleave(frames_per_sample, dim=0)
         rois = torch.cat([batch_ids, box_t], dim=1)
@@ -356,7 +447,11 @@ class RandomResizedCrop(Op):
         return out.squeeze(1) if squeeze_ch else out
 
     def signature(self) -> tuple:
-        interp_sig = self._interp_modes[0] if len(set(self._interp_modes)) == 1 else self._interp_modes
+        interp_sig = (
+            self._interp_modes[0]
+            if len(set(self._interp_modes)) == 1
+            else self._interp_modes
+        )
         base = ("RandomResizedCrop", self.size, self.scale, self.ratio)
         return base if interp_sig == "bilinear" else (*base, interp_sig)
 
@@ -370,8 +465,16 @@ def _resized_shapes(size: int | tuple[int, int], shapes: np.ndarray) -> np.ndarr
     if not isinstance(size, int):
         return np.broadcast_to(np.array(size, dtype=np.int64), shapes.shape).copy()
     height, width = shapes[:, 0], shapes[:, 1]
-    longer = (size * np.maximum(height, width) / np.minimum(height, width)).astype(np.int64)
-    return np.stack([np.where(width <= height, longer, size), np.where(width <= height, size, longer)], axis=1)
+    longer = (size * np.maximum(height, width) / np.minimum(height, width)).astype(
+        np.int64
+    )
+    return np.stack(
+        [
+            np.where(width <= height, longer, size),
+            np.where(width <= height, size, longer),
+        ],
+        axis=1,
+    )
 
 
 @dataclass(frozen=True)
@@ -385,7 +488,9 @@ class Resize(Op):
     """
 
     size: tuple[int, int] | int
-    interpolation: str | Mapping[str, str] | Sequence[str] = field(default="bilinear", kw_only=True)
+    interpolation: str | Mapping[str, str] | Sequence[str] = field(
+        default="bilinear", kw_only=True
+    )
     source: str | tuple[str, ...] | None = field(default=None, kw_only=True)
     default_source = "image"
     modalities = ("image", "video")
@@ -393,7 +498,11 @@ class Resize(Op):
 
     def __post_init__(self) -> None:
         self._validate_keys()
-        size = int(self.size) if isinstance(self.size, int) else tuple(int(s) for s in self.size)
+        size = (
+            int(self.size)
+            if isinstance(self.size, int)
+            else tuple(int(s) for s in self.size)
+        )
         if isinstance(size, tuple) and len(size) == 1:
             size = size[0]
         if not isinstance(size, int) and len(size) != 2:
@@ -401,7 +510,9 @@ class Resize(Op):
         if min(size if isinstance(size, tuple) else (size,)) < 1:
             raise ValueError(f"Resize size must be positive, got {self.size!r}")
         object.__setattr__(self, "size", size)
-        modes = _normalize_interpolation(self.interpolation, self.sources, allowed=_VALID_INTERP)
+        modes = _normalize_interpolation(
+            self.interpolation, self.sources, allowed=_VALID_INTERP
+        )
         object.__setattr__(self, "_interp_modes", modes)
 
     def interpolation_for(self, key: str | None = None, idx: int = 0) -> str:
@@ -423,18 +534,26 @@ class Resize(Op):
         import torch
         import torch.nn.functional as F
 
-        mode = interpolation if interpolation is not None else self.interpolation_for(key)
+        mode = (
+            interpolation if interpolation is not None else self.interpolation_for(key)
+        )
         out_h, out_w = self._target(x.shape[-2], x.shape[-1])
 
         if mode == "nearest":
             h_in, w_in = x.shape[-2], x.shape[-1]
             ys = (
-                torch.floor((torch.arange(out_h, device=x.device, dtype=torch.float32) + 0.5) * (h_in / out_h))
+                torch.floor(
+                    (torch.arange(out_h, device=x.device, dtype=torch.float32) + 0.5)
+                    * (h_in / out_h)
+                )
                 .long()
                 .clamp(0, h_in - 1)
             )
             xs = (
-                torch.floor((torch.arange(out_w, device=x.device, dtype=torch.float32) + 0.5) * (w_in / out_w))
+                torch.floor(
+                    (torch.arange(out_w, device=x.device, dtype=torch.float32) + 0.5)
+                    * (w_in / out_w)
+                )
                 .long()
                 .clamp(0, w_in - 1)
             )
@@ -445,27 +564,41 @@ class Resize(Op):
         y = t.float().div(255) if not t.is_floating_point() else t.float()
         lead = y.shape[:-3]
         y = y.reshape(-1, *y.shape[-3:])
-        y = F.interpolate(y, size=(out_h, out_w), mode=mode, antialias=True, align_corners=False)
+        y = F.interpolate(
+            y, size=(out_h, out_w), mode=mode, antialias=True, align_corners=False
+        )
         y = y.reshape(*lead, *y.shape[-3:])
         return y[0] if squeeze_ch else y
 
-    def apply_batch_tensor(self, xs, params, origins=None, *, key=None, interpolation=None):
+    def apply_batch_tensor(
+        self, xs, params, origins=None, *, key=None, interpolation=None
+    ):
         if not _is_torch_tensor(xs) or xs.shape[0] == 0:
-            return super().apply_batch_tensor(xs, params, origins=origins, key=key, interpolation=interpolation)
+            return super().apply_batch_tensor(
+                xs, params, origins=origins, key=key, interpolation=interpolation
+            )
         import torch
         import torch.nn.functional as F
 
-        mode = interpolation if interpolation is not None else self.interpolation_for(key)
+        mode = (
+            interpolation if interpolation is not None else self.interpolation_for(key)
+        )
         out_h, out_w = self._target(xs.shape[-2], xs.shape[-1])
         if mode == "nearest":
             h_in, w_in = xs.shape[-2], xs.shape[-1]
             ys = (
-                torch.floor((torch.arange(out_h, device=xs.device, dtype=torch.float32) + 0.5) * (h_in / out_h))
+                torch.floor(
+                    (torch.arange(out_h, device=xs.device, dtype=torch.float32) + 0.5)
+                    * (h_in / out_h)
+                )
                 .long()
                 .clamp(0, h_in - 1)
             )
             xs_idx = (
-                torch.floor((torch.arange(out_w, device=xs.device, dtype=torch.float32) + 0.5) * (w_in / out_w))
+                torch.floor(
+                    (torch.arange(out_w, device=xs.device, dtype=torch.float32) + 0.5)
+                    * (w_in / out_w)
+                )
                 .long()
                 .clamp(0, w_in - 1)
             )
@@ -476,12 +609,18 @@ class Resize(Op):
         y = t.float().div(255) if not t.is_floating_point() else t.float()
         lead = y.shape[:-3]
         y = y.reshape(-1, *y.shape[-3:])
-        y = F.interpolate(y, size=(out_h, out_w), mode=mode, antialias=True, align_corners=False)
+        y = F.interpolate(
+            y, size=(out_h, out_w), mode=mode, antialias=True, align_corners=False
+        )
         y = y.reshape(*lead, *y.shape[-3:])
         return y.squeeze(1) if squeeze_ch else y
 
     def signature(self) -> tuple:
-        interp_sig = self._interp_modes[0] if len(set(self._interp_modes)) == 1 else self._interp_modes
+        interp_sig = (
+            self._interp_modes[0]
+            if len(set(self._interp_modes)) == 1
+            else self._interp_modes
+        )
         base = ("Resize", self.size)
         return base if interp_sig == "bilinear" else (*base, interp_sig)
 
@@ -505,10 +644,14 @@ class Flip(Op):
     def __post_init__(self) -> None:
         self._validate_keys()
 
-    def draw(self, rng: np.random.Generator, shapes: np.ndarray) -> dict[str, np.ndarray]:
+    def draw(
+        self, rng: np.random.Generator, shapes: np.ndarray
+    ) -> dict[str, np.ndarray]:
         return {"flip": rng.random(len(shapes)) < self.p}
 
-    def regions(self, params: dict[str, Any], downstream: Regions, shapes: np.ndarray) -> Regions:
+    def regions(
+        self, params: dict[str, Any], downstream: Regions, shapes: np.ndarray
+    ) -> Regions:
         if downstream.num_boxes == 0:
             return downstream
         s_idx = downstream.sample_ids()
@@ -544,9 +687,13 @@ class Flip(Op):
     def apply(self, x, params, i, origin=None, *, key=None, interpolation=None):
         return x.flip(self.axis) if params["flip"][i] else x
 
-    def apply_batch_tensor(self, xs, params, origins=None, *, key=None, interpolation=None):
+    def apply_batch_tensor(
+        self, xs, params, origins=None, *, key=None, interpolation=None
+    ):
         if not _is_torch_tensor(xs) or xs.shape[0] == 0:
-            return super().apply_batch_tensor(xs, params, origins=origins, key=key, interpolation=interpolation)
+            return super().apply_batch_tensor(
+                xs, params, origins=origins, key=key, interpolation=interpolation
+            )
         import torch
 
         flips = params["flip"]
@@ -554,7 +701,9 @@ class Flip(Op):
             return xs
         if np.all(flips):
             return xs.flip(self.axis)
-        mask = _broadcast_batch_param(flips, xs.ndim, device=xs.device, dtype=torch.bool, name="flip")
+        mask = _broadcast_batch_param(
+            flips, xs.ndim, device=xs.device, dtype=torch.bool, name="flip"
+        )
         return torch.where(mask, xs.flip(self.axis), xs)
 
     def signature(self) -> tuple:

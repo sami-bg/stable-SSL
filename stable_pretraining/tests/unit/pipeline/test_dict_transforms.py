@@ -42,7 +42,10 @@ def test_dict_in_dict_out_flat_and_dotted_paths_do_not_mutate_input():
 
     # Dotted paths over nested dict AND list-indexed views.
     nested = {
-        "views": [{"image": sample["image"].clone()}, {"image": sample["image"].clone()}],
+        "views": [
+            {"image": sample["image"].clone()},
+            {"image": sample["image"].clone()},
+        ],
         "meta": {"img": sample["image"].clone()},
     }
     tf_dot = T.Compose(
@@ -82,14 +85,21 @@ def test_paired_image_mask_depth_shared_keys_and_per_field_interpolation():
     assert set(out["mask"].unique().tolist()).issubset({0, 10, 20, 30, 40, 50, 60})
 
     # Also verify Resize with sequence-form interpolation preserves mask dtype and values.
-    rs = T.Resize((40, 50), source=["image", "mask"], interpolation=["bilinear", "nearest"])
+    rs = T.Resize(
+        (40, 50), source=["image", "mask"], interpolation=["bilinear", "nearest"]
+    )
     out_rs = rs(sample, rng=np.random.default_rng(0))
-    assert out_rs["image"].shape == (3, 40, 50) and out_rs["image"].dtype == torch.float32
+    assert (
+        out_rs["image"].shape == (3, 40, 50) and out_rs["image"].dtype == torch.float32
+    )
     assert out_rs["mask"].shape == (40, 50) and out_rs["mask"].dtype == torch.int64
     assert set(out_rs["mask"].unique().tolist()).issubset({0, 10, 20, 30, 40, 50, 60})
 
     # Regions propagated for image and mask match identically.
-    params = tf.draw(np.random.default_rng(10), {"image": [[100, 120]], "mask": [[100, 120]], "depth": [[100, 120]]})
+    params = tf.draw(
+        np.random.default_rng(10),
+        {"image": [[100, 120]], "mask": [[100, 120]], "depth": [[100, 120]]},
+    )
     r_img = tf.regions(params, source="image")
     r_msk = tf.regions(params, source="mask")
     assert np.array_equal(r_img.boxes, r_msk.boxes)
@@ -107,9 +117,13 @@ def test_3d_volume_shared_crop_and_scalar_normalize():
     assert out["image"].shape == (1, 32, 32, 32) and out["image"].dtype == torch.float32
     assert out["mask"].shape == (32, 32, 32) and out["mask"].dtype == torch.int64
 
-    params = tf_3d.draw(np.random.default_rng(4), {"image": [[48, 56, 40]], "mask": [[48, 56, 40]]})
+    params = tf_3d.draw(
+        np.random.default_rng(4), {"image": [[48, 56, 40]], "mask": [[48, 56, 40]]}
+    )
     sz, sy, sx = params[0]["start"][0]
-    want_vol = (vol[:, sz : sz + 32, sy : sy + 32, sx : sx + 32].float() - (-100.0)) / 240.0
+    want_vol = (
+        vol[:, sz : sz + 32, sy : sy + 32, sx : sx + 32].float() - (-100.0)
+    ) / 240.0
     want_mask = mask[sz : sz + 32, sy : sy + 32, sx : sx + 32]
     assert torch.allclose(out["image"], want_vol, atol=1e-6)
     assert torch.equal(out["mask"], want_mask)
@@ -129,7 +143,9 @@ def _assert_nested_allclose(a, b, atol=1e-5):
     elif isinstance(a, torch.Tensor):
         assert a.shape == b.shape and a.dtype == b.dtype
         if a.is_floating_point():
-            assert torch.allclose(a, b, rtol=0, atol=atol), f"max diff={(a - b).abs().max()}"
+            assert torch.allclose(a, b, rtol=0, atol=atol), (
+                f"max diff={(a - b).abs().max()}"
+            )
         else:
             assert torch.equal(a, b)
     elif isinstance(a, np.ndarray):
@@ -150,21 +166,38 @@ def _pipelines_for_parity():
     )
     paired = T.Compose(
         T.RandomResizedCrop(
-            48, scale=(0.3, 1.0), source=["image", "mask"], interpolation={"image": "bilinear", "mask": "nearest"}
+            48,
+            scale=(0.3, 1.0),
+            source=["image", "mask"],
+            interpolation={"image": "bilinear", "mask": "nearest"},
         ),
         T.Flip(p=0.5, source=["image", "mask"]),
         T.Normalize(source="image"),
     )
-    mv_list = T.MultiView([view, T.Compose(T.RandomResizedCrop(32, scale=(0.1, 0.4)), T.Flip(), T.Normalize())])
+    mv_list = T.MultiView(
+        [
+            view,
+            T.Compose(
+                T.RandomResizedCrop(32, scale=(0.1, 0.4)), T.Flip(), T.Normalize()
+            ),
+        ]
+    )
     mv_named = T.MultiView(
         {
             "global": T.Compose(
                 T.RandomResizedCrop(64, scale=(0.4, 1.0)),
                 T.Flip(p=0.5),
                 T.Normalize(),
-                T.PatchMask(patch_size=16, keep_ratio=0.5, target="patches", mask_target="patch_idx"),
+                T.PatchMask(
+                    patch_size=16,
+                    keep_ratio=0.5,
+                    target="patches",
+                    mask_target="patch_idx",
+                ),
             ),
-            "local": T.Compose(T.RandomResizedCrop(32, scale=(0.1, 0.4)), T.Flip(), T.Normalize()),
+            "local": T.Compose(
+                T.RandomResizedCrop(32, scale=(0.1, 0.4)), T.Flip(), T.Normalize()
+            ),
         }
     )
     rand_comb = T.Compose(
@@ -181,7 +214,9 @@ def _pipelines_for_parity():
     ]
 
 
-@pytest.mark.parametrize("name,tf", _pipelines_for_parity(), ids=lambda x: x if isinstance(x, str) else "")
+@pytest.mark.parametrize(
+    "name,tf", _pipelines_for_parity(), ids=lambda x: x if isinstance(x, str) else ""
+)
 def test_single_sample_call_matches_batched_reference_atol_1e5(name, tf):
     sample = _make_sample(seed=7, h=96, w=128)
     single = tf(sample, rng=np.random.default_rng(1234))
@@ -220,13 +255,21 @@ def test_record_params_writes_clean_params_metadata():
     assert "_params" in out
     rec = out["_params"]
     assert isinstance(rec, list) and len(rec) == 4
-    assert [r["op"] for r in rec] == ["RandomResizedCrop", "Flip", "ColorJitter", "Normalize"]
+    assert [r["op"] for r in rec] == [
+        "RandomResizedCrop",
+        "Flip",
+        "ColorJitter",
+        "Normalize",
+    ]
     assert rec[0]["box"].shape == (4,)
     assert isinstance(rec[1]["flip"], bool)
     assert rec[2]["jitter"].shape == (4,) and "hue" in rec[2]
 
     # MultiView record_params.
-    mv = T.MultiView({"a": T.Compose(T.Flip(p=1.0)), "b": T.Compose(T.CenterCrop(32))}, record_params=True)
+    mv = T.MultiView(
+        {"a": T.Compose(T.Flip(p=1.0)), "b": T.Compose(T.CenterCrop(32))},
+        record_params=True,
+    )
     mv_out = mv(sample, rng=np.random.default_rng(2))
     assert "_params" in mv_out and set(mv_out["_params"].keys()) == {"a", "b"}
     assert mv_out["_params"]["a"][0]["flip"] is True
@@ -243,12 +286,21 @@ def test_color_jitter_hue_matches_torchvision():
         params = {"jitter": np.array([[1.0, 1.0, 1.0, 0.0]]), "hue": np.array([hf])}
         got = op.apply(rgb, params, 0)
         want = adjust_hue(rgb, hf)
-        assert torch.allclose(got, want, atol=1e-4), f"hue={hf}, max diff={(got - want).abs().max()}"
+        assert torch.allclose(got, want, atol=1e-4), (
+            f"hue={hf}, max diff={(got - want).abs().max()}"
+        )
 
 
 def test_fitted_op_scalers_invertible_and_world_model_composition():
     rng = np.random.default_rng(0)
-    ds = [{"action": rng.normal(loc=[2.0, -5.0, 0.5], scale=[0.5, 3.0, 1.2]).astype(np.float32)} for _ in range(128)]
+    ds = [
+        {
+            "action": rng.normal(loc=[2.0, -5.0, 0.5], scale=[0.5, 3.0, 1.2]).astype(
+                np.float32
+            )
+        }
+        for _ in range(128)
+    ]
 
     z = T.ZScoreScaler(source="action")
     with pytest.raises(RuntimeError, match="fitted"):
@@ -279,7 +331,9 @@ def test_fitted_op_scalers_invertible_and_world_model_composition():
     g = torch.Generator().manual_seed(1)
     ep = {
         "pixels": torch.randint(0, 256, (3, 64, 64), generator=g, dtype=torch.uint8),
-        "goal_pixels": torch.randint(0, 256, (3, 64, 64), generator=g, dtype=torch.uint8),
+        "goal_pixels": torch.randint(
+            0, 256, (3, 64, 64), generator=g, dtype=torch.uint8
+        ),
         "action": x_t,
     }
     wm_tf = T.Compose(

@@ -19,7 +19,12 @@ def _to_tensor(value: Any):
 
 
 def _is_audio_mapping(value: Any) -> bool:
-    return isinstance(value, Mapping) and "array" in value and "sample_rate" in value and len(value) == 2
+    return (
+        isinstance(value, Mapping)
+        and "array" in value
+        and "sample_rate" in value
+        and len(value) == 2
+    )
 
 
 def _pad_ragged_axis0(tensors: list, *, pad_value: float | int = 0):
@@ -35,7 +40,9 @@ def _pad_ragged_axis0(tensors: list, *, pad_value: float | int = 0):
     trailing = tuple(first.shape[1:])
     dtype = first.dtype
     device = first.device
-    out = torch.full((len(tensors), max_len, *trailing), pad_value, dtype=dtype, device=device)
+    out = torch.full(
+        (len(tensors), max_len, *trailing), pad_value, dtype=dtype, device=device
+    )
     for i, t in enumerate(tensors):
         t_len = int(t.shape[0])
         if t_len > 0:
@@ -43,7 +50,9 @@ def _pad_ragged_axis0(tensors: list, *, pad_value: float | int = 0):
     return out, lengths
 
 
-def _collate_sequence(values: list[Any], *, pad_value: float | int = 0, force_lengths: bool = False):
+def _collate_sequence(
+    values: list[Any], *, pad_value: float | int = 0, force_lengths: bool = False
+):
     """Collate a sequence of per-sample values for a single field.
 
     Returns ``(collated_value, extra_fields)`` where ``extra_fields`` maps suffix names (e.g. ``"_lengths"``,
@@ -72,13 +81,18 @@ def _collate_sequence(values: list[Any], *, pad_value: float | int = 0, force_le
         return collate_samples(values, pad_value=pad_value), {}
 
     # List/tuple of per-view items (e.g. MultiView list output)
-    if isinstance(first, list) and all(isinstance(v, list) and len(v) == len(first) for v in values):
+    if isinstance(first, list) and all(
+        isinstance(v, list) and len(v) == len(first) for v in values
+    ):
         if len(first) == 0:
             return values, {}
         # Distinguish MultiView (list of dicts/tensors) from variable-length ragged numeric sequences
         elem0 = first[0]
         if isinstance(elem0, (Mapping, torch.Tensor, np.ndarray)):
-            return [collate_values([v[j] for v in values], pad_value=pad_value) for j in range(len(first))], {}
+            return [
+                collate_values([v[j] for v in values], pad_value=pad_value)
+                for j in range(len(first))
+            ], {}
 
     # Tensors or numpy arrays
     converted = [_to_tensor(v) for v in values]
@@ -87,7 +101,9 @@ def _collate_sequence(values: list[Any], *, pad_value: float | int = 0, force_le
         if len(set(shapes)) == 1:
             stacked = torch.stack(converted, dim=0)
             if force_lengths and converted[0].ndim >= 1:
-                lengths = torch.full((len(converted),), int(converted[0].shape[0]), dtype=torch.int64)
+                lengths = torch.full(
+                    (len(converted),), int(converted[0].shape[0]), dtype=torch.int64
+                )
                 return stacked, {"_lengths": lengths}
             return stacked, {}
         # Ragged along axis 0 with matching trailing shape -> right-pad + emit lengths
@@ -101,10 +117,15 @@ def _collate_sequence(values: list[Any], *, pad_value: float | int = 0, force_le
     # Scalar primitives -> 1D tensor
     if all(isinstance(v, (bool, np.bool_)) for v in values):
         return torch.tensor([bool(v) for v in values], dtype=torch.bool), {}
-    if all(isinstance(v, (int, np.integer)) and not isinstance(v, (bool, np.bool_)) for v in values):
+    if all(
+        isinstance(v, (int, np.integer)) and not isinstance(v, (bool, np.bool_))
+        for v in values
+    ):
         return torch.tensor([int(v) for v in values], dtype=torch.int64), {}
     if all(
-        isinstance(v, (int, float, np.integer, np.floating)) and not isinstance(v, (bool, np.bool_)) for v in values
+        isinstance(v, (int, float, np.integer, np.floating))
+        and not isinstance(v, (bool, np.bool_))
+        for v in values
     ):
         return torch.tensor([float(v) for v in values], dtype=torch.float32), {}
 
@@ -147,7 +168,9 @@ def collate_samples(
             batch[k] = vals
             continue
         k_pad = pad_value.get(k, default_pad) if is_pad_map else default_pad
-        collated, extras = _collate_sequence(vals, pad_value=k_pad, force_lengths=(k in ragged_set))
+        collated, extras = _collate_sequence(
+            vals, pad_value=k_pad, force_lengths=(k in ragged_set)
+        )
         batch[k] = collated
         for suffix, extra_val in extras.items():
             extra_key = f"{k}{suffix}"

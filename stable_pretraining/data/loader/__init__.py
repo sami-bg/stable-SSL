@@ -13,7 +13,13 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from .collate import collate_samples, collate_values
-    from .engine import AnalyzeStats, LoaderExplainReport, PlanLoader, build_batch, build_dataset_batch
+    from .engine import (
+        AnalyzeStats,
+        LoaderExplainReport,
+        PlanLoader,
+        build_batch,
+        build_dataset_batch,
+    )
     from .locality import ShardLayout, rank_slot, resolve_shuffle, windowed_epoch_order
     from .mixing import DatasetMixer, MixedLoader, MixerExplainReport, MixerSourceReport
     from .plan import Plan, Planner, Records, fetch, fetch_and_decode
@@ -30,7 +36,13 @@ if TYPE_CHECKING:
         coerce_sampler,
     )
     from .scaling import ShmEstimate, ShmHeadroomWarning, estimate_shm
-    from .shards import ParquetShardStream, ShardSamples, ShardStream, TarShardStream, stream_shards
+    from .shards import (
+        ParquetShardStream,
+        ShardSamples,
+        ShardStream,
+        TarShardStream,
+        stream_shards,
+    )
 
 
 _WHERE = {

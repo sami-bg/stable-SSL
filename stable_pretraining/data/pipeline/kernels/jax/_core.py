@@ -115,7 +115,9 @@ def to_jax_array(x: Any):
     return jnp.asarray(x)
 
 
-def to_jax_batch(obj: Any, *, _preserve_keys: frozenset[str] = frozenset({"_params"})) -> Any:
+def to_jax_batch(
+    obj: Any, *, _preserve_keys: frozenset[str] = frozenset({"_params"})
+) -> Any:
     """Recursively convert tensors and arrays in a batch into ``jax.Array``s.
 
     Preserves plain dict structure, nested ``MultiView`` dicts/lists, and non-array metadata
@@ -144,12 +146,16 @@ def to_jax_batch(obj: Any, *, _preserve_keys: frozenset[str] = frozenset({"_para
     return obj
 
 
-def to_numpy_batch(obj: Any, *, _preserve_keys: frozenset[str] = frozenset({"_params"})) -> Any:
+def to_numpy_batch(
+    obj: Any, *, _preserve_keys: frozenset[str] = frozenset({"_params"})
+) -> Any:
     """Recursively convert ``jax.Array``s in a batch to NumPy (used to cross spawned-worker IPC boundaries)."""
     if is_jax_array(obj):
         return np.asarray(obj)
     if isinstance(obj, Mapping):
-        return {k: (v if k in _preserve_keys else to_numpy_batch(v)) for k, v in obj.items()}
+        return {
+            k: (v if k in _preserve_keys else to_numpy_batch(v)) for k, v in obj.items()
+        }
     if isinstance(obj, list):
         return [to_numpy_batch(v) for v in obj]
     if isinstance(obj, tuple):
@@ -233,9 +239,15 @@ def stateless_randn_jax(shape: tuple[int, ...], seeds, *, dtype=None):
         half = (numel + 1) // 2
         idx = jnp.arange(half, dtype=jnp.uint32) & jnp.uint32(0x7FFFFFFF)
         k1 = seeds_u32 ^ (idx * jnp.uint32(0x9E3779B1))
-        k2 = (seeds_u32 + jnp.uint32(0x7F4A7C15)) ^ ((idx + jnp.uint32(half)) * jnp.uint32(0x85EBCA6B))
-        u1 = (_mix32_jax(k1).astype(jnp.float32) + jnp.float32(0.5)) * jnp.float32(1.0 / 4294967296.0)
-        u2 = (_mix32_jax(k2).astype(jnp.float32) + jnp.float32(0.5)) * jnp.float32(1.0 / 4294967296.0)
+        k2 = (seeds_u32 + jnp.uint32(0x7F4A7C15)) ^ (
+            (idx + jnp.uint32(half)) * jnp.uint32(0x85EBCA6B)
+        )
+        u1 = (_mix32_jax(k1).astype(jnp.float32) + jnp.float32(0.5)) * jnp.float32(
+            1.0 / 4294967296.0
+        )
+        u2 = (_mix32_jax(k2).astype(jnp.float32) + jnp.float32(0.5)) * jnp.float32(
+            1.0 / 4294967296.0
+        )
         r = jnp.sqrt(jnp.float32(-2.0) * jnp.log(u1))
         theta = jnp.float32(2.0 * math.pi) * u2
         z = jnp.concatenate([r * jnp.cos(theta), r * jnp.sin(theta)], axis=0)[:numel]
@@ -249,10 +261,18 @@ def stateless_randn_jax(shape: tuple[int, ...], seeds, *, dtype=None):
     idx = (jnp.arange(half, dtype=jnp.uint32) & jnp.uint32(0x7FFFFFFF))[None, :]
     s = seeds_u32[:, None]
     k1 = s ^ (idx * jnp.uint32(0x9E3779B1))
-    k2 = (s + jnp.uint32(0x7F4A7C15)) ^ ((idx + jnp.uint32(half)) * jnp.uint32(0x85EBCA6B))
-    u1 = (_mix32_jax(k1).astype(jnp.float32) + jnp.float32(0.5)) * jnp.float32(1.0 / 4294967296.0)
-    u2 = (_mix32_jax(k2).astype(jnp.float32) + jnp.float32(0.5)) * jnp.float32(1.0 / 4294967296.0)
+    k2 = (s + jnp.uint32(0x7F4A7C15)) ^ (
+        (idx + jnp.uint32(half)) * jnp.uint32(0x85EBCA6B)
+    )
+    u1 = (_mix32_jax(k1).astype(jnp.float32) + jnp.float32(0.5)) * jnp.float32(
+        1.0 / 4294967296.0
+    )
+    u2 = (_mix32_jax(k2).astype(jnp.float32) + jnp.float32(0.5)) * jnp.float32(
+        1.0 / 4294967296.0
+    )
     r = jnp.sqrt(jnp.float32(-2.0) * jnp.log(u1))
     theta = jnp.float32(2.0 * math.pi) * u2
-    z = jnp.concatenate([r * jnp.cos(theta), r * jnp.sin(theta)], axis=1)[:, :per_sample]
+    z = jnp.concatenate([r * jnp.cos(theta), r * jnp.sin(theta)], axis=1)[
+        :, :per_sample
+    ]
     return z.reshape(shape).astype(out_dtype)

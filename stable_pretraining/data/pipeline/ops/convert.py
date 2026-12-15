@@ -64,16 +64,22 @@ class ToImage(_Conversion):
             if arr.ndim == 2:
                 arr = arr[:, :, None]
             if arr.ndim != 3:
-                raise ValueError(f"ToImage takes an HW or HWC image, got shape {arr.shape}")
+                raise ValueError(
+                    f"ToImage takes an HW or HWC image, got shape {arr.shape}"
+                )
             x = torch.from_numpy(np.array(arr.transpose(2, 0, 1)))
         elif x.ndim == 2:
             x = x.unsqueeze(0)
         return self._scale(x)
 
-    def apply_batch_tensor(self, xs, params, origins=None, *, key=None, interpolation=None):
+    def apply_batch_tensor(
+        self, xs, params, origins=None, *, key=None, interpolation=None
+    ):
         if _is_torch_tensor(xs) and xs.ndim >= 3:
             return self._scale(xs)
-        return super().apply_batch_tensor(xs, params, origins=origins, key=key, interpolation=interpolation)
+        return super().apply_batch_tensor(
+            xs, params, origins=origins, key=key, interpolation=interpolation
+        )
 
     @staticmethod
     def _scale(x):
@@ -109,18 +115,26 @@ class RGB(_Conversion):
         if _is_pil(x):
             return x.convert("RGB")
         if not _is_torch_tensor(x):
-            raise TypeError(f"RGB takes a channels-first tensor or a PIL image, got {type(x).__name__}")
+            raise TypeError(
+                f"RGB takes a channels-first tensor or a PIL image, got {type(x).__name__}"
+            )
         return self._to_three_channels(x)
 
-    def apply_batch_tensor(self, xs, params, origins=None, *, key=None, interpolation=None):
+    def apply_batch_tensor(
+        self, xs, params, origins=None, *, key=None, interpolation=None
+    ):
         if _is_torch_tensor(xs):
             return self._to_three_channels(xs)
-        return super().apply_batch_tensor(xs, params, origins=origins, key=key, interpolation=interpolation)
+        return super().apply_batch_tensor(
+            xs, params, origins=origins, key=key, interpolation=interpolation
+        )
 
     @staticmethod
     def _to_three_channels(x):
         if x.ndim < 3:
-            raise ValueError(f"RGB takes (..., C, H, W) pixels, got shape {tuple(x.shape)}")
+            raise ValueError(
+                f"RGB takes (..., C, H, W) pixels, got shape {tuple(x.shape)}"
+            )
         channels = x.shape[-3]
         if channels == 3:
             return x

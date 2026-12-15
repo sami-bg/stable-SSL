@@ -175,7 +175,9 @@ def _randaugment_kernels(interpret: bool):
             last = tl.max(tl.where(hist > 0, idx, 0), 0)
             top = tl.sum(tl.where(idx == last, hist, 0), 0)
             step = (hw - top) // 255
-            level = tl.minimum(tl.maximum(((cum - hist) + step // 2) // tl.maximum(step, 1), 0), 255)
+            level = tl.minimum(
+                tl.maximum(((cum - hist) + step // 2) // tl.maximum(step, 1), 0), 255
+            )
             tl.store(lut + plane * 256 + idx, tl.where(step != 0, level, idx))
         elif op == 12:
             lo = tl.full([BLOCK], 3.0e38, tl.float32)
@@ -190,7 +192,9 @@ def _randaugment_kernels(interpret: bool):
             its = tl.max(hi, 0)
             flat = its == lo_s
             tl.store(st + plane * 2, tl.where(flat, 0.0, lo_s))
-            tl.store(st + plane * 2 + 1, tl.where(flat, 1.0, (its - lo_s) * (1.0 / bound)))
+            tl.store(
+                st + plane * 2 + 1, tl.where(flat, 1.0, (its - lo_s) * (1.0 / bound))
+            )
         elif op == 8:
             if ch == 0:
                 acc = tl.full([BLOCK], 0.0, tl.float32)
@@ -200,8 +204,12 @@ def _randaugment_kernels(interpret: bool):
                     g0 = tl.load(x + base + cp, mask=cok, other=0).to(tl.float32)
                     gray = g0
                     if C == 3:
-                        g1 = tl.load(x + base + hw + cp, mask=cok, other=0).to(tl.float32)
-                        g2 = tl.load(x + base + 2 * hw + cp, mask=cok, other=0).to(tl.float32)
+                        g1 = tl.load(x + base + hw + cp, mask=cok, other=0).to(
+                            tl.float32
+                        )
+                        g2 = tl.load(x + base + 2 * hw + cp, mask=cok, other=0).to(
+                            tl.float32
+                        )
                         gray = 0.2989 * g0 + 0.587 * g1 + 0.114 * g2
                     if UINT8:
                         gray = tl.floor(gray)
@@ -226,14 +234,22 @@ def _randaugment_kernels(interpret: bool):
         col = p - row * W
         if op == 0:
             for c in tl.static_range(C):
-                tl.store(out + base + c * hw + p, tl.load(x + base + c * hw + p, mask=ok), mask=ok)
+                tl.store(
+                    out + base + c * hw + p,
+                    tl.load(x + base + c * hw + p, mask=ok),
+                    mask=ok,
+                )
         elif (op >= 1) & (op <= 5):
             half_w = (W - 1) * 0.5
             half_h = (H - 1) * 0.5
             xo = col.to(tl.float32) - half_w
             yo = row.to(tl.float32) - half_h
-            ix = tl.load(mb + 2) * xo + tl.load(mb + 3) * yo + (tl.load(mb + 4) + half_w)
-            iy = tl.load(mb + 5) * xo + tl.load(mb + 6) * yo + (tl.load(mb + 7) + half_h)
+            ix = (
+                tl.load(mb + 2) * xo + tl.load(mb + 3) * yo + (tl.load(mb + 4) + half_w)
+            )
+            iy = (
+                tl.load(mb + 5) * xo + tl.load(mb + 6) * yo + (tl.load(mb + 7) + half_h)
+            )
             fx = tl.floor(ix)
             fy = tl.floor(iy)
             dx = ix - fx
@@ -241,8 +257,12 @@ def _randaugment_kernels(interpret: bool):
             if NEAREST:
                 odd_x = fx - 2.0 * tl.floor(fx * 0.5) == 1.0
                 odd_y = fy - 2.0 * tl.floor(fy * 0.5) == 1.0
-                xi = tl.where((dx > 0.5) | ((dx == 0.5) & odd_x), fx + 1.0, fx).to(tl.int32)
-                yi = tl.where((dy > 0.5) | ((dy == 0.5) & odd_y), fy + 1.0, fy).to(tl.int32)
+                xi = tl.where((dx > 0.5) | ((dx == 0.5) & odd_x), fx + 1.0, fx).to(
+                    tl.int32
+                )
+                yi = tl.where((dy > 0.5) | ((dy == 0.5) & odd_y), fy + 1.0, fy).to(
+                    tl.int32
+                )
                 inside = ok & (xi >= 0) & (xi < W) & (yi >= 0) & (yi < H)
             else:
                 x0 = fx.to(tl.int32)
@@ -259,25 +279,43 @@ def _randaugment_kernels(interpret: bool):
                 w01 = dx * (1.0 - dy)
                 w10 = (1.0 - dx) * dy
                 w11 = dx * dy
-                cover = tl.where(in00, w00, 0.0) + tl.where(in01, w01, 0.0) + tl.where(in10, w10, 0.0)
+                cover = (
+                    tl.where(in00, w00, 0.0)
+                    + tl.where(in01, w01, 0.0)
+                    + tl.where(in10, w10, 0.0)
+                )
                 cover = cover + tl.where(in11, w11, 0.0)
             for c in tl.static_range(C):
                 fill = f0 if c == 0 else (f1 if c == 1 else f2)
                 src = x + base + c * hw
                 if NEAREST:
-                    near = tl.load(src + yi * W + xi, mask=inside, other=0).to(tl.float32)
+                    near = tl.load(src + yi * W + xi, mask=inside, other=0).to(
+                        tl.float32
+                    )
                     warped = tl.where(inside, near, fill)
                 else:
                     v00 = tl.load(src + y0 * W + x0, mask=in00, other=0).to(tl.float32)
-                    v01 = tl.load(src + y0 * W + x0 + 1, mask=in01, other=0).to(tl.float32)
-                    v10 = tl.load(src + (y0 + 1) * W + x0, mask=in10, other=0).to(tl.float32)
-                    v11 = tl.load(src + (y0 + 1) * W + x0 + 1, mask=in11, other=0).to(tl.float32)
+                    v01 = tl.load(src + y0 * W + x0 + 1, mask=in01, other=0).to(
+                        tl.float32
+                    )
+                    v10 = tl.load(src + (y0 + 1) * W + x0, mask=in10, other=0).to(
+                        tl.float32
+                    )
+                    v11 = tl.load(src + (y0 + 1) * W + x0 + 1, mask=in11, other=0).to(
+                        tl.float32
+                    )
                     mix = v00 * w00 + v01 * w01 + v10 * w10 + v11 * w11
                     away = mix - fill
-                    warped = tl.where(cover < 0.5, fill + cover * away, mix - away * (1.0 - cover))
+                    warped = tl.where(
+                        cover < 0.5, fill + cover * away, mix - away * (1.0 - cover)
+                    )
                 if UINT8:
-                    warped = tl.minimum(tl.maximum((warped + 12582912.0) - 12582912.0, 0.0), 255.0)
-                tl.store(out + base + c * hw + p, warped.to(out.dtype.element_ty), mask=ok)
+                    warped = tl.minimum(
+                        tl.maximum((warped + 12582912.0) - 12582912.0, 0.0), 255.0
+                    )
+                tl.store(
+                    out + base + c * hw + p, warped.to(out.dtype.element_ty), mask=ok
+                )
         elif op == 9:
             interior = ok & (row >= 1) & (row < H - 1) & (col >= 1) & (col < W - 1)
             for c in tl.static_range(C):
@@ -285,33 +323,55 @@ def _randaugment_kernels(interpret: bool):
                 centre = tl.load(chan + p, mask=ok, other=0).to(tl.float32)
                 total = centre * 0.0
                 for step in tl.static_range(-1, 2):
-                    line = tl.load(chan + p + step * W - 1, mask=interior, other=0).to(tl.float32)
-                    line = line + tl.load(chan + p + step * W, mask=interior, other=0).to(tl.float32)
-                    line = line + tl.load(chan + p + step * W + 1, mask=interior, other=0).to(tl.float32)
+                    line = tl.load(chan + p + step * W - 1, mask=interior, other=0).to(
+                        tl.float32
+                    )
+                    line = line + tl.load(
+                        chan + p + step * W, mask=interior, other=0
+                    ).to(tl.float32)
+                    line = line + tl.load(
+                        chan + p + step * W + 1, mask=interior, other=0
+                    ).to(tl.float32)
                     total = total + line
                 blur = (total + centre * 4.0) * (1.0 / 13.0)
                 if UINT8:
                     blur = (blur + 12582912.0) - 12582912.0
                 diff = centre - blur
                 sharp = tl.where(f < 0.5, blur + f * diff, centre - diff * (1.0 - f))
-                sharp = tl.where(interior, tl.minimum(tl.maximum(sharp, 0.0), bound), centre)
-                tl.store(out + base + c * hw + p, sharp.to(out.dtype.element_ty), mask=ok)
+                sharp = tl.where(
+                    interior, tl.minimum(tl.maximum(sharp, 0.0), bound), centre
+                )
+                tl.store(
+                    out + base + c * hw + p, sharp.to(out.dtype.element_ty), mask=ok
+                )
         elif op == 12:
             for c in tl.static_range(C):
                 low = tl.load(st + (b * C + c) * 2)
                 scale = tl.load(st + (b * C + c) * 2 + 1)
                 pix = tl.load(x + base + c * hw + p, mask=ok, other=0).to(tl.float32)
-                stretched = tl.minimum(tl.maximum(tl.math.div_rn(pix - low, scale), 0.0), bound)
-                tl.store(out + base + c * hw + p, stretched.to(out.dtype.element_ty), mask=ok)
+                stretched = tl.minimum(
+                    tl.maximum(tl.math.div_rn(pix - low, scale), 0.0), bound
+                )
+                tl.store(
+                    out + base + c * hw + p, stretched.to(out.dtype.element_ty), mask=ok
+                )
         elif op == 13:
             for c in tl.static_range(C):
                 raw = tl.load(x + base + c * hw + p, mask=ok, other=0)
                 level = raw.to(tl.int32) if UINT8 else (raw * 255.999).to(tl.int32)
                 mapped = tl.load(lut + (b * C + c) * 256 + level, mask=ok, other=0)
                 if UINT8:
-                    tl.store(out + base + c * hw + p, mapped.to(out.dtype.element_ty), mask=ok)
+                    tl.store(
+                        out + base + c * hw + p,
+                        mapped.to(out.dtype.element_ty),
+                        mask=ok,
+                    )
                 else:
-                    tl.store(out + base + c * hw + p, tl.math.div_rn(mapped.to(tl.float32), 255.0), mask=ok)
+                    tl.store(
+                        out + base + c * hw + p,
+                        tl.math.div_rn(mapped.to(tl.float32), 255.0),
+                        mask=ok,
+                    )
         else:
             red = tl.load(x + base + p, mask=ok, other=0).to(tl.float32)
             gray = red
@@ -321,7 +381,9 @@ def _randaugment_kernels(interpret: bool):
                 gray = 0.2989 * red + 0.587 * green + 0.114 * blue
             if UINT8:
                 gray = tl.floor(gray)
-            target = tl.where(op == 7, gray, tl.where(op == 8, tl.load(st + b * C * 2), 0.0))
+            target = tl.where(
+                op == 7, gray, tl.where(op == 8, tl.load(st + b * C * 2), 0.0)
+            )
             for c in tl.static_range(C):
                 val = tl.load(x + base + c * hw + p, mask=ok, other=0)
                 y = val.to(tl.float32)
@@ -330,10 +392,15 @@ def _randaugment_kernels(interpret: bool):
                     post = (val.to(tl.int32) & keep).to(tl.float32)
                     sol = tl.where(y >= threshold * bound, 255.0 - y, y)
                 else:
-                    post = tl.minimum(tl.maximum(tl.floor(y * levels), 0.0), levels - 1.0) / levels
+                    post = (
+                        tl.minimum(tl.maximum(tl.floor(y * levels), 0.0), levels - 1.0)
+                        / levels
+                    )
                     sol = tl.where(y >= threshold * bound, 1.0 - y, y)
                 colour = tl.where(op <= 8, blend, tl.where(op == 10, post, sol))
-                tl.store(out + base + c * hw + p, colour.to(out.dtype.element_ty), mask=ok)
+                tl.store(
+                    out + base + c * hw + p, colour.to(out.dtype.element_ty), mask=ok
+                )
 
     return stats_kernel, apply_kernel
 
@@ -357,7 +424,10 @@ def randaugment(x, meta, ops, interpolation: str, fill, bits: int, threshold: fl
     uint8 = x.dtype == torch.uint8
     stats, apply = _randaugment_kernels(_interpreting())
     bound = 255.0 if uint8 else 1.0
-    fills = [*(np.broadcast_to(np.asarray(fill, np.float64), (c,)) * bound).tolist(), *[0.0] * (3 - c)]
+    fills = [
+        *(np.broadcast_to(np.asarray(fill, np.float64), (c,)) * bound).tolist(),
+        *[0.0] * (3 - c),
+    ]
     keep = ((1 << bits) - 1) << (8 - bits) if bits < 8 else 255
     lut = torch.empty((b * c, 256), dtype=torch.int32, device=x.device)
     st = torch.empty((b * c, 2), dtype=torch.float32, device=x.device)
@@ -405,7 +475,9 @@ def _permute_kernel(interpret: bool):
         h = (h ^ (h >> 13)) * m2
         h = h ^ (h >> 16)
         u = tl.where(j < C, (h.to(tl.float32) + 0.5) * (1.0 / 4294967296.0), 2.0)
-        first = (u[None, :] < u[:, None]) | ((u[None, :] == u[:, None]) & (j[None, :] < j[:, None]))
+        first = (u[None, :] < u[:, None]) | (
+            (u[None, :] == u[:, None]) & (j[None, :] < j[:, None])
+        )
         rank = tl.sum(first.to(tl.int32), 1)
         for oc in tl.static_range(C):
             src = tl.sum(tl.where((rank == oc) & (j < C), j, 0), 0)
@@ -488,7 +560,11 @@ def _warp_kernel(interpret: bool):
             w01 = dx * (1.0 - dy)
             w10 = (1.0 - dx) * dy
             w11 = dx * dy
-            cover = tl.where(in00, w00, 0.0) + tl.where(in01, w01, 0.0) + tl.where(in10, w10, 0.0)
+            cover = (
+                tl.where(in00, w00, 0.0)
+                + tl.where(in01, w01, 0.0)
+                + tl.where(in10, w10, 0.0)
+            )
             cover = cover + tl.where(in11, w11, 0.0)
             off = y0 * sh + x0 * sw
         src = x + b.to(tl.int64) * sb
@@ -497,7 +573,9 @@ def _warp_kernel(interpret: bool):
             pad = tl.load(fill + c * FS) * bound
             tap = src + c * sc
             if NEAREST:
-                val = tl.where(inside, tl.load(tap + off, mask=inside, other=0).to(tl.float32), pad)
+                val = tl.where(
+                    inside, tl.load(tap + off, mask=inside, other=0).to(tl.float32), pad
+                )
             else:
                 v00 = tl.load(tap + off, mask=in00, other=0).to(tl.float32)
                 v01 = tl.load(tap + off + sw, mask=in01, other=0).to(tl.float32)
@@ -505,9 +583,13 @@ def _warp_kernel(interpret: bool):
                 v11 = tl.load(tap + off + sh + sw, mask=in11, other=0).to(tl.float32)
                 mix = v00 * w00 + v01 * w01 + v10 * w10 + v11 * w11
                 away = mix - pad
-                val = tl.where(cover < 0.5, pad + cover * away, mix - away * (1.0 - cover))
+                val = tl.where(
+                    cover < 0.5, pad + cover * away, mix - away * (1.0 - cover)
+                )
             if ROUND:
-                val = tl.minimum(tl.maximum((val + 12582912.0) - 12582912.0, 0.0), 255.0)
+                val = tl.minimum(
+                    tl.maximum((val + 12582912.0) - 12582912.0, 0.0), 255.0
+                )
             tl.store(dst + c * hw + p, val.to(out.dtype.element_ty), mask=ok)
 
     return warp_kernel

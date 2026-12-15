@@ -55,14 +55,19 @@ class Node:
 
     def bound_to(self, col: str) -> Node:
         """This tree with every op that has no ``source`` bound to ``col`` (ops that name one are untouched)."""
-        return self.map_ops(lambda op: op.bind_source(col) if hasattr(op, "bind_source") else op)
+        return self.map_ops(
+            lambda op: op.bind_source(col) if hasattr(op, "bind_source") else op
+        )
 
     def keeps_origin(self) -> bool:
         """True if every path through this node leaves a crop origin valid (it preserves origins or is pointwise)."""
         kids = self.children()
         if kids:
             return all(k.keeps_origin() for k in kids)
-        return bool(getattr(self, "preserves_origin", False) or getattr(self, "pointwise", False))
+        return bool(
+            getattr(self, "preserves_origin", False)
+            or getattr(self, "pointwise", False)
+        )
 
     def _region_step(self, source: str | None) -> bool | None:
         """One step of ``Compose.can_accept_region``: ``True``/``False`` decides it, ``None`` keeps scanning."""
@@ -114,7 +119,11 @@ def node_of(transform: Any) -> Any:
     """Return the ``Node`` behind ``transform`` (a ``CompiledPipeline`` unwraps to the node it compiled); anything
     else (e.g. a plain callable) is returned unchanged.
     """
-    return transform if isinstance(transform, Node) else getattr(transform, "transform", transform)
+    return (
+        transform
+        if isinstance(transform, Node)
+        else getattr(transform, "transform", transform)
+    )
 
 
 def _external_origin(fn: Any) -> str | None:
@@ -170,19 +179,31 @@ def first_ops_by_key(transform: Any, value: Mapping[str, Any]) -> dict[str, Any]
             for src in node.sources:
                 if has_path(value, src):
                     prev = op_by_key.get(src)
-                    if prev is None or (isinstance(prev, FittedOp) and not isinstance(node, FittedOp)):
+                    if prev is None or (
+                        isinstance(prev, FittedOp) and not isinstance(node, FittedOp)
+                    ):
                         op_by_key[src] = node
     return op_by_key
 
 
-def shapes_from_sample(transform: Any, sample: Mapping[str, Any]) -> dict[str, np.ndarray]:
+def shapes_from_sample(
+    transform: Any, sample: Mapping[str, Any]
+) -> dict[str, np.ndarray]:
     """Infer ``(1, ndim)`` spatial/temporal shapes for every external source key read by ``transform``."""
-    return {k: op._sample_shape(get_path(sample, k), key=k) for k, op in first_ops_by_key(transform, sample).items()}
+    return {
+        k: op._sample_shape(get_path(sample, k), key=k)
+        for k, op in first_ops_by_key(transform, sample).items()
+    }
 
 
-def shapes_from_batch(transform: Any, batch: Mapping[str, Any]) -> dict[str, np.ndarray]:
+def shapes_from_batch(
+    transform: Any, batch: Mapping[str, Any]
+) -> dict[str, np.ndarray]:
     """Infer ``(B, ndim)`` spatial/temporal shapes for every external source key in a batched tensor dict."""
-    return {k: op._batch_shapes(get_path(batch, k), key=k) for k, op in first_ops_by_key(transform, batch).items()}
+    return {
+        k: op._batch_shapes(get_path(batch, k), key=k)
+        for k, op in first_ops_by_key(transform, batch).items()
+    }
 
 
 def batch_size_of(batch: Mapping[str, Any]) -> int:
@@ -223,7 +244,9 @@ def stack_batch_outputs(items: list[Any]) -> Any:
         import torch
 
         if isinstance(first, torch.Tensor):
-            if all(isinstance(it, torch.Tensor) and it.shape == first.shape for it in items):
+            if all(
+                isinstance(it, torch.Tensor) and it.shape == first.shape for it in items
+            ):
                 return torch.stack(items, dim=0)
             return items
     if isinstance(first, np.ndarray):
@@ -243,7 +266,11 @@ def take_rows(value: Any, rows: np.ndarray, n: int) -> Any:
     if isinstance(value, Mapping):
         return {k: take_rows(v, rows, n) for k, v in value.items()}
     if isinstance(value, torch.Tensor):
-        return value[torch.as_tensor(rows, device=value.device)] if value.ndim and value.shape[0] == n else value
+        return (
+            value[torch.as_tensor(rows, device=value.device)]
+            if value.ndim and value.shape[0] == n
+            else value
+        )
     if isinstance(value, np.ndarray):
         return value[rows] if value.ndim and value.shape[0] == n else value
     if isinstance(value, (list, tuple)):
@@ -280,7 +307,9 @@ def merge_rows(n: int, parts: Sequence[tuple[np.ndarray, Any]]) -> Any:
         dtype = values[0].dtype
         for v in values[1:]:
             dtype = torch.promote_types(dtype, v.dtype)
-        out = torch.empty((n, *values[0].shape[1:]), dtype=dtype, device=values[0].device)
+        out = torch.empty(
+            (n, *values[0].shape[1:]), dtype=dtype, device=values[0].device
+        )
         for rows, v in parts:
             out[torch.as_tensor(rows, device=out.device)] = v.to(dtype)
         return out
@@ -305,7 +334,11 @@ class Combinator(Node):
 
     def _raw_sample_shape(self, sample: Any) -> np.ndarray:
         head = self._head_op()
-        return head._sample_shape(sample) if head is not None else spatial_shape_of(sample, 2)
+        return (
+            head._sample_shape(sample)
+            if head is not None
+            else spatial_shape_of(sample, 2)
+        )
 
     def _raw_batch_shapes(self, xs: Any) -> np.ndarray:
         head = self._head_op()
@@ -316,7 +349,9 @@ class Combinator(Node):
             return np.broadcast_to(np.array(sp, dtype=np.int64), (len(xs), 2)).copy()
         return np.concatenate([spatial_shape_of(x, 2) for x in xs], axis=0)
 
-    def _apply_batch_dict(self, xs: Mapping[str, Any], params: Any, n: int, rec: bool) -> dict[str, Any]:
+    def _apply_batch_dict(
+        self, xs: Mapping[str, Any], params: Any, n: int, rec: bool
+    ) -> dict[str, Any]:
         raise NotImplementedError
 
     def _apply_batch_tensor(self, xs: Any, params: Any) -> Any:
@@ -340,7 +375,11 @@ class Combinator(Node):
         check_fusion_breaks_once(self)
         if isinstance(sample, Mapping):
             reject_batched_sample(self, sample, tuple(first_ops_by_key(self, sample)))
-        shapes = shapes_from_sample(self, sample) if isinstance(sample, Mapping) else self._raw_sample_shape(sample)
+        shapes = (
+            shapes_from_sample(self, sample)
+            if isinstance(sample, Mapping)
+            else self._raw_sample_shape(sample)
+        )
         params = self.draw(rng, shapes)  # type: ignore[attr-defined]
         return self.apply(sample, params, 0, record_params=record_params)  # type: ignore[attr-defined]
 
@@ -376,7 +415,11 @@ class Combinator(Node):
                     i,
                     origin=None
                     if origins is None
-                    else (origins[i] if not isinstance(origins, Mapping) else {k: v[i] for k, v in origins.items()}),
+                    else (
+                        origins[i]
+                        if not isinstance(origins, Mapping)
+                        else {k: v[i] for k, v in origins.items()}
+                    ),
                     record_params=rec,
                 )
                 for i in range(n)
@@ -391,7 +434,13 @@ class Combinator(Node):
             if out is not NotImplemented:
                 return out
         items = [
-            self.apply(x, params, i, origin=None if origins is None else origins[i], record_params=rec)  # type: ignore[attr-defined]
+            self.apply(
+                x,
+                params,
+                i,
+                origin=None if origins is None else origins[i],
+                record_params=rec,
+            )  # type: ignore[attr-defined]
             for i, x in enumerate(xs)
         ]
         return stack_batch_outputs(items)

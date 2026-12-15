@@ -34,11 +34,17 @@ class Regions:
         boxes = np.asarray(self.boxes, dtype=np.int64)
         offsets = np.asarray(self.offsets, dtype=np.int64)
         if boxes.ndim != 2 or boxes.shape[1] == 0 or boxes.shape[1] % 2 != 0:
-            raise ValueError(f"boxes must have shape (M, 2 * ndim) with ndim >= 1, got {boxes.shape}")
+            raise ValueError(
+                f"boxes must have shape (M, 2 * ndim) with ndim >= 1, got {boxes.shape}"
+            )
         if offsets.ndim != 1 or len(offsets) < 1:
-            raise ValueError(f"offsets must be 1D with length N + 1 >= 1, got {offsets.shape}")
+            raise ValueError(
+                f"offsets must be 1D with length N + 1 >= 1, got {offsets.shape}"
+            )
         if offsets[0] != 0 or offsets[-1] != len(boxes) or np.any(np.diff(offsets) < 0):
-            raise ValueError("offsets must start at 0, be non-decreasing, and end at len(boxes)")
+            raise ValueError(
+                "offsets must start at 0, be non-decreasing, and end at len(boxes)"
+            )
         if self.kind not in _VALID_KINDS:
             raise ValueError(f"kind must be one of {_VALID_KINDS}, got {self.kind!r}")
         object.__setattr__(self, "boxes", boxes)
@@ -100,7 +106,9 @@ class Regions:
         """Clip every box to its sample's ``[0, shapes[i]]`` bounds."""
         shapes = np.atleast_2d(np.asarray(shapes, dtype=np.int64))
         if len(shapes) != len(self):
-            raise ValueError(f"shapes length {len(shapes)} does not match {len(self)} samples")
+            raise ValueError(
+                f"shapes length {len(shapes)} does not match {len(self)} samples"
+            )
         if self.num_boxes == 0:
             return self
         nd = self.ndim
@@ -113,7 +121,9 @@ class Regions:
         """Shift every box of sample ``i`` by ``origins[i]``."""
         origins = np.atleast_2d(np.asarray(origins, dtype=np.int64))
         if len(origins) != len(self):
-            raise ValueError(f"origins length {len(origins)} does not match {len(self)} samples")
+            raise ValueError(
+                f"origins length {len(origins)} does not match {len(self)} samples"
+            )
         if self.num_boxes == 0:
             return self
         shift = np.tile(origins[self.sample_ids()], 2)
@@ -136,7 +146,9 @@ class Regions:
         return Regions(boxes, offsets, kind=kind)
 
     @staticmethod
-    def from_lists(box_lists: Sequence[np.ndarray], ndim: int, kind: RegionKind = "union") -> Regions:
+    def from_lists(
+        box_lists: Sequence[np.ndarray], ndim: int, kind: RegionKind = "union"
+    ) -> Regions:
         """Build CSR ``Regions`` from a sequence of ``(K_i, 2 * ndim)`` arrays."""
         arrays = []
         counts = np.empty(len(box_lists), dtype=np.int64)
@@ -151,7 +163,11 @@ class Regions:
         offsets = np.empty(len(box_lists) + 1, dtype=np.int64)
         offsets[0] = 0
         np.cumsum(counts, out=offsets[1:])
-        boxes = np.concatenate(arrays, axis=0) if arrays else np.zeros((0, 2 * ndim), dtype=np.int64)
+        boxes = (
+            np.concatenate(arrays, axis=0)
+            if arrays
+            else np.zeros((0, 2 * ndim), dtype=np.int64)
+        )
         return Regions(boxes, offsets, kind=kind)
 
     @staticmethod
@@ -165,7 +181,9 @@ class Regions:
         nd = regions_list[0].ndim
         for r in regions_list[1:]:
             if len(r) != n or r.ndim != nd:
-                raise ValueError("All Regions in union must share sample count and ndim")
+                raise ValueError(
+                    "All Regions in union must share sample count and ndim"
+                )
 
         # Vectorized scatter by (sample, branch) order without per-sample Python loops.
         counts_nv = np.stack([r.counts() for r in regions_list], axis=1)  # (N, V)
@@ -180,21 +198,27 @@ class Regions:
         branch_starts = np.empty_like(counts_nv)
         branch_starts[:, 0] = offsets[:-1]
         if counts_nv.shape[1] > 1:
-            branch_starts[:, 1:] = offsets[:-1, None] + np.cumsum(counts_nv[:, :-1], axis=1)
+            branch_starts[:, 1:] = offsets[:-1, None] + np.cumsum(
+                counts_nv[:, :-1], axis=1
+            )
 
         out = np.empty((total, 2 * nd), dtype=np.int64)
         for v, r in enumerate(regions_list):
             if r.num_boxes == 0:
                 continue
             s_idx = r.sample_ids()
-            local_pos = np.arange(r.num_boxes, dtype=np.int64) - np.repeat(r.offsets[:-1], counts_nv[:, v])
+            local_pos = np.arange(r.num_boxes, dtype=np.int64) - np.repeat(
+                r.offsets[:-1], counts_nv[:, v]
+            )
             dst = branch_starts[s_idx, v] + local_pos
             out[dst] = r.boxes
 
         return Regions(out, offsets, kind="union")
 
     @staticmethod
-    def select(mask: np.ndarray, true_regions: Regions, false_regions: Regions) -> Regions:
+    def select(
+        mask: np.ndarray, true_regions: Regions, false_regions: Regions
+    ) -> Regions:
         """Per-sample selection between ``true_regions`` (where mask[i] is True) and ``false_regions``."""
         mask = np.asarray(mask, dtype=bool)
         return Regions.choose(mask.astype(np.int64), [false_regions, true_regions])
@@ -238,7 +262,10 @@ class Regions:
             if not np.any(keep):
                 continue
             kept_s = s_idx[keep]
-            local_pos = (np.arange(b.num_boxes, dtype=np.int64) - np.repeat(b.offsets[:-1], b.counts()))[keep]
+            local_pos = (
+                np.arange(b.num_boxes, dtype=np.int64)
+                - np.repeat(b.offsets[:-1], b.counts())
+            )[keep]
             dst = offsets[kept_s] + local_pos
             out[dst] = b.boxes[keep]
 
@@ -267,8 +294,12 @@ def token_footprints(
     crop_boxes = np.atleast_2d(np.asarray(crop_boxes, dtype=np.float64))
     patch_idx = np.atleast_2d(np.asarray(patch_idx, dtype=np.int64))
     shapes = np.atleast_2d(np.asarray(shapes, dtype=np.int64))
-    out_h, out_w = (out_size, out_size) if isinstance(out_size, int) else tuple(out_size)
-    ph, pw = (patch_size, patch_size) if isinstance(patch_size, int) else tuple(patch_size)
+    out_h, out_w = (
+        (out_size, out_size) if isinstance(out_size, int) else tuple(out_size)
+    )
+    ph, pw = (
+        (patch_size, patch_size) if isinstance(patch_size, int) else tuple(patch_size)
+    )
     n, s = patch_idx.shape
     gw = out_w // pw
 
@@ -296,6 +327,8 @@ def token_footprints(
     hi_y = np.clip(np.floor(fy1 - 0.5).astype(np.int64) + 3, lo_y, h_lim)
     hi_x = np.clip(np.floor(fx1 - 0.5).astype(np.int64) + 3, lo_x, w_lim)
 
-    boxes = np.stack([lo_y, lo_x, hi_y, hi_x], axis=-1).reshape(n * s, 4).astype(np.int64)
+    boxes = (
+        np.stack([lo_y, lo_x, hi_y, hi_x], axis=-1).reshape(n * s, 4).astype(np.int64)
+    )
     offsets = np.arange(0, (n + 1) * s, s, dtype=np.int64)
     return Regions(boxes, offsets, kind="sparse_patches")

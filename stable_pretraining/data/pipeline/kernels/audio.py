@@ -17,7 +17,14 @@ from typing import Any
 import numpy as np
 
 from .._paths import get_path, set_path
-from ..audio import FreqMask, LogMelSpectrogram, PolarityInvert, RandomGain, TimeMask, compute_log_mel_spectrogram
+from ..audio import (
+    FreqMask,
+    LogMelSpectrogram,
+    PolarityInvert,
+    RandomGain,
+    TimeMask,
+    compute_log_mel_spectrogram,
+)
 from ..ops import Op
 from ..timeseries import RandomScale, _apply_band_mask, _resolve_time_axis
 from ._compile import maybe_compile
@@ -32,7 +39,9 @@ def _batch_gain_polarity_kernel(xs, scale_t):
 def _batch_spec_mask_kernel(xs, mask_t, mask_value: float):
     import torch
 
-    return torch.where(mask_t, torch.tensor(mask_value, dtype=xs.dtype, device=xs.device), xs)
+    return torch.where(
+        mask_t, torch.tensor(mask_value, dtype=xs.dtype, device=xs.device), xs
+    )
 
 
 def _run_audio_op_tensor_fast(
@@ -53,8 +62,14 @@ def _run_audio_op_tensor_fast(
         gains = p["gain"]
         if not np.any(gains != 1.0):
             return y
-        gt = torch.as_tensor(gains, dtype=y.dtype, device=device).view(y.shape[0], *([1] * (y.ndim - 1)))
-        fn = maybe_compile(_batch_gain_polarity_kernel, ("gain", dev_tag, y.ndim), use_compile=use_compile)
+        gt = torch.as_tensor(gains, dtype=y.dtype, device=device).view(
+            y.shape[0], *([1] * (y.ndim - 1))
+        )
+        fn = maybe_compile(
+            _batch_gain_polarity_kernel,
+            ("gain", dev_tag, y.ndim),
+            use_compile=use_compile,
+        )
         return fn(y, gt)
 
     if isinstance(op, PolarityInvert):
@@ -65,14 +80,26 @@ def _run_audio_op_tensor_fast(
             return -xs
         sign = np.where(inv, -1.0, 1.0).astype(np.float32)
         if xs.is_floating_point():
-            st = torch.as_tensor(sign, dtype=xs.dtype, device=device).view(xs.shape[0], *([1] * (xs.ndim - 1)))
-            fn = maybe_compile(_batch_gain_polarity_kernel, ("pol", dev_tag, xs.ndim), use_compile=use_compile)
+            st = torch.as_tensor(sign, dtype=xs.dtype, device=device).view(
+                xs.shape[0], *([1] * (xs.ndim - 1))
+            )
+            fn = maybe_compile(
+                _batch_gain_polarity_kernel,
+                ("pol", dev_tag, xs.ndim),
+                use_compile=use_compile,
+            )
             return fn(xs, st)
-        mask = torch.as_tensor(inv, dtype=torch.bool, device=device).view(xs.shape[0], *([1] * (xs.ndim - 1)))
+        mask = torch.as_tensor(inv, dtype=torch.bool, device=device).view(
+            xs.shape[0], *([1] * (xs.ndim - 1))
+        )
         return torch.where(mask, -xs, xs)
 
     if isinstance(op, LogMelSpectrogram):
-        assert op.hop_length is not None and op.win_length is not None and op.f_max is not None
+        assert (
+            op.hop_length is not None
+            and op.win_length is not None
+            and op.f_max is not None
+        )
         return compute_log_mel_spectrogram(
             xs,
             sample_rate=op.sample_rate,
@@ -93,9 +120,13 @@ def _run_audio_op_tensor_fast(
 
     if isinstance(op, TimeMask):
         batch_t_ax = _resolve_time_axis(xs.ndim, op.time_axis, batched=True)
-        starts, widths = op._resolve_spans(p["u_width"], p["u_start"], xs.shape[batch_t_ax])
+        starts, widths = op._resolve_spans(
+            p["u_width"], p["u_start"], xs.shape[batch_t_ax]
+        )
         if not use_compile:
-            return _apply_band_mask(xs, starts, widths, p["apply"], batch_t_ax, op.mask_value)
+            return _apply_band_mask(
+                xs, starts, widths, p["apply"], batch_t_ax, op.mask_value
+            )
         if not np.any(p["apply"]):
             return xs
         L = xs.shape[batch_t_ax]
@@ -108,14 +139,22 @@ def _run_audio_op_tensor_fast(
         sh = [1] * xs.ndim
         sh[0] = b
         sh[batch_t_ax] = L
-        fn = maybe_compile(_batch_spec_mask_kernel, ("tmask", dev_tag, xs.ndim, batch_t_ax), use_compile=True)
+        fn = maybe_compile(
+            _batch_spec_mask_kernel,
+            ("tmask", dev_tag, xs.ndim, batch_t_ax),
+            use_compile=True,
+        )
         return fn(xs, mask.view(*sh), op.mask_value)
 
     if isinstance(op, FreqMask):
         batch_f_ax = _resolve_time_axis(xs.ndim, op.freq_axis, batched=True)
-        starts, widths = op._resolve_spans(p["u_width"], p["u_start"], xs.shape[batch_f_ax])
+        starts, widths = op._resolve_spans(
+            p["u_width"], p["u_start"], xs.shape[batch_f_ax]
+        )
         if not use_compile:
-            return _apply_band_mask(xs, starts, widths, p["apply"], batch_f_ax, op.mask_value)
+            return _apply_band_mask(
+                xs, starts, widths, p["apply"], batch_f_ax, op.mask_value
+            )
         if not np.any(p["apply"]):
             return xs
         L = xs.shape[batch_f_ax]
@@ -128,7 +167,11 @@ def _run_audio_op_tensor_fast(
         sh = [1] * xs.ndim
         sh[0] = b
         sh[batch_f_ax] = L
-        fn = maybe_compile(_batch_spec_mask_kernel, ("fmask", dev_tag, xs.ndim, batch_f_ax), use_compile=True)
+        fn = maybe_compile(
+            _batch_spec_mask_kernel,
+            ("fmask", dev_tag, xs.ndim, batch_f_ax),
+            use_compile=True,
+        )
         return fn(xs, mask.view(*sh), op.mask_value)
 
     return _run_op_tensor_fast(op, xs, p, key=key, use_compile=use_compile)
@@ -151,7 +194,9 @@ def _execute_audio_ops_fused(
     while i < n_ops:
         op = ops[i]
         # Fuse contiguous scalar multiplicative waveform ops (RandomGain, PolarityInvert, scalar RandomScale)
-        if isinstance(op, (RandomGain, PolarityInvert)) or (isinstance(op, RandomScale) and not op.per_channel):
+        if isinstance(op, (RandomGain, PolarityInvert)) or (
+            isinstance(op, RandomScale) and not op.per_channel
+        ):
             combined = np.ones(cur.shape[0], dtype=np.float64)
             needs_float = False
             j = i
@@ -173,9 +218,9 @@ def _execute_audio_ops_fused(
                 cur = cur.float()
             if np.any(combined != 1.0):
                 if cur.is_floating_point():
-                    st = torch.as_tensor(combined.astype(np.float32), dtype=cur.dtype, device=cur.device).view(
-                        cur.shape[0], *([1] * (cur.ndim - 1))
-                    )
+                    st = torch.as_tensor(
+                        combined.astype(np.float32), dtype=cur.dtype, device=cur.device
+                    ).view(cur.shape[0], *([1] * (cur.ndim - 1)))
                     fn = maybe_compile(
                         _batch_gain_polarity_kernel,
                         ("fused_scale", cur.device.type, cur.ndim),
@@ -184,26 +229,40 @@ def _execute_audio_ops_fused(
                     cur = fn(cur, st)
                 else:
                     # Only PolarityInvert on integer tensor
-                    mask = torch.as_tensor(combined < 0.0, dtype=torch.bool, device=cur.device).view(
-                        cur.shape[0], *([1] * (cur.ndim - 1))
-                    )
+                    mask = torch.as_tensor(
+                        combined < 0.0, dtype=torch.bool, device=cur.device
+                    ).view(cur.shape[0], *([1] * (cur.ndim - 1)))
                     cur = torch.where(mask, -cur, cur)
             i = j
             continue
 
-        cur = _run_audio_op_tensor_fast(op, cur, op_params[i], key=key, use_compile=use_compile)
+        cur = _run_audio_op_tensor_fast(
+            op, cur, op_params[i], key=key, use_compile=use_compile
+        )
         i += 1
     return cur
 
 
-def _run_single_stream(ops: tuple[Op, ...], op_params: list[Any], out: dict[str, Any], stream: str, compile: bool):
+def _run_single_stream(
+    ops: tuple[Op, ...],
+    op_params: list[Any],
+    out: dict[str, Any],
+    stream: str,
+    compile: bool,
+):
     """Run ``ops`` on one stream with scalar gain/polarity fusion, or per source/target when they fan out."""
-    if all(len(op.sources) == 1 and op.sources[0] == op.targets[0] == stream for op in ops):
-        wav = _execute_audio_ops_fused(ops, op_params, get_path(out, stream), key=stream, use_compile=compile)
+    if all(
+        len(op.sources) == 1 and op.sources[0] == op.targets[0] == stream for op in ops
+    ):
+        wav = _execute_audio_ops_fused(
+            ops, op_params, get_path(out, stream), key=stream, use_compile=compile
+        )
         return set_path(out, stream, wav)
     for op, p in zip(ops, op_params):
         for src, tgt in zip(op.sources, op.targets):
-            res = _run_audio_op_tensor_fast(op, get_path(out, src), p, key=src, use_compile=compile)
+            res = _run_audio_op_tensor_fast(
+                op, get_path(out, src), p, key=src, use_compile=compile
+            )
             out = set_path(out, tgt, res)
     return out
 
@@ -228,14 +287,22 @@ def waveform_to_mel(
     out = dict(batch)
 
     if pre_ops:
-        out = _run_single_stream(pre_ops, op_params[:mel_idx], out, pre_ops[0].sources[0], compile)
+        out = _run_single_stream(
+            pre_ops, op_params[:mel_idx], out, pre_ops[0].sources[0], compile
+        )
     mel = _run_audio_op_tensor_fast(
-        mel_op, get_path(out, mel_op.sources[0]), op_params[mel_idx], key=mel_op.sources[0], use_compile=compile
+        mel_op,
+        get_path(out, mel_op.sources[0]),
+        op_params[mel_idx],
+        key=mel_op.sources[0],
+        use_compile=compile,
     )
     out = set_path(out, mel_target, mel)
     for op, p in zip(post_ops, op_params[mel_idx + 1 :]):
         for src, tgt in zip(op.sources, op.targets):
-            res = _run_audio_op_tensor_fast(op, get_path(out, src), p, key=src, use_compile=compile)
+            res = _run_audio_op_tensor_fast(
+                op, get_path(out, src), p, key=src, use_compile=compile
+            )
             out = set_path(out, tgt, res)
     return out
 

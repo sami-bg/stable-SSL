@@ -21,7 +21,12 @@ from .profiles import StorageProfile
 from .simulator import DEFAULT_COHORT, Score, SizeModel, Workload, candidates, simulate
 
 
-DEFAULT_SHAPES = {"image": (375, 500), "tiles": (30000, 30000), "volume": (256, 256, 256), "video": (240, 256, 342)}
+DEFAULT_SHAPES = {
+    "image": (375, 500),
+    "tiles": (30000, 30000),
+    "volume": (256, 256, 256),
+    "video": (240, 256, 342),
+}
 
 
 def _human(n: float) -> str:
@@ -57,7 +62,12 @@ class TuningReport:
     @property
     def best(self) -> Score:
         keep = self.derived_score
-        return keep if keep.seconds_per_batch <= self.fastest.seconds_per_batch * (1 + self.switch) else self.fastest
+        return (
+            keep
+            if keep.seconds_per_batch
+            <= self.fastest.seconds_per_batch * (1 + self.switch)
+            else self.fastest
+        )
 
     @property
     def storage(self):
@@ -174,7 +184,9 @@ def auto_tune(
     from ...pipeline.node import coerce_op
     from ...pipeline.random import fold_random_apply
 
-    chain = fold_random_apply(coerce_op(pipeline.transform if hasattr(pipeline, "transform") else pipeline))
+    chain = fold_random_apply(
+        coerce_op(pipeline.transform if hasattr(pipeline, "transform") else pipeline)
+    )
     slides = None
     if modality == "tiles":
         level = (derived.storage.levels or (0,))[0]
@@ -195,5 +207,9 @@ def auto_tune(
         seed=seed,
         slides=slides,
     )
-    scores = simulate(wl, candidates(derived.storage, derived.facts.edge), derived.profile)
-    return TuningReport(derived=derived, scores=tuple(scores), profile=derived.profile, workload=wl)
+    scores = simulate(
+        wl, candidates(derived.storage, derived.facts.edge), derived.profile
+    )
+    return TuningReport(
+        derived=derived, scores=tuple(scores), profile=derived.profile, workload=wl
+    )

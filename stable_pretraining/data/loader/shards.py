@@ -2,13 +2,25 @@
 
 ::
 
-    stream = stream_shards("s3://bucket/train-{000000..000511}.tar", 256, fields={"image": "jpg", "label": "cls"},
-                           transforms=T.Compose(T.RandomResizedCrop(224), T.Normalize()), shuffle="windowed", seed=0)
-    stream = stream_shards("gs://bucket/data/", 256, format="parquet", transforms=..., shuffle="windowed")
-    for batch in stream:                     # the PlanLoader batches: dicts of tensors, the same transforms and fused views
+    stream = stream_shards(
+        "s3://bucket/train-{000000..000511}.tar",
+        256,
+        fields={"image": "jpg", "label": "cls"},
+        transforms=T.Compose(T.RandomResizedCrop(224), T.Normalize()),
+        shuffle="windowed",
+        seed=0,
+    )
+    stream = stream_shards(
+        "gs://bucket/data/", 256, format="parquet", transforms=..., shuffle="windowed"
+    )
+    for batch in (
+        stream
+    ):  # the PlanLoader batches: dicts of tensors, the same transforms and fused views
         ...
-    state = stream.state_dict()              # exact mid-shard resume: stream.load_state_dict(state)
-    write_lance(stream.take(10_000), "subset")      # a bounded piece of the stream as a map-style store
+    state = stream.state_dict()  # exact mid-shard resume: stream.load_state_dict(state)
+    write_lance(
+        stream.take(10_000), "subset"
+    )  # a bounded piece of the stream as a map-style store
 
 A shard is read where the data is: ranged GETs (or a local read), a Parquet shard by the byte ranges of the footer and of
 the row groups the order visits, a plain tar front to back in ``chunk_size`` ranges that skip the members no column
@@ -60,9 +72,20 @@ from stable_pretraining.data.sds import Formatter
 from stable_pretraining.data.sds import FAILED, ErrorPolicy
 from stable_pretraining.data.sds import report as quarantine_report
 from stable_pretraining.data.sds import Features
-from stable_pretraining.data.sds import MiB, ShardFile, ShardResolver, check_digest, detect_format
+from stable_pretraining.data.sds import (
+    MiB,
+    ShardFile,
+    ShardResolver,
+    check_digest,
+    detect_format,
+)
 from stable_pretraining.data.sds import SourceStats
-from stable_pretraining.data.sds import TarFormatError, TarSample, iter_tar_samples, open_tar
+from stable_pretraining.data.sds import (
+    TarFormatError,
+    TarSample,
+    iter_tar_samples,
+    open_tar,
+)
 from . import engine
 from ._rng import SampleRngs
 from .engine import AnalyzeStats as _AnalyzeStats
@@ -122,7 +145,9 @@ class _Prefetch:
         self._it = it
         self._q: queue.Queue = queue.Queue(maxsize=max(1, depth))
         self._stop = threading.Event()
-        self._thread = threading.Thread(target=self._run, name="sds-shard-stream", daemon=True)
+        self._thread = threading.Thread(
+            target=self._run, name="sds-shard-stream", daemon=True
+        )
         self._thread.start()
 
     def _put(self, item) -> bool:
@@ -235,7 +260,9 @@ def _coerce_member(feature, data: bytes):
         except ValueError:
             return feature.str2int(text)
     if isinstance(feature, Value):
-        text = data.decode("utf-8").strip() if feature.dtype not in ("binary",) else None
+        text = (
+            data.decode("utf-8").strip() if feature.dtype not in ("binary",) else None
+        )
         if feature.dtype == "string":
             return data.decode("utf-8")
         if feature.dtype == "binary":
@@ -305,9 +332,13 @@ class ShardStream:
                 "(a locality-aware order that resumes exactly), or shuffle=False for file order"
             )
         if shuffle not in (False, None, "windowed", "auto"):
-            raise ValueError(f"shuffle must be False, 'windowed' or 'auto' for a shard stream, got {shuffle!r}")
+            raise ValueError(
+                f"shuffle must be False, 'windowed' or 'auto' for a shard stream, got {shuffle!r}"
+            )
         self.shuffle = "windowed" if shuffle in ("windowed", "auto") else False
-        if int(prefetch) < 0 or (decode_threads is not None and int(decode_threads) < 0):
+        if int(prefetch) < 0 or (
+            decode_threads is not None and int(decode_threads) < 0
+        ):
             raise ValueError("prefetch and decode_threads must be >= 0")
         self.batch_size = int(batch_size)
         self.seed = int(seed)
@@ -327,8 +358,12 @@ class ShardStream:
         self._policy_args = (on_error, max_corrupt_ratio)
         ErrorPolicy(on_error, max_corrupt_ratio)  # validate now
         self.quarantine_dir = None if quarantine_dir is None else Path(quarantine_dir)
-        self.policy: ErrorPolicy = ErrorPolicy(on_error, max_corrupt_ratio, stage="stream")
-        self._shards_key = hashlib.sha1("\n".join(s.uri for s in self.shards).encode()).hexdigest()[:16]
+        self.policy: ErrorPolicy = ErrorPolicy(
+            on_error, max_corrupt_ratio, stage="stream"
+        )
+        self._shards_key = hashlib.sha1(
+            "\n".join(s.uri for s in self.shards).encode()
+        ).hexdigest()[:16]
 
         self.stored_features: Features = self._probe(features, _columns, _fields)
         self._formatter = Formatter("torch", self.stored_features)
@@ -336,7 +371,9 @@ class ShardStream:
         optimization = resolve_optimization(optimize, disable, reference)
         eff_backend, eff_layout = _resolve_backend(backend, layout)
         dev = _canonical_device(device, eff_backend)
-        self._view = _StreamView(self.stored_features, self._stages(), self._describe_store())
+        self._view = _StreamView(
+            self.stored_features, self._stages(), self._describe_store()
+        )
         pipe = _dataset_pipeline(
             self._view,
             transforms,
@@ -388,7 +425,9 @@ class ShardStream:
         self.device = self._plan.device
         self._cuda = self._plan.cuda
         self.decode_threads = (
-            _auto_decode_threads() if decode_threads is None and self._cuda else int(decode_threads or 0)
+            _auto_decode_threads()
+            if decode_threads is None and self._cuda
+            else int(decode_threads or 0)
         )
         self._cuda_streams: dict[str, Any] = {}
         self._initial = self._initial_state()
@@ -452,7 +491,11 @@ class ShardStream:
         )
 
     def _streams(self, num_shards: int) -> int:
-        return default_num_streams(num_shards) if self.num_streams is None else self.num_streams
+        return (
+            default_num_streams(num_shards)
+            if self.num_streams is None
+            else self.num_streams
+        )
 
     def _open_check(self, i: int, *, sha256: bool) -> None:
         """Size and ETag (and, when asked, the digest) of shard ``i`` against its spec, once per stream."""
@@ -484,18 +527,28 @@ class ShardStream:
 
     def _decode(self, raw: _Raw, policy: ErrorPolicy):
         t0 = time.perf_counter()
-        out = policy.guard(self._formatter.format_row, raw.row, key=raw.key, row=raw.position, example=raw.row)
+        out = policy.guard(
+            self._formatter.format_row,
+            raw.row,
+            key=raw.key,
+            row=raw.position,
+            example=raw.row,
+        )
         self._decode_s += time.perf_counter() - t0
         return out
 
-    def _batches(self, epoch: int, resume: Any, policy: ErrorPolicy) -> Iterator[tuple[list, np.ndarray, Any]]:
+    def _batches(
+        self, epoch: int, resume: Any, policy: ErrorPolicy
+    ) -> Iterator[tuple[list, np.ndarray, Any]]:
         """``(samples, positions, cursor)`` of each batch: decoded samples, their positions in the epoch and the state
         the stream resumes from once the batch has been consumed. With ``decode_threads`` a sample is handed to the pool
         as soon as it is read, so decoding overlaps reading and the pool's threads (``PIL`` / ``simplejpeg`` release the
         GIL) decode the batch in parallel; results are taken in read order, so the order and the cursors do not change.
         """
         B = self.batch_size
-        pool = ThreadPoolExecutor(self.decode_threads) if self.decode_threads > 0 else None
+        pool = (
+            ThreadPoolExecutor(self.decode_threads) if self.decode_threads > 0 else None
+        )
         pending: deque[tuple[dict, int, Any]] = deque()
         last: Any = resume
         raws = self._raw_iter(epoch, resume, policy)
@@ -521,7 +574,14 @@ class ShardStream:
             t0 = time.perf_counter()
             for raw in raws:
                 self._io_s += time.perf_counter() - t0
-                group.append((raw, None if pool is None else pool.submit(self._decode, raw, policy)))
+                group.append(
+                    (
+                        raw,
+                        None
+                        if pool is None
+                        else pool.submit(self._decode, raw, policy),
+                    )
+                )
                 if len(group) >= B:
                     yield from flush(False)
                 t0 = time.perf_counter()
@@ -579,29 +639,45 @@ class ShardStream:
     def load_state_dict(self, state: Mapping[str, Any]) -> None:
         """Resume from :meth:`state_dict`: the next ``iter()`` continues the epoch where that state stopped."""
         if not isinstance(state, Mapping):
-            raise TypeError(f"state must be a mapping from state_dict(), got {type(state).__name__}")
+            raise TypeError(
+                f"state must be a mapping from state_dict(), got {type(state).__name__}"
+            )
         if state.get("version") != _STATE_VERSION:
-            raise ValueError(f"unsupported ShardStream state version {state.get('version')!r}")
+            raise ValueError(
+                f"unsupported ShardStream state version {state.get('version')!r}"
+            )
         if state.get("format") != self.format:
-            raise ValueError(f"state was saved by a {state.get('format')!r} stream, this one reads {self.format}")
+            raise ValueError(
+                f"state was saved by a {state.get('format')!r} stream, this one reads {self.format}"
+            )
         if "epoch" not in state or int(state["epoch"]) < 0:
             raise ValueError("ShardStream state is missing a valid 'epoch'")
         if int(state.get("seed", self.seed)) != self.seed:
-            raise ValueError(f"state was saved with seed={state['seed']}, this stream has seed={self.seed}")
-        if state.get("shards") not in (None, self._shards_key) or state.get("num_shards") not in (
+            raise ValueError(
+                f"state was saved with seed={state['seed']}, this stream has seed={self.seed}"
+            )
+        if state.get("shards") not in (None, self._shards_key) or state.get(
+            "num_shards"
+        ) not in (
             None,
             len(self.shards),
         ):
             raise ValueError("state was saved over a different list of shards")
-        if state.get("shuffle") is not None and bool(state["shuffle"]) != bool(self.shuffle):
-            raise ValueError(f"state was saved with shuffle={state['shuffle']}, this stream has {bool(self.shuffle)}")
+        if state.get("shuffle") is not None and bool(state["shuffle"]) != bool(
+            self.shuffle
+        ):
+            raise ValueError(
+                f"state was saved with shuffle={state['shuffle']}, this stream has {bool(self.shuffle)}"
+            )
         resume, complete = self._check_state(state)
         self.epoch = int(state["epoch"])
         self._plan._apply_epoch(self.epoch)
         self._complete = complete
         self._resume = self._initial if complete else resume
         self._progress = self._complete_state() if complete else resume
-        self._local = self._resume_local = 0 if complete else int(state.get("samples_consumed", 0))
+        self._local = self._resume_local = (
+            0 if complete else int(state.get("samples_consumed", 0))
+        )
         self._auto_advance = True
 
     def _advance(self, cursor: Any, count: int) -> None:
@@ -655,8 +731,14 @@ class ShardStream:
             torch.cuda.set_device(self._cuda_device())
         try:
             for i, (samples, positions, cursor) in enumerate(batches):
-                staged = stage_samples_batch(samples, spec, SampleRngs(self.seed, epoch, positions), i)
-                yield (staged.pin_memory() if use_cuda else staged), cursor, len(samples)
+                staged = stage_samples_batch(
+                    samples, spec, SampleRngs(self.seed, epoch, positions), i
+                )
+                yield (
+                    (staged.pin_memory() if use_cuda else staged),
+                    cursor,
+                    len(samples),
+                )
         finally:
             close = getattr(batches, "close", None)
             if close is not None:
@@ -666,7 +748,9 @@ class ShardStream:
         spec, epoch = self._spec, self.epoch
         if not self._cuda:
             for samples, positions, cursor in it:
-                batch = build_samples_batch(samples, spec, SampleRngs(self.seed, epoch, positions))
+                batch = build_samples_batch(
+                    samples, spec, SampleRngs(self.seed, epoch, positions)
+                )
                 self._advance(cursor, len(samples))
                 yield batch
             return
@@ -682,7 +766,10 @@ class ShardStream:
 
         with torch.cuda.device(device):
             for batch in engine.prefetch_cuda(
-                staged(), lambda s: finish_dataset_staged(s, spec, device), device, streams=self._cuda_streams
+                staged(),
+                lambda s: finish_dataset_staged(s, spec, device),
+                device,
+                streams=self._cuda_streams,
             ):
                 cursor, n = done.popleft()
                 self._advance(cursor, n)
@@ -716,10 +803,14 @@ class ShardStream:
     def quarantine_report(self):
         """The report of ``quarantine_dir/quarantine.jsonl`` (written when a pass ends)."""
         if self.quarantine_dir is None:
-            raise ValueError("quarantine_dir was not given, so no quarantine.jsonl is written")
+            raise ValueError(
+                "quarantine_dir was not given, so no quarantine.jsonl is written"
+            )
         return quarantine_report(self.quarantine_dir)
 
-    def explain(self, *, analyze: bool = False, batches: int = 1, emit_warnings: bool = False) -> LoaderExplainReport:
+    def explain(
+        self, *, analyze: bool = False, batches: int = 1, emit_warnings: bool = False
+    ) -> LoaderExplainReport:
         """The execution plan (the same report ``PlanLoader.explain`` prints: transforms, fused views, device stages), with
         the shard source in place of a storage; ``analyze=True`` also reads ``batches`` batches and reports bytes,
         requests and timings.
@@ -748,7 +839,9 @@ class ShardStream:
             for done, (batch_samples, positions, _cursor) in enumerate(gen):
                 if done >= num_batches:
                     break
-                build_samples_batch(batch_samples, spec, SampleRngs(self.seed, epoch, positions), probe)
+                build_samples_batch(
+                    batch_samples, spec, SampleRngs(self.seed, epoch, positions), probe
+                )
                 samples += len(batch_samples)
         finally:
             gen.close()
@@ -823,13 +916,23 @@ class TarShardStream(ShardStream):
 
     format = "tar"
 
-    def __init__(self, shards, batch_size, *, fields: Mapping[str, Any] | None = None, columns=None, **kw):
+    def __init__(
+        self,
+        shards,
+        batch_size,
+        *,
+        fields: Mapping[str, Any] | None = None,
+        columns=None,
+        **kw,
+    ):
         super().__init__(shards, batch_size, _fields=fields, _columns=columns, **kw)
 
     def _probe(self, features, columns, fields) -> Features:
         shard = self.shards[0]
         self._open_check(0, sha256=False)
-        probe, _ = open_tar(shard, chunk_size=min(self.chunk_size, MiB), lookahead=False)
+        probe, _ = open_tar(
+            shard, chunk_size=min(self.chunk_size, MiB), lookahead=False
+        )
         try:
             first = next(iter_tar_samples(probe), None)
         finally:
@@ -841,12 +944,16 @@ class TarShardStream(ShardStream):
         if columns is not None:
             missing = [c for c in columns if c not in fields]
             if missing:
-                raise KeyError(f"unknown columns {missing!r}; the fields are {list(fields)}")
+                raise KeyError(
+                    f"unknown columns {missing!r}; the fields are {list(fields)}"
+                )
             fields = {c: fields[c] for c in columns}
         self._fields = {col: _split_exts(spec) for col, spec in fields.items()}
         if not self._fields:
             raise ValueError("a tar stream needs at least one field")
-        self._want = frozenset(e for exts in self._fields.values() for e in exts if not e.startswith("__"))
+        self._want = frozenset(
+            e for exts in self._fields.values() for e in exts if not e.startswith("__")
+        )
         from stable_pretraining.data.sds import Value
 
         stored = Features()
@@ -856,8 +963,14 @@ class TarShardStream(ShardStream):
                 continue
             if features is not None:
                 raise KeyError(f"features has no entry for the column {col!r}")
-            present = next((e for e in exts if e.startswith("__") or e in first.fields), exts[0])
-            stored[col] = Value("string") if present.startswith("__") else _infer_member_feature(present)
+            present = next(
+                (e for e in exts if e.startswith("__") or e in first.fields), exts[0]
+            )
+            stored[col] = (
+                Value("string")
+                if present.startswith("__")
+                else _infer_member_feature(present)
+            )
         return stored
 
     def _stages(self):
@@ -910,7 +1023,11 @@ class TarShardStream(ShardStream):
         pos = state.get("position")
         if not isinstance(pos, Mapping) or not {"shard", "sample"} <= set(pos):
             raise ValueError("a tar state needs 'position' = {shard, sample, offset}")
-        pos = {"shard": int(pos["shard"]), "sample": int(pos["sample"]), "offset": int(pos.get("offset") or 0)}
+        pos = {
+            "shard": int(pos["shard"]),
+            "sample": int(pos["sample"]),
+            "offset": int(pos.get("offset") or 0),
+        }
         mine = len(self._my_shards(int(state["epoch"]))[0])
         return pos, pos["shard"] >= mine
 
@@ -924,10 +1041,14 @@ class TarShardStream(ShardStream):
             else:
                 for ext in exts:
                     if ext in ts.fields:
-                        row[col] = _coerce_member(self.stored_features[col], ts.fields[ext])
+                        row[col] = _coerce_member(
+                            self.stored_features[col], ts.fields[ext]
+                        )
                         break
                 else:
-                    raise KeyError(f"sample {ts.key!r} of {shard.uri} has no member for column {col!r} ({exts})")
+                    raise KeyError(
+                        f"sample {ts.key!r} of {shard.uri} has no member for column {col!r} ({exts})"
+                    )
         return row
 
     def _raw_iter(self, epoch: int, resume: Any, policy: ErrorPolicy) -> Iterator[_Raw]:
@@ -938,7 +1059,11 @@ class TarShardStream(ShardStream):
             shard = self.shards[i]
             resuming = j == j0 and s0 > 0
             self._open_check(i, sha256=False)
-            hasher = hashlib.sha256() if self.verify_shards and shard.spec.sha256 is not None else None
+            hasher = (
+                hashlib.sha256()
+                if self.verify_shards and shard.spec.sha256 is not None
+                else None
+            )
             seek = resuming and o0 > 0 and hasher is None and not _compressed(shard)
             reader, plain = open_tar(
                 shard,
@@ -951,23 +1076,33 @@ class TarShardStream(ShardStream):
             prev: _Raw | None = None
             try:
                 try:
-                    for ts in iter_tar_samples(reader, want=self._want.__contains__, skip_samples=skip):
+                    for ts in iter_tar_samples(
+                        reader, want=self._want.__contains__, skip_samples=skip
+                    ):
                         seen += 1
                         position = (int(gpos[j]) << _SAMPLE_BITS) | (seen - 1)
-                        row = policy.guard(self._row_of, ts, shard, key=ts.key, row=position)
+                        row = policy.guard(
+                            self._row_of, ts, shard, key=ts.key, row=position
+                        )
                         if row is FAILED:
                             continue
                         raw = _Raw(
                             row,
                             ts.key,
                             position,
-                            {"shard": j, "sample": seen, "offset": ts.offset if plain else 0},
+                            {
+                                "shard": j,
+                                "sample": seen,
+                                "offset": ts.offset if plain else 0,
+                            },
                         )
                         if prev is not None:
                             yield prev
                         prev = raw
                 except TarFormatError as error:
-                    policy.guard(_raise, error, key=shard.uri, row=int(gpos[j]) << _SAMPLE_BITS)
+                    policy.guard(
+                        _raise, error, key=shard.uri, row=int(gpos[j]) << _SAMPLE_BITS
+                    )
                 else:
                     if hasher is not None:
                         reader.drain()
@@ -994,25 +1129,43 @@ class ParquetShardStream(ShardStream):
     format = "parquet"
 
     def __init__(
-        self, shards, batch_size, *, columns: Sequence[str] | None = None, cache_row_groups: int | None = None, **kw
+        self,
+        shards,
+        batch_size,
+        *,
+        columns: Sequence[str] | None = None,
+        cache_row_groups: int | None = None,
+        **kw,
     ):
-        super().__init__(shards, batch_size, _columns=columns, _cache_row_groups=cache_row_groups, **kw)
+        super().__init__(
+            shards,
+            batch_size,
+            _columns=columns,
+            _cache_row_groups=cache_row_groups,
+            **kw,
+        )
 
     def _probe(self, features, columns, fields) -> Features:
         from stable_pretraining.data.sds import parquet_shards as pq
 
         if fields is not None:
-            raise ValueError("fields maps tar members to columns; a Parquet stream takes columns=[...]")
+            raise ValueError(
+                "fields maps tar members to columns; a Parquet stream takes columns=[...]"
+            )
         self._pq = pq
         self._open_check(0, sha256=False)
         info = pq.read_info(self.shards[0])
         self._infos: dict[int, Any] = {0: info}
         cols = (
-            list(columns) if columns is not None else (list(features) if features is not None else list(info.columns))
+            list(columns)
+            if columns is not None
+            else (list(features) if features is not None else list(info.columns))
         )
         missing = [c for c in cols if c not in info.columns]
         if missing:
-            raise KeyError(f"{self.shards[0].uri} has no columns {missing!r}; it has {list(info.columns)}")
+            raise KeyError(
+                f"{self.shards[0].uri} has no columns {missing!r}; it has {list(info.columns)}"
+            )
         self._columns = cols
         if features is not None:
             absent = [c for c in cols if c not in features]
@@ -1036,7 +1189,9 @@ class ParquetShardStream(ShardStream):
 
     def _order_repr(self) -> str:
         if not self.shuffle:
-            return f"ShardOrder(parquet, sequential, rank={self.rank}/{self.world_size})"
+            return (
+                f"ShardOrder(parquet, sequential, rank={self.rank}/{self.world_size})"
+            )
         cached = getattr(self, "_layout_cache", None)
         streams = self.num_streams if self.num_streams is not None else "auto"
         groups = ""
@@ -1059,7 +1214,9 @@ class ParquetShardStream(ShardStream):
         todo = [i for i in range(len(self.shards)) if i not in self._infos]
         if todo:
             with ThreadPoolExecutor(min(16, len(todo))) as pool:
-                for i, info in zip(todo, pool.map(lambda i: self._pq.read_info(self.shards[i]), todo)):
+                for i, info in zip(
+                    todo, pool.map(lambda i: self._pq.read_info(self.shards[i]), todo)
+                ):
                     self._infos[i] = info
         sizes: list[int] = []
         shard_of: list[int] = []
@@ -1100,7 +1257,9 @@ class ParquetShardStream(ShardStream):
     def _check_state(self, state):
         n = self.num_samples
         if state.get("num_samples") is not None and int(state["num_samples"]) != n:
-            raise ValueError(f"state was saved over {state['num_samples']} rows, these shards hold {n}")
+            raise ValueError(
+                f"state was saved over {state['num_samples']} rows, these shards hold {n}"
+            )
         sampler = self._sampler_for(int(state["epoch"]))
         if state.get("order") not in (None, sampler.order_key):
             raise ValueError(
@@ -1175,7 +1334,10 @@ class ParquetShardStream(ShardStream):
                     uri = self.shards[int(shard_of[rg])].uri
                     for k in sel.tolist():
                         policy.guard(
-                            _raise, error, key=f"{uri}#row_group={int(local_of[rg])}", row=int(positions[lo + k])
+                            _raise,
+                            error,
+                            key=f"{uri}#row_group={int(local_of[rg])}",
+                            row=int(positions[lo + k]),
                         )
                     continue
                 for k, row in zip(sel.tolist(), got):
@@ -1298,10 +1460,16 @@ def stream_shards(
     if kind == "tar":
         if cache_row_groups is not None:
             raise ValueError("cache_row_groups applies to Parquet shards")
-        return TarShardStream(shards, batch_size, fields=fields, columns=columns, **common)
+        return TarShardStream(
+            shards, batch_size, fields=fields, columns=columns, **common
+        )
     if fields is not None:
-        raise ValueError("fields maps tar members to columns; for Parquet shards use columns=[...]")
-    return ParquetShardStream(shards, batch_size, columns=columns, cache_row_groups=cache_row_groups, **common)
+        raise ValueError(
+            "fields maps tar members to columns; for Parquet shards use columns=[...]"
+        )
+    return ParquetShardStream(
+        shards, batch_size, columns=columns, cache_row_groups=cache_row_groups, **common
+    )
 
 
 __all__ = [

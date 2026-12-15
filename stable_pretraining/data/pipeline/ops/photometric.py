@@ -10,18 +10,29 @@ from typing import Any, Literal
 import numpy as np
 
 from ..regions import Regions
-from .base import Op, _broadcast_batch_param, _is_torch_tensor, _sizes, device_param, to_unit_float
+from .base import (
+    Op,
+    _broadcast_batch_param,
+    _is_torch_tensor,
+    _sizes,
+    device_param,
+    to_unit_float,
+)
 
 
 MEAN, STD = (0.485, 0.456, 0.406), (0.229, 0.224, 0.225)
 
 
 @lru_cache(maxsize=64)
-def _channel_constants(mean: tuple[float, ...], std: tuple[float, ...], dtype: Any, device: Any):
+def _channel_constants(
+    mean: tuple[float, ...], std: tuple[float, ...], dtype: Any, device: Any
+):
     """``mean`` / ``std`` as 1D tensors on ``device``, built once: each fresh ``torch.tensor`` is a host-to-device copy."""
     import torch
 
-    return torch.tensor(mean, dtype=dtype, device=device), torch.tensor(std, dtype=dtype, device=device)
+    return torch.tensor(mean, dtype=dtype, device=device), torch.tensor(
+        std, dtype=dtype, device=device
+    )
 
 
 @lru_cache(maxsize=64)
@@ -65,7 +76,9 @@ def _adjust_hue_torch(x, hue_factor: float | Any):
     q = torch.clamp(maxc * (1.0 - s * f), 0.0, 1.0)
     t = torch.clamp(maxc * (1.0 - s * (1.0 - f)), 0.0, 1.0)
     i = i % 6
-    mask = i.unsqueeze(-3) == torch.arange(6, device=x.device, dtype=torch.int32).view(6, 1, 1)
+    mask = i.unsqueeze(-3) == torch.arange(6, device=x.device, dtype=torch.int32).view(
+        6, 1, 1
+    )
     a1 = torch.stack((maxc, q, p, p, t, maxc), dim=-3)
     a2 = torch.stack((t, maxc, maxc, q, p, p), dim=-3)
     a3 = torch.stack((p, p, t, maxc, maxc, q), dim=-3)
@@ -101,7 +114,9 @@ class ColorJitter(Op):
     def __post_init__(self) -> None:
         self._validate_keys()
         if self.contrast_pivot not in ("image", "view"):
-            raise ValueError(f"contrast_pivot must be 'image' or 'view', got {self.contrast_pivot!r}")
+            raise ValueError(
+                f"contrast_pivot must be 'image' or 'view', got {self.contrast_pivot!r}"
+            )
 
     @property
     def pointwise(self) -> bool:
@@ -111,20 +126,33 @@ class ColorJitter(Op):
     def preserves_origin(self) -> bool:
         return self.contrast == 0.0
 
-    def draw(self, rng: np.random.Generator, shapes: np.ndarray) -> dict[str, np.ndarray]:
+    def draw(
+        self, rng: np.random.Generator, shapes: np.ndarray
+    ) -> dict[str, np.ndarray]:
         n = len(shapes)
         on = rng.random(n) < self.p
         f = [
-            np.where(on, rng.uniform(1 - s, 1 + s, n), 1.0) for s in (self.brightness, self.contrast, self.saturation)
+            np.where(on, rng.uniform(1 - s, 1 + s, n), 1.0)
+            for s in (self.brightness, self.contrast, self.saturation)
         ]
-        out = {"jitter": np.stack(f + [(rng.random(n) < self.gray_p).astype(np.float64)], 1)}
+        out = {
+            "jitter": np.stack(
+                f + [(rng.random(n) < self.gray_p).astype(np.float64)], 1
+            )
+        }
         if self.hue > 0.0:
-            out["hue"] = np.where(on, rng.uniform(-self.hue, self.hue, n), 0.0).astype(np.float64)
+            out["hue"] = np.where(on, rng.uniform(-self.hue, self.hue, n), 0.0).astype(
+                np.float64
+            )
         return out
 
-    def regions(self, params: dict[str, Any], downstream: Regions, shapes: np.ndarray) -> Regions:
+    def regions(
+        self, params: dict[str, Any], downstream: Regions, shapes: np.ndarray
+    ) -> Regions:
         # Zero-contrast jitter is strictly pointwise; contrast_pivot="view" only reads kept patches.
-        if self.contrast == 0.0 or (self.contrast_pivot == "view" and downstream.kind == "sparse_patches"):
+        if self.contrast == 0.0 or (
+            self.contrast_pivot == "view" and downstream.kind == "sparse_patches"
+        ):
             return downstream.clip(shapes)
         return Regions.full(shapes)
 
@@ -133,7 +161,9 @@ class ColorJitter(Op):
 
     def _contrast_mean(self, x, *, is_batched: bool, contrast_mask=None):
         luma = (
-            0.299 * x[..., 0:1, :, :] + 0.587 * x[..., 1:2, :, :] + 0.114 * x[..., 2:3, :, :]
+            0.299 * x[..., 0:1, :, :]
+            + 0.587 * x[..., 1:2, :, :]
+            + 0.114 * x[..., 2:3, :, :]
             if x.shape[-3] == 3
             else x.mean(dim=-3, keepdim=True)
         )
@@ -142,20 +172,38 @@ class ColorJitter(Op):
             while m.ndim < luma.ndim:
                 m = m.unsqueeze(-3)
             reduce_dims = tuple(range(1 if is_batched else 0, luma.ndim))
-            denom = (m * (1.0 + 0.0 * luma)).sum(dim=reduce_dims, keepdim=True).clamp(min=1.0)
+            denom = (
+                (m * (1.0 + 0.0 * luma))
+                .sum(dim=reduce_dims, keepdim=True)
+                .clamp(min=1.0)
+            )
             return (luma * m).sum(dim=reduce_dims, keepdim=True) / denom
         if self.contrast_pivot == "view":
             reduce_dims = tuple(range(1 if is_batched else 0, luma.ndim))
             return luma.mean(dim=reduce_dims, keepdim=True)
         return luma.mean(dim=(-2, -1), keepdim=True)
 
-    def apply(self, x, params, i, origin=None, *, key=None, interpolation=None, contrast_mask=None):
+    def apply(
+        self,
+        x,
+        params,
+        i,
+        origin=None,
+        *,
+        key=None,
+        interpolation=None,
+        contrast_mask=None,
+    ):
         j = params["jitter"][i]
         if not x.is_floating_point():
             x = x.float().div(255)
 
         def lum(y):
-            return 0.299 * y[..., 0:1, :, :] + 0.587 * y[..., 1:2, :, :] + 0.114 * y[..., 2:3, :, :]
+            return (
+                0.299 * y[..., 0:1, :, :]
+                + 0.587 * y[..., 1:2, :, :]
+                + 0.114 * y[..., 2:3, :, :]
+            )
 
         if j[0] != 1:
             x = (x * float(j[0])).clamp(0, 1)
@@ -169,9 +217,20 @@ class ColorJitter(Op):
             x = _adjust_hue_torch(x, float(params["hue"][i]))
         return lum(x).expand_as(x) if j[3] else x
 
-    def apply_batch_tensor(self, xs, params, origins=None, *, key=None, interpolation=None, contrast_mask=None):
+    def apply_batch_tensor(
+        self,
+        xs,
+        params,
+        origins=None,
+        *,
+        key=None,
+        interpolation=None,
+        contrast_mask=None,
+    ):
         if not _is_torch_tensor(xs) or xs.shape[0] == 0:
-            return super().apply_batch_tensor(xs, params, origins=origins, key=key, interpolation=interpolation)
+            return super().apply_batch_tensor(
+                xs, params, origins=origins, key=key, interpolation=interpolation
+            )
         import torch
 
         x = xs if xs.is_floating_point() else xs.float().div(255)
@@ -185,7 +244,11 @@ class ColorJitter(Op):
             return jd
 
         def lum(y):
-            return 0.299 * y[..., 0:1, :, :] + 0.587 * y[..., 1:2, :, :] + 0.114 * y[..., 2:3, :, :]
+            return (
+                0.299 * y[..., 0:1, :, :]
+                + 0.587 * y[..., 1:2, :, :]
+                + 0.114 * y[..., 2:3, :, :]
+            )
 
         def col(k, nd=x.ndim):
             return jit()[:, k].to(x.dtype).view(-1, *([1] * (nd - 1)))
@@ -206,7 +269,9 @@ class ColorJitter(Op):
             x = torch.where(sf != 1.0, ((x - lu) * sf + lu).clamp(0, 1), x)
         if "hue" in params and np.any(params["hue"] != 0.0) and x.shape[-3] == 3:
             hue = params["hue"]
-            hf = _broadcast_batch_param(hue, x.ndim - 1, device=x.device, dtype=x.dtype, name="hue")
+            hf = _broadcast_batch_param(
+                hue, x.ndim - 1, device=x.device, dtype=x.dtype, name="hue"
+            )
             nz = _broadcast_batch_param(hue, x.ndim, device=x.device, name="hue") != 0.0
             x = torch.where(nz, _adjust_hue_torch(x, hf), x)
         g_fac = j[:, 3]
@@ -216,7 +281,14 @@ class ColorJitter(Op):
         return x
 
     def signature(self) -> tuple:
-        base = ("ColorJitter", self.brightness, self.contrast, self.saturation, self.p, self.gray_p)
+        base = (
+            "ColorJitter",
+            self.brightness,
+            self.contrast,
+            self.saturation,
+            self.p,
+            self.gray_p,
+        )
         if self.hue != 0.0:
             base = (*base, self.hue)
         if self.contrast_pivot != "image":
@@ -239,23 +311,33 @@ class Grayscale(Op):
     def __post_init__(self) -> None:
         self._validate_keys()
 
-    def draw(self, rng: np.random.Generator, shapes: np.ndarray) -> dict[str, np.ndarray]:
+    def draw(
+        self, rng: np.random.Generator, shapes: np.ndarray
+    ) -> dict[str, np.ndarray]:
         return {"gray": rng.random(len(shapes)) < self.p}
 
     def apply(self, x, params, i, origin=None, *, key=None, interpolation=None):
         if not params["gray"][i] or x.shape[-3] != 3:
             return x
         t = x if x.is_floating_point() else x.float()
-        lum = 0.299 * t[..., 0:1, :, :] + 0.587 * t[..., 1:2, :, :] + 0.114 * t[..., 2:3, :, :]
+        lum = (
+            0.299 * t[..., 0:1, :, :]
+            + 0.587 * t[..., 1:2, :, :]
+            + 0.114 * t[..., 2:3, :, :]
+        )
         out = lum.expand_as(t)
         return out if x.is_floating_point() else out.round().clamp(0, 255).to(x.dtype)
 
-    def apply_batch_tensor(self, xs, params, origins=None, *, key=None, interpolation=None):
+    def apply_batch_tensor(
+        self, xs, params, origins=None, *, key=None, interpolation=None
+    ):
         if not _is_torch_tensor(xs) or xs.shape[0] == 0 or xs.shape[-3] != 3:
             return (
                 xs
                 if _is_torch_tensor(xs)
-                else super().apply_batch_tensor(xs, params, origins=origins, key=key, interpolation=interpolation)
+                else super().apply_batch_tensor(
+                    xs, params, origins=origins, key=key, interpolation=interpolation
+                )
             )
         import torch
 
@@ -263,13 +345,19 @@ class Grayscale(Op):
         if not np.any(gray):
             return xs
         t = xs if xs.is_floating_point() else xs.float()
-        lum = 0.299 * t[..., 0:1, :, :] + 0.587 * t[..., 1:2, :, :] + 0.114 * t[..., 2:3, :, :]
+        lum = (
+            0.299 * t[..., 0:1, :, :]
+            + 0.587 * t[..., 1:2, :, :]
+            + 0.114 * t[..., 2:3, :, :]
+        )
         out = lum.expand_as(t)
         if not xs.is_floating_point():
             out = out.round().clamp(0, 255).to(xs.dtype)
         if np.all(gray):
             return out
-        mask = _broadcast_batch_param(gray, xs.ndim, device=xs.device, dtype=torch.bool, name="gray")
+        mask = _broadcast_batch_param(
+            gray, xs.ndim, device=xs.device, dtype=torch.bool, name="gray"
+        )
         return torch.where(mask, out, xs)
 
     def signature(self) -> tuple:
@@ -308,7 +396,9 @@ class Solarize(Op):
                 "for a uint8 level such as 128 pass 128 / 255"
             )
 
-    def draw(self, rng: np.random.Generator, shapes: np.ndarray) -> dict[str, np.ndarray]:
+    def draw(
+        self, rng: np.random.Generator, shapes: np.ndarray
+    ) -> dict[str, np.ndarray]:
         return {"solarize": rng.random(len(shapes)) < self.p}
 
     def apply(self, x, params, i, origin=None, *, key=None, interpolation=None):
@@ -332,9 +422,13 @@ class Solarize(Op):
             return jnp.where(on & (xs >= self.threshold), 1.0 - xs, xs)
         return jnp.where(on & (xs >= _uint8_level(self.threshold)), 255 - xs, xs)
 
-    def apply_batch_tensor(self, xs, params, origins=None, *, key=None, interpolation=None):
+    def apply_batch_tensor(
+        self, xs, params, origins=None, *, key=None, interpolation=None
+    ):
         if not _is_torch_tensor(xs) or xs.shape[0] == 0:
-            return super().apply_batch_tensor(xs, params, origins=origins, key=key, interpolation=interpolation)
+            return super().apply_batch_tensor(
+                xs, params, origins=origins, key=key, interpolation=interpolation
+            )
         from ..kernels.trailing import array_kind
 
         if array_kind(xs) == "jax":
@@ -344,11 +438,15 @@ class Solarize(Op):
         sol = params["solarize"]
         if not np.any(sol):
             return xs
-        if self.threshold == 0.0 and (xs.is_floating_point() or xs.dtype == torch.uint8):
+        if self.threshold == 0.0 and (
+            xs.is_floating_point() or xs.dtype == torch.uint8
+        ):
             from . import _pixel
 
             return _pixel.invert(xs, sol, "solarize")
-        mask = _broadcast_batch_param(sol, xs.ndim, device=xs.device, dtype=torch.bool, name="solarize")
+        mask = _broadcast_batch_param(
+            sol, xs.ndim, device=xs.device, dtype=torch.bool, name="solarize"
+        )
         if xs.is_floating_point():
             return torch.where(mask & (xs >= self.threshold), 1.0 - xs, xs)
         return torch.where(mask & (xs >= _uint8_level(self.threshold)), 255 - xs, xs)
@@ -377,14 +475,24 @@ class GaussianBlur(Op):
         self._validate_keys()
         ks = _sizes(self.kernel_size, 2)
         if any(k <= 0 or k % 2 == 0 for k in ks):
-            raise ValueError(f"kernel_size must be positive odd integer(s), got {self.kernel_size}")
-        object.__setattr__(self, "kernel_size", ks if not isinstance(self.kernel_size, int) else int(self.kernel_size))
+            raise ValueError(
+                f"kernel_size must be positive odd integer(s), got {self.kernel_size}"
+            )
+        object.__setattr__(
+            self,
+            "kernel_size",
+            ks if not isinstance(self.kernel_size, int) else int(self.kernel_size),
+        )
         if isinstance(self.sigma, (int, float)):
             object.__setattr__(self, "sigma", float(self.sigma))
         else:
-            object.__setattr__(self, "sigma", (float(self.sigma[0]), float(self.sigma[1])))
+            object.__setattr__(
+                self, "sigma", (float(self.sigma[0]), float(self.sigma[1]))
+            )
 
-    def draw(self, rng: np.random.Generator, shapes: np.ndarray) -> dict[str, np.ndarray]:
+    def draw(
+        self, rng: np.random.Generator, shapes: np.ndarray
+    ) -> dict[str, np.ndarray]:
         n = len(shapes)
         on = rng.random(n) < self.p
         if isinstance(self.sigma, float):
@@ -427,9 +535,13 @@ class GaussianBlur(Op):
             arrays["active_idx"] = _blur_active_idx(sigmas)
         return arrays
 
-    def apply_batch_tensor(self, xs, params, origins=None, *, key=None, interpolation=None):
+    def apply_batch_tensor(
+        self, xs, params, origins=None, *, key=None, interpolation=None
+    ):
         if not _is_torch_tensor(xs) or xs.shape[0] == 0:
-            return super().apply_batch_tensor(xs, params, origins=origins, key=key, interpolation=interpolation)
+            return super().apply_batch_tensor(
+                xs, params, origins=origins, key=key, interpolation=interpolation
+            )
         import torch
         import torch.nn.functional as F
 
@@ -446,7 +558,9 @@ class GaussianBlur(Op):
         if xs.device.type == "cpu":
             from ..kernels.views.cpu import gaussian_blur
 
-            y = gaussian_blur(t.reshape(-1, c, h, w), np.repeat(sigmas, frames_per_sample), (kh, kw))
+            y = gaussian_blur(
+                t.reshape(-1, c, h, w), np.repeat(sigmas, frames_per_sample), (kh, kw)
+            )
             if y is not None:
                 return y.reshape(xs.shape)
 
@@ -456,7 +570,12 @@ class GaussianBlur(Op):
             sub = t
             sig_t = sig_all
         else:
-            active_idx = device_param("active_idx", _blur_active_idx(sigmas), device=xs.device, dtype=torch.long)
+            active_idx = device_param(
+                "active_idx",
+                _blur_active_idx(sigmas),
+                device=xs.device,
+                dtype=torch.long,
+            )
             sub = t.index_select(0, active_idx)
             sig_t = sig_all.index_select(0, active_idx)
 
@@ -478,7 +597,9 @@ class GaussianBlur(Op):
 
         py, px = kh // 2, kw // 2
         pad_mode = "reflect" if (h > py and w > px) else "replicate"
-        y = F.pad(flat, (px, px, py, py), mode=pad_mode).reshape(1, n_f * c, h + 2 * py, w + 2 * px)
+        y = F.pad(flat, (px, px, py, py), mode=pad_mode).reshape(
+            1, n_f * c, h + 2 * py, w + 2 * px
+        )
         y = F.conv2d(y, ky, groups=n_f * c)
         y = F.conv2d(y, kx, groups=n_f * c)
         y = y.reshape(b_act, *lead_mid, c, h, w)
@@ -512,8 +633,16 @@ class Normalize(Op):
 
     def __post_init__(self) -> None:
         self._validate_keys()
-        m = (float(self.mean),) if isinstance(self.mean, (int, float)) else tuple(float(v) for v in self.mean)
-        s = (float(self.std),) if isinstance(self.std, (int, float)) else tuple(float(v) for v in self.std)
+        m = (
+            (float(self.mean),)
+            if isinstance(self.mean, (int, float))
+            else tuple(float(v) for v in self.mean)
+        )
+        s = (
+            (float(self.std),)
+            if isinstance(self.std, (int, float))
+            else tuple(float(v) for v in self.std)
+        )
         if len(m) != len(s):
             raise ValueError(f"mean length {len(m)} must match std length {len(s)}")
         object.__setattr__(self, "mean", m)
@@ -529,10 +658,14 @@ class Normalize(Op):
         m, s = _channel_constants(self.mean, self.std, t.dtype, t.device)
         return (t - m.view(*shape)).div_(s.view(*shape))
 
-    def apply_batch_tensor(self, xs, params, origins=None, *, key=None, interpolation=None):
+    def apply_batch_tensor(
+        self, xs, params, origins=None, *, key=None, interpolation=None
+    ):
         if _is_torch_tensor(xs):
             return self.apply(xs, params, 0)
-        return super().apply_batch_tensor(xs, params, origins=origins, key=key, interpolation=interpolation)
+        return super().apply_batch_tensor(
+            xs, params, origins=origins, key=key, interpolation=interpolation
+        )
 
     def signature(self) -> tuple:
         return ("Normalize", self.mean, self.std)

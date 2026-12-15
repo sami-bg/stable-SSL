@@ -70,39 +70,63 @@ class PatchMask(Op):
         dims = self.dims
         if self.alias_dims is not None:
             if dims is not None and dims != self.alias_dims:
-                raise ValueError(f"{type(self).__name__} masks {self.alias_dims}D data, got dims={dims}")
+                raise ValueError(
+                    f"{type(self).__name__} masks {self.alias_dims}D data, got dims={dims}"
+                )
             dims = self.alias_dims
         if dims is None:
-            dims = 2 if isinstance(self.patch_size, int) else len(tuple(self.patch_size))
+            dims = (
+                2 if isinstance(self.patch_size, int) else len(tuple(self.patch_size))
+            )
         if dims not in _MODALITIES:
             raise ValueError(f"PatchMask masks 1D, 2D or 3D data, got dims={dims}")
         object.__setattr__(self, "dims", int(dims))
         ps = _sizes(self.patch_size, dims)
         if len(ps) != dims or any(p <= 0 for p in ps):
-            raise ValueError(f"patch_size must be {dims} positive sizes, got {self.patch_size}")
-        object.__setattr__(self, "patch_size", ps if not isinstance(self.patch_size, int) else int(self.patch_size))
+            raise ValueError(
+                f"patch_size must be {dims} positive sizes, got {self.patch_size}"
+            )
+        object.__setattr__(
+            self,
+            "patch_size",
+            ps if not isinstance(self.patch_size, int) else int(self.patch_size),
+        )
         if self.num_keep is None and self.keep_ratio is None:
-            raise ValueError(f"{type(self).__name__} requires either keep_ratio or num_keep")
+            raise ValueError(
+                f"{type(self).__name__} requires either keep_ratio or num_keep"
+            )
         if self.keep_ratio is not None and not (0.0 < self.keep_ratio <= 1.0):
             raise ValueError(f"keep_ratio must be in (0, 1], got {self.keep_ratio}")
         if self.num_keep is not None and self.num_keep <= 0:
             raise ValueError(f"num_keep must be positive, got {self.num_keep}")
         if self.tubelet_size is not None:
             if dims != 2:
-                raise ValueError(f"tubelet_size needs 2D patches over a clip, got dims={dims}")
+                raise ValueError(
+                    f"tubelet_size needs 2D patches over a clip, got dims={dims}"
+                )
             if int(self.tubelet_size) != self.tubelet_size or self.tubelet_size < 1:
-                raise ValueError(f"tubelet_size must be a positive integer, got {self.tubelet_size}")
+                raise ValueError(
+                    f"tubelet_size must be a positive integer, got {self.tubelet_size}"
+                )
             object.__setattr__(self, "tubelet_size", int(self.tubelet_size))
         if self.block_size is not None:
             if self.tubelet_size is not None:
-                raise ValueError("block_size is not supported together with tubelet_size")
+                raise ValueError(
+                    "block_size is not supported together with tubelet_size"
+                )
             bs = _sizes(self.block_size, dims)
             if len(bs) != dims or any(b <= 0 for b in bs):
-                raise ValueError(f"block_size must be {dims} positive sizes, got {self.block_size}")
+                raise ValueError(
+                    f"block_size must be {dims} positive sizes, got {self.block_size}"
+                )
             if self.num_keep is not None and self.num_keep % int(np.prod(bs)):
-                raise ValueError(f"num_keep={self.num_keep} must be a multiple of block_size={self.block_size}")
+                raise ValueError(
+                    f"num_keep={self.num_keep} must be a multiple of block_size={self.block_size}"
+                )
             object.__setattr__(
-                self, "block_size", bs if not isinstance(self.block_size, int) else int(self.block_size)
+                self,
+                "block_size",
+                bs if not isinstance(self.block_size, int) else int(self.block_size),
             )
 
     @property
@@ -160,34 +184,51 @@ class PatchMask(Op):
         if self.num_keep is not None:
             keep = self.num_keep // unit_patches
             if keep > units:
-                raise ValueError(f"num_keep={self.num_keep} exceeds total patches {units * unit_patches}")
+                raise ValueError(
+                    f"num_keep={self.num_keep} exceeds total patches {units * unit_patches}"
+                )
             return keep
         assert self.keep_ratio is not None
         return max(1, min(units, int(round(units * self.keep_ratio))))
 
-    def draw(self, rng: np.random.Generator, shapes: np.ndarray) -> dict[str, np.ndarray]:
+    def draw(
+        self, rng: np.random.Generator, shapes: np.ndarray
+    ) -> dict[str, np.ndarray]:
         shapes = np.atleast_2d(np.asarray(shapes, dtype=np.int64))
         d = self.ndim
         if shapes.shape[1] != d:
-            raise ValueError(f"{type(self).__name__} masks {d} spatial axes, got input shapes {shapes.tolist()}")
+            raise ValueError(
+                f"{type(self).__name__} masks {d} spatial axes, got input shapes {shapes.tolist()}"
+            )
         patch = np.asarray(self._patch_shape(), dtype=np.int64)
         if np.any(shapes % patch != 0):
-            raise ValueError(f"Input shapes {shapes.tolist()} must be divisible by patch_size {tuple(patch.tolist())}")
+            raise ValueError(
+                f"Input shapes {shapes.tolist()} must be divisible by patch_size {tuple(patch.tolist())}"
+            )
         grid = shapes // patch
         totals = grid.prod(axis=1)
         if not np.all(totals == totals[0]):
-            raise ValueError(f"{type(self).__name__} requires all samples in a batch to have the same patch count")
+            raise ValueError(
+                f"{type(self).__name__} requires all samples in a batch to have the same patch count"
+            )
         n = len(shapes)
         if self.is_tubelet:
             seeds = rng.integers(0, np.iinfo(np.int64).max, size=n, dtype=np.int64)
-            return {"tube_seed": seeds, "_grid_hw": np.array([int(grid[0, 0]), int(grid[0, 1])], dtype=np.int64)}
+            return {
+                "tube_seed": seeds,
+                "_grid_hw": np.array(
+                    [int(grid[0, 0]), int(grid[0, 1])], dtype=np.int64
+                ),
+            }
         block = np.asarray(self._block_shape(), dtype=np.int64)
         if np.any(grid[0] % block != 0):
             raise ValueError(
                 f"patch grid {tuple(grid[0].tolist())} not divisible by block_size {tuple(block.tolist())}"
             )
         if self.block_size is not None and not np.all(grid == grid[0]):
-            raise ValueError("block masking requires all samples in a batch to have the same patch grid")
+            raise ValueError(
+                "block masking requires all samples in a batch to have the same patch grid"
+            )
         unit_grid = grid[0] // block
         units = int(unit_grid.prod())
         keep = self._keep_count(units, int(block.prod()))
@@ -195,7 +236,9 @@ class PatchMask(Op):
             sel = np.broadcast_to(np.arange(units, dtype=np.int64), (n, units)).copy()
         else:
             # Vectorized without-replacement draw sorted ascending per sample.
-            sel = np.argpartition(rng.random((n, units)), keep, axis=1)[:, :keep].astype(np.int64)
+            sel = np.argpartition(rng.random((n, units)), keep, axis=1)[
+                :, :keep
+            ].astype(np.int64)
             sel.sort(axis=1)
         if self.block_size is None:
             return {"patch_idx": sel}
@@ -226,12 +269,17 @@ class PatchMask(Op):
         cells = int(np.prod(self._patch_shape()))
         if self.is_tubelet:
             return np.broadcast_to(
-                np.array([1, int(self.tubelet_size) * cells], dtype=np.int64), (len(shapes), 2)
+                np.array([1, int(self.tubelet_size) * cells], dtype=np.int64),
+                (len(shapes), 2),
             ).copy()
         s = params["patch_idx"].shape[1]
-        return np.broadcast_to(np.array([s, cells], dtype=np.int64), (len(shapes), 2)).copy()
+        return np.broadcast_to(
+            np.array([s, cells], dtype=np.int64), (len(shapes), 2)
+        ).copy()
 
-    def regions(self, params: dict[str, Any], downstream: Regions, shapes: np.ndarray) -> Regions:
+    def regions(
+        self, params: dict[str, Any], downstream: Regions, shapes: np.ndarray
+    ) -> Regions:
         if not self.overwrites or (self.is_tubelet and "patch_idx" not in params):
             return Regions.full(shapes)
         shapes = np.atleast_2d(np.asarray(shapes, dtype=np.int64))
@@ -242,7 +290,11 @@ class PatchMask(Op):
         if self.is_tubelet:
             idx = idx % (grid[:, 0] * grid[:, 1])[:, None]
         lo = np.stack(_unravel(idx, grid), axis=-1) * patch
-        boxes = np.concatenate([lo, lo + patch], axis=-1).reshape(n * s, 2 * self.ndim).astype(np.int64)
+        boxes = (
+            np.concatenate([lo, lo + patch], axis=-1)
+            .reshape(n * s, 2 * self.ndim)
+            .astype(np.int64)
+        )
         offsets = np.arange(0, (n + 1) * s, s, dtype=np.int64)
         return Regions(boxes, offsets, kind="sparse_patches").clip(shapes)
 
@@ -250,7 +302,9 @@ class PatchMask(Op):
         if self.mask_target is None:
             return ()
         if self.is_tubelet and "patch_idx" not in params:
-            raise RuntimeError("tubelet indices are drawn on apply; run the op before reading its mask_target")
+            raise RuntimeError(
+                "tubelet indices are drawn on apply; run the op before reading its mask_target"
+            )
         idx_i = params["patch_idx"][i]
         if hasattr(x, "device") and hasattr(x, "dtype"):
             import torch
@@ -264,7 +318,9 @@ class PatchMask(Op):
         tt = int(self.tubelet_size)
         b, t, c, h, w = xs.shape
         if h % ph != 0 or w % pw != 0:
-            raise ValueError(f"Tensor spatial shape {(h, w)} not divisible by patch_size {(ph, pw)}")
+            raise ValueError(
+                f"Tensor spatial shape {(h, w)} not divisible by patch_size {(ph, pw)}"
+            )
         if t % tt != 0:
             raise ValueError(f"Clip length {t} not divisible by tubelet_size {tt}")
         gt, gh, gw = t // tt, h // ph, w // pw
@@ -282,7 +338,9 @@ class PatchMask(Op):
             grid = grid.permute(0, 1, 4, 6, 3, 2, 5, 7)
             tokens = grid.reshape(b, gt * gh * gw, c * tt * ph * pw)
             idx_t = torch.as_tensor(idx, dtype=torch.long, device=xs.device)
-            kept = torch.gather(tokens, 1, idx_t[:, :, None].expand(b, idx_t.shape[1], tokens.shape[-1]))
+            kept = torch.gather(
+                tokens, 1, idx_t[:, :, None].expand(b, idx_t.shape[1], tokens.shape[-1])
+            )
         if self.flatten:
             return kept
         return kept.reshape(b, kept.shape[1], c, tt, ph, pw)
@@ -305,7 +363,9 @@ class PatchMask(Op):
             raise ValueError(f"Window length {t} not divisible by patch_size {ps}")
         patches = x.reshape(b, t // ps, ps, c).permute(0, 1, 3, 2)
         idx_t = torch.as_tensor(idx, dtype=torch.long, device=xs.device)
-        kept = torch.gather(patches, 1, idx_t[:, :, None, None].expand(b, idx_t.shape[1], c, ps))
+        kept = torch.gather(
+            patches, 1, idx_t[:, :, None, None].expand(b, idx_t.shape[1], c, ps)
+        )
         if self.flatten:
             return kept.reshape(b, idx_t.shape[1], c * ps)
         return kept
@@ -316,7 +376,9 @@ class PatchMask(Op):
         p = self._patch_shape()
         sp = tuple(x.shape[-d:])
         if any(s % q for s, q in zip(sp, p)):
-            raise ValueError(f"Tensor spatial shape {sp} not divisible by patch_size {p}")
+            raise ValueError(
+                f"Tensor spatial shape {sp} not divisible by patch_size {p}"
+            )
         c = x.shape[-(d + 1)]
         g = tuple(s // q for s, q in zip(sp, p))
         split = [v for pair in zip(g, p) for v in pair]
@@ -331,7 +393,9 @@ class PatchMask(Op):
 
         if self.is_tubelet:
             if x.ndim != 4:
-                raise ValueError(f"tubelet PatchMask expects a clip (T, C, H, W), got shape {tuple(x.shape)}")
+                raise ValueError(
+                    f"tubelet PatchMask expects a clip (T, C, H, W), got shape {tuple(x.shape)}"
+                )
             idx = self.tubelet_indices(params, int(x.shape[0]))
             return self._tubelet_tokens(x[None], idx[i : i + 1])[0]
 
@@ -360,23 +424,35 @@ class PatchMask(Op):
         if self.mask_target is None:
             return ()
         if self.is_tubelet and "patch_idx" not in params:
-            raise RuntimeError("tubelet indices are drawn on apply; run the op before reading its mask_target")
+            raise RuntimeError(
+                "tubelet indices are drawn on apply; run the op before reading its mask_target"
+            )
         idx = params["patch_idx"]
         if _is_torch_tensor(xs):
             import torch
 
-            return (device_param("patch_idx", idx, device=xs.device, dtype=torch.int64),)
+            return (
+                device_param("patch_idx", idx, device=xs.device, dtype=torch.int64),
+            )
         return (idx.copy(),)
 
-    def apply_batch_tensor(self, xs, params, origins=None, *, key=None, interpolation=None):
+    def apply_batch_tensor(
+        self, xs, params, origins=None, *, key=None, interpolation=None
+    ):
         if not _is_torch_tensor(xs) or xs.shape[0] == 0:
-            return super().apply_batch_tensor(xs, params, origins=origins, key=key, interpolation=interpolation)
+            return super().apply_batch_tensor(
+                xs, params, origins=origins, key=key, interpolation=interpolation
+            )
         import torch
 
         if self.is_tubelet:
             if xs.ndim != 5:
-                raise ValueError(f"tubelet PatchMask expects clips (B, T, C, H, W), got shape {tuple(xs.shape)}")
-            return self._tubelet_tokens(xs, self.tubelet_indices(params, int(xs.shape[1])))
+                raise ValueError(
+                    f"tubelet PatchMask expects clips (B, T, C, H, W), got shape {tuple(xs.shape)}"
+                )
+            return self._tubelet_tokens(
+                xs, self.tubelet_indices(params, int(xs.shape[1]))
+            )
 
         if self.ndim == 1:
             return self._series_tokens(xs, params["patch_idx"])
@@ -387,10 +463,14 @@ class PatchMask(Op):
         b = xs.shape[0]
         lead = xs.ndim - d - 1
         patches, c = self._patches(xs, lead)  # (B, *mid, G, C * prod(patch))
-        idx = device_param("patch_idx", params["patch_idx"], dtype=torch.long, device=xs.device)  # (B, S)
+        idx = device_param(
+            "patch_idx", params["patch_idx"], dtype=torch.long, device=xs.device
+        )  # (B, S)
         s = idx.shape[1]
         mid = xs.shape[1:lead]
-        gather_idx = idx.view(b, *([1] * len(mid)), s, 1).expand(b, *mid, s, patches.shape[-1])
+        gather_idx = idx.view(b, *([1] * len(mid)), s, 1).expand(
+            b, *mid, s, patches.shape[-1]
+        )
         kept = torch.gather(patches, dim=lead, index=gather_idx)
         if self.flatten:
             return kept
@@ -408,8 +488,22 @@ class PatchMask(Op):
                 self.flatten,
             )
         if self.ndim == 3:
-            return ("PatchMask3D", self._patch_shape(), self.keep_ratio, self.num_keep, block, self.flatten)
-        base = ("PatchMask", self._patch_hw(), self.keep_ratio, self.num_keep, self.flatten, self.tubelet_size)
+            return (
+                "PatchMask3D",
+                self._patch_shape(),
+                self.keep_ratio,
+                self.num_keep,
+                block,
+                self.flatten,
+            )
+        base = (
+            "PatchMask",
+            self._patch_hw(),
+            self.keep_ratio,
+            self.num_keep,
+            self.flatten,
+            self.tubelet_size,
+        )
         return base if block is None else (*base, block)
 
 
@@ -456,12 +550,23 @@ def _unravel(idx: np.ndarray, grid: np.ndarray) -> list[np.ndarray]:
     return coords[::-1]
 
 
-def _expand_blocks(sel: np.ndarray, unit_grid: np.ndarray, block: np.ndarray, grid: np.ndarray) -> np.ndarray:
+def _expand_blocks(
+    sel: np.ndarray, unit_grid: np.ndarray, block: np.ndarray, grid: np.ndarray
+) -> np.ndarray:
     """Sorted raster patch indices ``(N, keep * prod(block))`` of the kept blocks ``sel`` ``(N, keep)``."""
     d = len(block)
     n, keep = sel.shape
-    unit = np.stack(_unravel(sel, np.broadcast_to(unit_grid, (n, d))), axis=-1)  # (N, keep, d)
-    within = np.stack(np.unravel_index(np.arange(int(block.prod())), tuple(int(b) for b in block)), axis=-1)
-    coords = unit[:, :, None, :] * block + within[None, None, :, :]  # (N, keep, prod(block), d)
-    flat = np.ravel_multi_index(tuple(coords[..., k] for k in range(d)), tuple(int(g) for g in grid))
+    unit = np.stack(
+        _unravel(sel, np.broadcast_to(unit_grid, (n, d))), axis=-1
+    )  # (N, keep, d)
+    within = np.stack(
+        np.unravel_index(np.arange(int(block.prod())), tuple(int(b) for b in block)),
+        axis=-1,
+    )
+    coords = (
+        unit[:, :, None, :] * block + within[None, None, :, :]
+    )  # (N, keep, prod(block), d)
+    flat = np.ravel_multi_index(
+        tuple(coords[..., k] for k in range(d)), tuple(int(g) for g in grid)
+    )
     return np.sort(flat.reshape(n, -1), axis=1).astype(np.int64)

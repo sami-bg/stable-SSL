@@ -32,7 +32,9 @@ except ImportError:  # the torch path in runners.py takes over
 AVAILABLE = numba is not None
 
 F0, F1 = np.float32(0.0), np.float32(1.0)
-U1, U2, U3, U4, U5, U6, U7, U8, U9, U10, U11 = (np.uint64(i) for i in range(1, 12))  # unsigned: no negative-index wrap
+U1, U2, U3, U4, U5, U6, U7, U8, U9, U10, U11 = (
+    np.uint64(i) for i in range(1, 12)
+)  # unsigned: no negative-index wrap
 LUMA = (np.float32(0.299), np.float32(0.587), np.float32(0.114))
 
 
@@ -76,11 +78,32 @@ if numba is not None:
                     else:
                         hi_s = lo_s + 1
                         frac = yc - lo_s
-                    w[min(lo_s - base, kmax - 1), o] += np.float32((1.0 - frac) * weight / sr)
+                    w[min(lo_s - base, kmax - 1), o] += np.float32(
+                        (1.0 - frac) * weight / sr
+                    )
                     w[min(hi_s - base, kmax - 1), o] += np.float32(frac * weight / sr)
 
     @_jit
-    def _tile_taps(box, vh, vw, sr, flip, out_h, out_w, oy0, oh, ox0, ow, scale, wy, lo_y, wx, lo_x, ix, kx):
+    def _tile_taps(
+        box,
+        vh,
+        vw,
+        sr,
+        flip,
+        out_h,
+        out_w,
+        oy0,
+        oh,
+        ox0,
+        ow,
+        scale,
+        wy,
+        lo_y,
+        wx,
+        lo_x,
+        ix,
+        kx,
+    ):
         """Taps of output rows ``oy0 .. oy0 + oh`` x columns ``ox0 .. ox0 + ow`` of one view (``roi_align`` of ``box`` to
         ``out_h x out_w``, mirrored when ``flip``) over a valid region of ``vh x vw``; returns the first source column
         the tile reads and the length in floats of the interleaved RGB row span it needs. A clip's frames share one
@@ -90,7 +113,18 @@ if numba is not None:
         bin_h = (box[2] - y0) / out_h
         bin_w = (box[3] - x0) / out_w
         _axis_taps(y0, bin_h, sr, vh, oy0, oh, False, lo_y, wy, scale)
-        _axis_taps(x0, bin_w, sr, vw, out_w - ox0 - ow if flip else ox0, ow, flip, lo_x, wx, 1.0)
+        _axis_taps(
+            x0,
+            bin_w,
+            sr,
+            vw,
+            out_w - ox0 - ow if flip else ox0,
+            ow,
+            flip,
+            lo_x,
+            wx,
+            1.0,
+        )
         cmin = vw
         cmax = -1
         for i in range(ow):
@@ -102,7 +136,9 @@ if numba is not None:
         return cmin, (cmax - cmin + 1) * 3
 
     @_jit
-    def _tile_apply(frame, ly0, lx0, vh, cmin, row_len, oh, ow, ky, kx, wy, lo_y, wx, ix, acc, dst):
+    def _tile_apply(
+        frame, ly0, lx0, vh, cmin, row_len, oh, ow, ky, kx, wy, lo_y, wx, ix, acc, dst
+    ):
         """One frame's tile into ``dst`` (3, oh, ow) float32 (values in [0, 1] for uint8 frames) with the taps of
         ``_tile_taps``; ``frame`` is the (H, W, 3) canvas, its valid region at (ly0, lx0). ``ky`` and ``kx`` are
         multiples of four (``_tap_counts``), the surplus taps weigh zero.
@@ -126,7 +162,12 @@ if numba is not None:
                 r1 = flat[o1 : o1 + row_len]
                 r2 = flat[o2 : o2 + row_len]
                 r3 = flat[o3 : o3 + row_len]
-                w0, w1, w2, w3 = wy[k0, oy], wy[k0 + 1, oy], wy[k0 + 2, oy], wy[k0 + 3, oy]
+                w0, w1, w2, w3 = (
+                    wy[k0, oy],
+                    wy[k0 + 1, oy],
+                    wy[k0 + 2, oy],
+                    wy[k0 + 3, oy],
+                )
                 if k0 == 0:
                     for j in range(row_len):
                         acc[j] = w0 * r0[j] + w1 * r1[j] + w2 * r2[j] + w3 * r3[j]
@@ -137,10 +178,30 @@ if numba is not None:
             for g in range(0, kx, 4):
                 for ox in range(ow):
                     p = ix[ox] + np.uint64(3 * g)
-                    a0, a1, a2, a3 = wx[g, ox], wx[g + 1, ox], wx[g + 2, ox], wx[g + 3, ox]
-                    vr = a0 * acc[p] + a1 * acc[p + U3] + a2 * acc[p + U6] + a3 * acc[p + U9]
-                    vg = a0 * acc[p + U1] + a1 * acc[p + U4] + a2 * acc[p + U7] + a3 * acc[p + U10]
-                    vb = a0 * acc[p + U2] + a1 * acc[p + U5] + a2 * acc[p + U8] + a3 * acc[p + U11]
+                    a0, a1, a2, a3 = (
+                        wx[g, ox],
+                        wx[g + 1, ox],
+                        wx[g + 2, ox],
+                        wx[g + 3, ox],
+                    )
+                    vr = (
+                        a0 * acc[p]
+                        + a1 * acc[p + U3]
+                        + a2 * acc[p + U6]
+                        + a3 * acc[p + U9]
+                    )
+                    vg = (
+                        a0 * acc[p + U1]
+                        + a1 * acc[p + U4]
+                        + a2 * acc[p + U7]
+                        + a3 * acc[p + U10]
+                    )
+                    vb = (
+                        a0 * acc[p + U2]
+                        + a1 * acc[p + U5]
+                        + a2 * acc[p + U8]
+                        + a3 * acc[p + U11]
+                    )
                     if g == 0:
                         pr[ox], pg[ox], pb[ox] = vr, vg, vb
                     else:
@@ -160,7 +221,24 @@ if numba is not None:
         cmin, row_len = _tile_taps(
             box, vh, vw, sr, flip, out_h, out_w, oy0, oh, ox0, ow, scale, wy, lo_y, wx, lo_x, ix, kx
         )  # fmt: skip
-        _tile_apply(frame, ly0, lx0, vh, cmin, row_len, oh, ow, ky, kx, wy, lo_y, wx, ix, acc, dst)
+        _tile_apply(
+            frame,
+            ly0,
+            lx0,
+            vh,
+            cmin,
+            row_len,
+            oh,
+            ow,
+            ky,
+            kx,
+            wy,
+            lo_y,
+            wx,
+            ix,
+            acc,
+            dst,
+        )
 
     @_jit
     def _brightness_luma(dst, bri, want_sum):
@@ -186,7 +264,12 @@ if numba is not None:
         and back with the closed form ``v - v * s * clamp(min(k, 4 - k), 0, 1)``, ``k = (n + 6h) mod 6`` for the
         channels n = 5, 3, 1 -- branch-free arithmetic, so the loop vectorizes.
         """
-        two, four, six, sixth = np.float32(2.0), np.float32(4.0), np.float32(6.0), np.float32(1.0 / 6.0)
+        two, four, six, sixth = (
+            np.float32(2.0),
+            np.float32(4.0),
+            np.float32(6.0),
+            np.float32(1.0 / 6.0),
+        )
         for i in range(r.shape[0]):
             rr, gg, bb = r[i], g[i], b[i]
             maxc = max(max(rr, gg), bb)
@@ -302,7 +385,9 @@ if numba is not None:
                 bri, con, sat, gray = jit[b, 0], jit[b, 1], jit[b, 2], jit[b, 3] != F0
             mu = F0
             if has_j:
-                mu = _brightness_luma(out[b], bri, con != F1) / np.float32(out_h * out_w)
+                mu = _brightness_luma(out[b], bri, con != F1) / np.float32(
+                    out_h * out_w
+                )
             _photometry(
                 out[b], mu, con, sat, hue[b] if hue.shape[0] > 0 else F0, gray, sol.shape[0] > 0 and sol[b],
                 sol_thresh, norm, mean, std,
@@ -387,11 +472,35 @@ if numba is not None:
                         total += luma
                         continue
                     mu = luma / n_px
-                _photometry(out[b, t], mu, con, sat, hue_b, gray, sol_b, sol_thresh, norm, mean, std)
+                _photometry(
+                    out[b, t],
+                    mu,
+                    con,
+                    sat,
+                    hue_b,
+                    gray,
+                    sol_b,
+                    sol_thresh,
+                    norm,
+                    mean,
+                    std,
+                )
             if clip_pivot and has_j:
                 mu = total / np.float32(n_t * out_h * out_w) if con != F1 else F0
                 for t in range(n_t):
-                    _photometry(out[b, t], mu, con, sat, hue_b, gray, sol_b, sol_thresh, norm, mean, std)
+                    _photometry(
+                        out[b, t],
+                        mu,
+                        con,
+                        sat,
+                        hue_b,
+                        gray,
+                        sol_b,
+                        sol_thresh,
+                        norm,
+                        mean,
+                        std,
+                    )
 
     @_jit
     def view_sparse_clips(
@@ -476,7 +585,19 @@ if numba is not None:
                     _tile_apply(canvas[b, (ti // cells) * tt + k], ly0[b], lx0[b], vh[b], cmin, row_len, ph, pw, ky, kx, wy, lo_y, wx, ix, acc, tile)  # fmt: skip
                     if has_j:
                         _brightness_luma(tile, bri, False)
-                    _photometry(tile, F0, con, sat, hue_b, gray, sol_b, sol_thresh, norm, mean, std)
+                    _photometry(
+                        tile,
+                        F0,
+                        con,
+                        sat,
+                        hue_b,
+                        gray,
+                        sol_b,
+                        sol_thresh,
+                        norm,
+                        mean,
+                        std,
+                    )
                     for c in range(3):
                         for y in range(ph):
                             for x in range(pw):
@@ -573,7 +694,9 @@ def _empty_out(shape):
         out = torch.empty(shape, dtype=torch.float32)
     else:
         n = int(np.prod(shape))
-        out = torch.empty(0, dtype=torch.float32).set_(torch.UntypedStorage._new_shared(4 * n), 0, tuple(shape))
+        out = torch.empty(0, dtype=torch.float32).set_(
+            torch.UntypedStorage._new_shared(4 * n), 0, tuple(shape)
+        )
     return out, out.numpy()
 
 
@@ -609,16 +732,24 @@ def _view_args(canvas, info, geometry):
         np.ascontiguousarray(info["boxes"], np.float32),
         np.ascontiguousarray(info["flip"], np.bool_),
         np.ascontiguousarray(info["sr"], np.int64),
-        np.zeros((0, 4), np.float32) if jit is None else np.ascontiguousarray(jit, np.float32),
-        np.zeros(0, np.float32) if hue is None else np.ascontiguousarray(hue, np.float32),
+        np.zeros((0, 4), np.float32)
+        if jit is None
+        else np.ascontiguousarray(jit, np.float32),
+        np.zeros(0, np.float32)
+        if hue is None
+        else np.ascontiguousarray(hue, np.float32),
         np.zeros(0, np.bool_) if sol is None else np.ascontiguousarray(sol, np.bool_),
     )
     tail = (
         np.float32(1.0 / 255.0 if canvas.dtype == np.uint8 else 1.0),
         np.float32(0.0 if info["sol_thresh"] is None else info["sol_thresh"]),
         bool(info["apply_norm"]),
-        np.zeros(3, np.float32) if info["mean"] is None else np.asarray(info["mean"], np.float32),
-        np.ones(3, np.float32) if info["std"] is None else np.asarray(info["std"], np.float32),
+        np.zeros(3, np.float32)
+        if info["mean"] is None
+        else np.asarray(info["mean"], np.float32),
+        np.ones(3, np.float32)
+        if info["std"] is None
+        else np.asarray(info["std"], np.float32),
     )
     return per_sample, tail
 
@@ -646,7 +777,21 @@ def sparse_views(src, geometry, ch_last: bool, info):
     ph, pw = info["patch_hw"]
     idx = np.ascontiguousarray(info["patch_idx"], np.int64)
     out, arr = _empty_out((canvas.shape[0], idx.shape[1], 3, ph, pw))
-    view_sparse(canvas, *per_sample, idx, info["out_h"], info["out_w"], ph, pw, scale, thresh, norm, mean, std, arr)
+    view_sparse(
+        canvas,
+        *per_sample,
+        idx,
+        info["out_h"],
+        info["out_w"],
+        ph,
+        pw,
+        scale,
+        thresh,
+        norm,
+        mean,
+        std,
+        arr,
+    )
     return out
 
 
@@ -681,7 +826,19 @@ def dense_clips(src, geometry, ch_last: bool, info):
     out_h, out_w = info["out_h"], info["out_w"]
     out, arr = _empty_out((*canvas.shape[:2], 3, out_h, out_w))
     clip_pivot = info["contrast_pivot"] == "view"
-    view_dense_clips(canvas, *per_sample, out_h, out_w, scale, thresh, norm, mean, std, clip_pivot, arr)
+    view_dense_clips(
+        canvas,
+        *per_sample,
+        out_h,
+        out_w,
+        scale,
+        thresh,
+        norm,
+        mean,
+        std,
+        clip_pivot,
+        arr,
+    )
     return out
 
 
@@ -695,7 +852,19 @@ def sparse_clips(src, geometry, ch_last: bool, info):
     idx = np.ascontiguousarray(info["patch_idx"], np.int64)
     out, arr = _empty_out((*canvas.shape[:2], idx.shape[1], 3, ph, pw))
     view_sparse_clips(
-        canvas, *per_sample, idx, info["out_h"], info["out_w"], ph, pw, scale, thresh, norm, mean, std, arr
+        canvas,
+        *per_sample,
+        idx,
+        info["out_h"],
+        info["out_w"],
+        ph,
+        pw,
+        scale,
+        thresh,
+        norm,
+        mean,
+        std,
+        arr,
     )
     return out
 
@@ -726,9 +895,20 @@ def gaussian_blur(x, sigma, kernel_hw):
     """
     import torch
 
-    if not AVAILABLE or x.device.type != "cpu" or x.dtype != torch.float32 or x.ndim != 4:
+    if (
+        not AVAILABLE
+        or x.device.type != "cpu"
+        or x.dtype != torch.float32
+        or x.ndim != 4
+    ):
         return None
     src = x.contiguous()
     out = src.clone()
-    _blur_planes(src.numpy(), np.ascontiguousarray(sigma, np.float32), kernel_hw[0], kernel_hw[1], out.numpy())
+    _blur_planes(
+        src.numpy(),
+        np.ascontiguousarray(sigma, np.float32),
+        kernel_hw[0],
+        kernel_hw[1],
+        out.numpy(),
+    )
     return out

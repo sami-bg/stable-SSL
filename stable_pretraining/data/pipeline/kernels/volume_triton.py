@@ -166,11 +166,17 @@ def gather_triton(
     grids = -(-np.asarray(shapes) // np.asarray(chunks))
     ncells = np.array([len(o) for o in offsets], np.int64)
     base = np.concatenate([[0], np.cumsum(ncells)[:-1]])
-    meta = np.concatenate([shapes, chunks, grids, A, S, base[:, None]], axis=1).astype(np.int64)
+    meta = np.concatenate([shapes, chunks, grids, A, S, base[:, None]], axis=1).astype(
+        np.int64
+    )
     assert meta.shape == (n, _META)
     k = int(box_org.shape[1])
     table = np.concatenate(
-        [meta.ravel(), *[np.asarray(o, np.int64) for o in offsets], box_org.astype(np.int64).ravel()]
+        [
+            meta.ravel(),
+            *[np.asarray(o, np.int64) for o in offsets],
+            box_org.astype(np.int64).ravel(),
+        ]
     )
     org_off = int(meta.size + ncells.sum())
     host = torch.from_numpy(table)
@@ -179,7 +185,9 @@ def gather_triton(
     packed = host.to(device, non_blocking=True)
 
     kind = _KINDS[dtype]
-    out_dtype = getattr(torch, dtype) if norm is None or dtype == "float16" else torch.float32
+    out_dtype = (
+        getattr(torch, dtype) if norm is None or dtype == "float16" else torch.float32
+    )
     out = torch.empty(out_shape, dtype=out_dtype, device=device)
     per = int(np.prod(box_dim))
     grid = (n * k, -(-channels * per // _BLOCK))

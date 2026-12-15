@@ -37,7 +37,11 @@ if numba is not None:
         half = np.float32(0.5)
         for p in range(n_out):
             for i in range(grid):
-                v = start + np.float32(p) * bin_size + (np.float32(i) + half) * bin_size / np.float32(grid)
+                v = (
+                    start
+                    + np.float32(p) * bin_size
+                    + (np.float32(i) + half) * bin_size / np.float32(grid)
+                )
                 k = p * grid + i
                 ok[k] = not (v < np.float32(-1.0) or v > np.float32(size))
                 if v <= np.float32(0.0):
@@ -120,5 +124,11 @@ if numba is not None:
 def roi_align_u8(src, geo, boxes, sr, out_hw):
     """(N, C, oh, ow) float32 crops of ``src`` (N, H, W, C) uint8: see ``_roi_align_u8``."""
     out = np.empty((src.shape[0], src.shape[3], *out_hw), np.float32)
-    _roi_align_u8(src, geo, np.ascontiguousarray(boxes, np.float32), np.ascontiguousarray(sr, np.int64), out)
+    _roi_align_u8(
+        src,
+        geo,
+        np.ascontiguousarray(boxes, np.float32),
+        np.ascontiguousarray(sr, np.int64),
+        out,
+    )
     return out

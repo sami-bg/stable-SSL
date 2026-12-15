@@ -9,7 +9,13 @@ from .augment import (
     RandomInvert,
     RandomPosterize,
 )
-from .base import Op, _broadcast_batch_param, _is_torch_tensor, device_param, staged_params
+from .base import (
+    Op,
+    _broadcast_batch_param,
+    _is_torch_tensor,
+    device_param,
+    staged_params,
+)
 from .callables import _UnmarkedCallable
 from .convert import RGB, ToImage
 from .fitted import FittedOp, PercentileScaler, ZScoreScaler, _reshape_channel_stat

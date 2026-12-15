@@ -55,7 +55,11 @@ def _indices(num_frames: int, length: int) -> np.ndarray:
         step = np.float32(length - 1) / np.float32(max(num_frames - 1, 1))
         i = np.arange(num_frames, dtype=np.float32)
         half = num_frames // 2
-        out = np.where(i < half, step * i, np.float32(length - 1) - step * (np.float32(num_frames - 1) - i))
+        out = np.where(
+            i < half,
+            step * i,
+            np.float32(length - 1) - step * (np.float32(num_frames - 1) - i),
+        )
         idx = out.astype(np.int64)
     else:
         idx = torch.linspace(0, length - 1, num_frames).long().numpy()
@@ -139,8 +143,12 @@ class UniformTemporalSubsample(Op):
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "num_frames", _check_num_frames(self.num_frames))
-        if isinstance(self.temporal_dim, bool) or not isinstance(self.temporal_dim, (int, np.integer)):
-            raise ValueError(f"temporal_dim must be an integer, got {self.temporal_dim!r}")
+        if isinstance(self.temporal_dim, bool) or not isinstance(
+            self.temporal_dim, (int, np.integer)
+        ):
+            raise ValueError(
+                f"temporal_dim must be an integer, got {self.temporal_dim!r}"
+            )
         object.__setattr__(self, "temporal_dim", int(self.temporal_dim))
         self._validate_keys()
 
@@ -161,7 +169,9 @@ class UniformTemporalSubsample(Op):
             if length == len(kept) and kept.size:
                 original = np.asarray(self.indices(window), dtype=np.int64)
                 pos = np.searchsorted(kept, original)
-                inside = (pos < len(kept)) & (kept[np.minimum(pos, len(kept) - 1)] == original)
+                inside = (pos < len(kept)) & (
+                    kept[np.minimum(pos, len(kept) - 1)] == original
+                )
                 if original.size and bool(np.all(inside)):
                     return pos
         return np.asarray(self.indices(length), dtype=np.int64)
@@ -175,13 +185,17 @@ class UniformTemporalSubsample(Op):
         dim = self.temporal_dim
         rank = ndim - 1 if batched else ndim
         if not -rank <= dim < rank:
-            raise ValueError(f"temporal_dim={dim} is out of range for a {rank}-D {'batch' if batched else 'sample'}")
+            raise ValueError(
+                f"temporal_dim={dim} is out of range for a {rank}-D {'batch' if batched else 'sample'}"
+            )
         return dim + 1 if batched and dim >= 0 else dim
 
     def _subsample(self, x: Any, *, batched: bool) -> Any:
         if isinstance(x, (list, tuple)) and not batched:
             if self.temporal_dim != 0:
-                raise ValueError("a list of frames is subsampled along its first axis (temporal_dim=0)")
+                raise ValueError(
+                    "a list of frames is subsampled along its first axis (temporal_dim=0)"
+                )
             return type(x)(x[int(j)] for j in self.indices_for_length(len(x)))
         shape = getattr(x, "shape", None)
         if shape is None:
@@ -197,10 +211,15 @@ class UniformTemporalSubsample(Op):
     def apply(self, x, params, i, origin=None, *, key=None, interpolation=None):
         return self._subsample(x, batched=False)
 
-    def apply_batch_tensor(self, xs, params, origins=None, *, key=None, interpolation=None):
+    def apply_batch_tensor(
+        self, xs, params, origins=None, *, key=None, interpolation=None
+    ):
         if isinstance(xs, (list, tuple)):
             items = [self._subsample(x, batched=False) for x in xs]
-            if items and all(getattr(v, "shape", None) == getattr(items[0], "shape", 0) for v in items):
+            if items and all(
+                getattr(v, "shape", None) == getattr(items[0], "shape", 0)
+                for v in items
+            ):
                 return _stack(items)
             return items
         return self._subsample(xs, batched=True)
@@ -276,7 +295,10 @@ def pushdown_site(ops: Sequence[Any]) -> tuple[int | None, str | None]:
     for before in ops[:i]:
         blocker = _reads_across_frames(before)
         if blocker is not None:
-            return None, f"{blocker} before UniformTemporalSubsample reads across the frames of the clip"
+            return (
+                None,
+                f"{blocker} before UniformTemporalSubsample reads across the frames of the clip",
+            )
     return i, None
 
 
@@ -292,7 +314,11 @@ def frame_positions(chain: Any, frames: int) -> np.ndarray | None:
     from ..compiler import CompiledPipeline
 
     node = chain.transform if isinstance(chain, CompiledPipeline) else chain
-    if isinstance(frames, bool) or not isinstance(frames, (int, np.integer)) or int(frames) < 1:
+    if (
+        isinstance(frames, bool)
+        or not isinstance(frames, (int, np.integer))
+        or int(frames) < 1
+    ):
         return None
     return _keep_frames(node, int(frames))
 
@@ -323,7 +349,12 @@ def _keep_frames(node: Any, frames: int) -> np.ndarray | None:
 
 
 def _uts_indices(op: UniformTemporalSubsample, frames: int) -> np.ndarray | None:
-    if not op.is_frame_axis or len(op.sources) != 1 or op.targets != op.sources or op.num_frames > frames:
+    if (
+        not op.is_frame_axis
+        or len(op.sources) != 1
+        or op.targets != op.sources
+        or op.num_frames > frames
+    ):
         return None
     return np.asarray(op.indices(frames), dtype=np.int64)
 
@@ -347,7 +378,10 @@ def _keep_sequence(ops: Sequence[Any], frames: int) -> np.ndarray | None:
 
     found: np.ndarray | None = None
     for op in ops:
-        if isinstance(op, (Compose, MultiView, RandomApply, RandomChoice, UniformTemporalSubsample)):
+        if isinstance(
+            op,
+            (Compose, MultiView, RandomApply, RandomChoice, UniformTemporalSubsample),
+        ):
             kept = _keep_frames(op, frames)
             if kept is None:
                 return None

@@ -36,7 +36,12 @@ from typing import Any, Literal
 
 OptimizeMode = Literal["exact", "approx", "off"]
 MODES: tuple[str, ...] = ("exact", "approx", "off")
-RULES: tuple[str, ...] = ("dct_downscale", "sparse_contrast_pivot", "sparse_decode", "fused_views")
+RULES: tuple[str, ...] = (
+    "dct_downscale",
+    "sparse_contrast_pivot",
+    "sparse_decode",
+    "fused_views",
+)
 DEFAULT_MODE = "exact"
 
 
@@ -116,7 +121,11 @@ class Optimization:
         scale = getattr(codec, "dct_scale", None)
         full_decode = not self.sparse_decode
         new_scale = None if scale is None else self.dct_scale(scale)
-        if chain is planner.chain and new_scale == scale and full_decode == planner.full_decode:
+        if (
+            chain is planner.chain
+            and new_scale == scale
+            and full_decode == planner.full_decode
+        ):
             return planner
         out = copy.copy(planner)
         out.chain, out.full_decode = chain, full_decode
@@ -127,17 +136,23 @@ class Optimization:
 
 
 def resolve_optimization(
-    optimize: str | None = None, disable: Collection[str] | None = None, reference: bool = False
+    optimize: str | None = None,
+    disable: Collection[str] | None = None,
+    reference: bool = False,
 ) -> Optimization:
     """Validate ``optimize`` / ``disable`` / ``reference`` and combine them (``reference=True`` is ``"off"``)."""
     if optimize is not None and optimize not in MODES:
         raise ValueError(f"optimize must be one of {MODES}, got {optimize!r}")
     if reference:
         if optimize not in (None, "off"):
-            raise ValueError(f"reference=True means optimize='off', which conflicts with optimize={optimize!r}")
+            raise ValueError(
+                f"reference=True means optimize='off', which conflicts with optimize={optimize!r}"
+            )
         optimize = "off"
     rules = frozenset([disable] if isinstance(disable, str) else (disable or ()))
     unknown = rules - set(RULES)
     if unknown:
-        raise ValueError(f"unknown disable rule(s) {sorted(unknown)}; choose from {RULES}")
+        raise ValueError(
+            f"unknown disable rule(s) {sorted(unknown)}; choose from {RULES}"
+        )
     return Optimization(optimize or DEFAULT_MODE, rules)

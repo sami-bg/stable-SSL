@@ -16,7 +16,9 @@ from .ops import Op
 from .regions import Regions
 
 
-def _branch_draw_args(op: Node, shapes: Any, in_s: np.ndarray) -> tuple[Any, np.ndarray]:
+def _branch_draw_args(
+    op: Node, shapes: Any, in_s: np.ndarray
+) -> tuple[Any, np.ndarray]:
     """``(draw_arg, op_in)`` for one branch: combinators see the whole shape map, leaf ops their own source's shape."""
     if not isinstance(shapes, Mapping):
         return in_s, in_s
@@ -27,7 +29,9 @@ def _branch_draw_args(op: Node, shapes: Any, in_s: np.ndarray) -> tuple[Any, np.
 def _leading_in_shape(node: Node, shapes: Any) -> np.ndarray:
     if isinstance(shapes, Mapping):
         ref = next(iter(shapes.values()))
-        return np.atleast_2d(np.asarray(shapes.get(node.sources[0], ref), dtype=np.int64))
+        return np.atleast_2d(
+            np.asarray(shapes.get(node.sources[0], ref), dtype=np.int64)
+        )
     return np.atleast_2d(np.asarray(shapes, dtype=np.int64))
 
 
@@ -43,7 +47,9 @@ def _fold_apply(node: Node) -> Node:
     if not isinstance(node, RandomApply) or node.record_params:
         return node
     inner = node.op
-    while isinstance(inner, Compose) and len(inner.ops) == 1 and not inner.record_params:
+    while (
+        isinstance(inner, Compose) and len(inner.ops) == 1 and not inner.record_params
+    ):
         inner = inner.ops[0]
     if not isinstance(inner, Op) or not dataclasses.is_dataclass(inner):
         return node
@@ -65,7 +71,14 @@ def fold_random_apply(node: Node) -> Node:
 class RandomApply(Combinator):
     """Apply ``op`` (or a sequence of ops) with probability ``p`` per sample."""
 
-    def __init__(self, op: Any, p: float = 0.5, *, source: str | None = None, record_params: bool = False):
+    def __init__(
+        self,
+        op: Any,
+        p: float = 0.5,
+        *,
+        source: str | None = None,
+        record_params: bool = False,
+    ):
         if isinstance(op, (list, tuple)):
             op = Compose(op)
         self.op = coerce_op(op)
@@ -107,7 +120,11 @@ class RandomApply(Combinator):
 
     def draw(self, rng: np.random.Generator, shapes: Any) -> dict[str, Any]:
         in_s = _leading_in_shape(self, shapes)
-        draw_arg = shapes if isinstance(shapes, Mapping) and isinstance(self.op, Combinator) else in_s
+        draw_arg = (
+            shapes
+            if isinstance(shapes, Mapping) and isinstance(self.op, Combinator)
+            else in_s
+        )
         apply_mask = rng.random(len(in_s)) < self.p
         inner = self.op.draw(rng, draw_arg)
         if isinstance(inner, dict) and "_in" not in inner:
@@ -118,7 +135,12 @@ class RandomApply(Combinator):
         inner_s = np.asarray(self.op.out_shape(params["inner"], shapes), dtype=np.int64)
         return np.where(params["apply"][:, None], inner_s, shapes).astype(np.int64)
 
-    def _note_out_shapes(self, params: dict[str, Any], cur_map: dict[str, np.ndarray], default_shape: np.ndarray):
+    def _note_out_shapes(
+        self,
+        params: dict[str, Any],
+        cur_map: dict[str, np.ndarray],
+        default_shape: np.ndarray,
+    ):
         in_s = cur_map.get(self.sources[0], default_shape)
         out_s = np.asarray(self.out_shape(params, in_s), dtype=np.int64)
         for tgt in self.targets:
@@ -133,13 +155,21 @@ class RandomApply(Combinator):
         source: str | None = None,
     ) -> Regions:
         in_s = params["_in"] if shapes is None else shapes
-        ds = Regions.full(self.out_shape(params, in_s)) if downstream is None else downstream
+        ds = (
+            Regions.full(self.out_shape(params, in_s))
+            if downstream is None
+            else downstream
+        )
         applied_reg = self.op.regions(params["inner"], ds, in_s)
         skipped_reg = ds.clip(in_s)
         return Regions.select(params["apply"], applied_reg, skipped_reg)
 
     def out_origin(
-        self, params: dict[str, Any], i: int, origin: np.ndarray | None, in_spatial: tuple[int, ...]
+        self,
+        params: dict[str, Any],
+        i: int,
+        origin: np.ndarray | None,
+        in_spatial: tuple[int, ...],
     ) -> np.ndarray | None:
         if origin is None or not params["apply"][i]:
             return origin
@@ -165,13 +195,19 @@ class RandomApply(Combinator):
         rec = self.record_params if record_params is None else bool(record_params)
         applied = bool(params["apply"][i])
         if not isinstance(x, Mapping):
-            return _apply_inner(self.op, x, params["inner"], i, origin) if applied else x
-        out = _apply_inner(self.op, x, params["inner"], i, origin) if applied else dict(x)
+            return (
+                _apply_inner(self.op, x, params["inner"], i, origin) if applied else x
+            )
+        out = (
+            _apply_inner(self.op, x, params["inner"], i, origin) if applied else dict(x)
+        )
         if rec:
             out["_params"] = self.sample_params(params, i)
         return out
 
-    def _apply_batch_dict(self, xs: Mapping[str, Any], params: dict[str, Any], n: int, rec: bool) -> dict[str, Any]:
+    def _apply_batch_dict(
+        self, xs: Mapping[str, Any], params: dict[str, Any], n: int, rec: bool
+    ) -> dict[str, Any]:
         mask = params["apply"]
         on, off = np.flatnonzero(mask), np.flatnonzero(~mask)
         if len(on) == 0:
@@ -179,7 +215,11 @@ class RandomApply(Combinator):
         elif len(off) == 0:
             out = self.op.apply_batch(xs, params["inner"], record_params=False)
         else:
-            cand = self.op.apply_batch(take_rows(xs, on, n), slice_params(params["inner"], on, n), record_params=False)
+            cand = self.op.apply_batch(
+                take_rows(xs, on, n),
+                slice_params(params["inner"], on, n),
+                record_params=False,
+            )
             out = dict(xs)
             for tgt in (*self.targets, *self.extra_targets):
                 if not has_path(xs, tgt):
@@ -187,7 +227,9 @@ class RandomApply(Combinator):
                         f"RandomApply writes {tgt!r}, which its input lacks: skipped rows would have no value"
                     )
                 kept = take_rows(get_path(xs, tgt), off, n)
-                out = set_path(out, tgt, merge_rows(n, [(on, get_path(cand, tgt)), (off, kept)]))
+                out = set_path(
+                    out, tgt, merge_rows(n, [(on, get_path(cand, tgt)), (off, kept)])
+                )
         if rec:
             out["_params"] = [self.sample_params(params, i) for i in range(n)]
         return out
@@ -214,7 +256,9 @@ class RandomChoice(Combinator):
         else:
             probs = np.asarray(p, dtype=np.float64)
             if len(probs) != len(self.ops) or np.any(probs < 0) or probs.sum() <= 0:
-                raise ValueError(f"Invalid probabilities {p!r} for {len(self.ops)} choices")
+                raise ValueError(
+                    f"Invalid probabilities {p!r} for {len(self.ops)} choices"
+                )
             probs = probs / probs.sum()
             self.probs = tuple(float(v) for v in probs)
         self.record_params = bool(record_params)
@@ -261,7 +305,9 @@ class RandomChoice(Combinator):
 
     def draw(self, rng: np.random.Generator, shapes: Any) -> dict[str, Any]:
         in_s = _leading_in_shape(self, shapes)
-        choice = rng.choice(len(self.ops), size=len(in_s), p=self.probs).astype(np.int64)
+        choice = rng.choice(len(self.ops), size=len(in_s), p=self.probs).astype(
+            np.int64
+        )
         inner = []
         for op in self.ops:
             draw_arg, op_in = _branch_draw_args(op, shapes, in_s)
@@ -280,7 +326,12 @@ class RandomChoice(Combinator):
                 out[sel] = np.asarray(op.out_shape(p_k, shapes), dtype=np.int64)[sel]
         return out
 
-    def _note_out_shapes(self, params: dict[str, Any], cur_map: dict[str, np.ndarray], default_shape: np.ndarray):
+    def _note_out_shapes(
+        self,
+        params: dict[str, Any],
+        cur_map: dict[str, np.ndarray],
+        default_shape: np.ndarray,
+    ):
         in_s = cur_map.get(self.sources[0], default_shape)
         out_s = np.asarray(self.out_shape(params, in_s), dtype=np.int64)
         for tgt in self.targets:
@@ -295,12 +346,22 @@ class RandomChoice(Combinator):
         source: str | None = None,
     ) -> Regions:
         in_s = params["_in"] if shapes is None else shapes
-        ds = Regions.full(self.out_shape(params, in_s)) if downstream is None else downstream
-        branch_regs = [op.regions(p_k, ds, in_s) for op, p_k in zip(self.ops, params["inner"])]
+        ds = (
+            Regions.full(self.out_shape(params, in_s))
+            if downstream is None
+            else downstream
+        )
+        branch_regs = [
+            op.regions(p_k, ds, in_s) for op, p_k in zip(self.ops, params["inner"])
+        ]
         return Regions.choose(params["choice"], branch_regs)
 
     def out_origin(
-        self, params: dict[str, Any], i: int, origin: np.ndarray | None, in_spatial: tuple[int, ...]
+        self,
+        params: dict[str, Any],
+        i: int,
+        origin: np.ndarray | None,
+        in_spatial: tuple[int, ...],
     ) -> np.ndarray | None:
         if origin is None:
             return None
@@ -309,7 +370,11 @@ class RandomChoice(Combinator):
 
     def sample_params(self, params: dict[str, Any], i: int) -> dict[str, Any]:
         k = int(params["choice"][i])
-        return {"op": "RandomChoice", "choice": k, "inner": self.ops[k].sample_params(params["inner"][k], i)}
+        return {
+            "op": "RandomChoice",
+            "choice": k,
+            "inner": self.ops[k].sample_params(params["inner"][k], i),
+        }
 
     def apply(
         self,
@@ -327,14 +392,20 @@ class RandomChoice(Combinator):
             out["_params"] = self.sample_params(params, i)
         return out
 
-    def _apply_batch_dict(self, xs: Mapping[str, Any], params: dict[str, Any], n: int, rec: bool) -> dict[str, Any]:
+    def _apply_batch_dict(
+        self, xs: Mapping[str, Any], params: dict[str, Any], n: int, rec: bool
+    ) -> dict[str, Any]:
         choice = params["choice"]
         ran = []
         for k, (op, p_k) in enumerate(zip(self.ops, params["inner"])):
             rows = np.flatnonzero(choice == k)
             if len(rows):
                 whole = len(rows) == n
-                sub_xs, sub_p = (xs, p_k) if whole else (take_rows(xs, rows, n), slice_params(p_k, rows, n))
+                sub_xs, sub_p = (
+                    (xs, p_k)
+                    if whole
+                    else (take_rows(xs, rows, n), slice_params(p_k, rows, n))
+                )
                 ran.append((rows, op.apply_batch(sub_xs, sub_p, record_params=False)))
         out = dict(xs)
         for tgt in (*self.targets, *self.extra_targets):

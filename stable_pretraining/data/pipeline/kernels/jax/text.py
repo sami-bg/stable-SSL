@@ -70,7 +70,9 @@ def _apply_replacement_rule_jax(
     labels = jnp.where(
         selected,
         tokens.astype(jnp.int64 if tokens.dtype == jnp.int64 else jnp.int32),
-        jnp.asarray(ignore_index, dtype=jnp.int64 if tokens.dtype == jnp.int64 else jnp.int32),
+        jnp.asarray(
+            ignore_index, dtype=jnp.int64 if tokens.dtype == jnp.int64 else jnp.int32
+        ),
     )
     mask_fill = jnp.full_like(tokens, mask_token_id, dtype=out_dtype)
 
@@ -90,14 +92,22 @@ def _apply_replacement_rule_jax(
 
     if p_rand > 0.0:
         assert vocab_size is not None
-        do_rand = selected & (u_rule >= jnp.float32(p_mask)) & (u_rule < jnp.float32(p_mask + p_rand))
+        do_rand = (
+            selected
+            & (u_rule >= jnp.float32(p_mask))
+            & (u_rule < jnp.float32(p_mask + p_rand))
+        )
         if seeds_u32 is not None:
             tok_seeds = seeds_u32 ^ jnp.uint32(0x85A308D3)
             u_tok = stateless_uniform_jax(tokens.shape, tok_seeds, dtype=jnp.float32)
         else:
             assert rng_key is not None
             u_tok = jax.random.uniform(rng_key, tokens.shape, dtype=jnp.float32)
-        rand_tok = jnp.clip(jnp.floor(u_tok * jnp.float32(vocab_size)).astype(jnp.int32), 0, vocab_size - 1)
+        rand_tok = jnp.clip(
+            jnp.floor(u_tok * jnp.float32(vocab_size)).astype(jnp.int32),
+            0,
+            vocab_size - 1,
+        )
         masked_tokens = jnp.where(do_rand, rand_tok.astype(out_dtype), masked_tokens)
 
     return masked_tokens, labels
@@ -122,7 +132,11 @@ def jax_token_mask(
     jax, jnp = require_jax()
     arr = to_jax_array(tokens)
     sp_ids = tuple(int(s) for s in special_ids)
-    r_probs = (float(replace_probs[0]), float(replace_probs[1]), float(replace_probs[2]))
+    r_probs = (
+        float(replace_probs[0]),
+        float(replace_probs[1]),
+        float(replace_probs[2]),
+    )
 
     if seeds is not None:
         sd = jnp.asarray(seeds, dtype=jnp.uint32)
@@ -262,7 +276,11 @@ def jax_span_mask(
     arr = to_jax_array(tokens)
     ax = seq_axis % arr.ndim
     sp_ids = tuple(int(s) for s in special_ids)
-    r_probs = (float(replace_probs[0]), float(replace_probs[1]), float(replace_probs[2]))
+    r_probs = (
+        float(replace_probs[0]),
+        float(replace_probs[1]),
+        float(replace_probs[2]),
+    )
     if p_start is None or q_geom is None:
         p_st, q_g = solve_span_params(mask_ratio, mean_span_length, max_span_length)
     else:
@@ -305,15 +323,23 @@ def jax_span_mask(
                     else:
                         len_seeds = s_arr ^ jnp.uint32(0x13198A2E)
                         u_len = jnp.clip(
-                            stateless_uniform_jax(shape_m, len_seeds, dtype=jnp.float32),
+                            stateless_uniform_jax(
+                                shape_m, len_seeds, dtype=jnp.float32
+                            ),
                             jnp.float32(1e-7),
                             jnp.float32(1.0 - 1e-7),
                         )
-                        lens = 1 + jnp.floor(jnp.log(u_len) / jnp.float32(math.log(1.0 - q_g))).astype(jnp.int32)
+                        lens = 1 + jnp.floor(
+                            jnp.log(u_len) / jnp.float32(math.log(1.0 - q_g))
+                        ).astype(jnp.int32)
                         if max_span_length is not None:
                             lens = jnp.minimum(lens, jnp.int32(max_span_length))
-                    pos = jnp.arange(seq_len, dtype=jnp.int32).reshape(*([1] * (len(shape_m) - 1)), seq_len)
-                    ends = jnp.where(starts, pos + lens, jnp.full(shape_m, -1, dtype=jnp.int32))
+                    pos = jnp.arange(seq_len, dtype=jnp.int32).reshape(
+                        *([1] * (len(shape_m) - 1)), seq_len
+                    )
+                    ends = jnp.where(
+                        starts, pos + lens, jnp.full(shape_m, -1, dtype=jnp.int32)
+                    )
                     cum_ends = jax.lax.associative_scan(jnp.maximum, ends, axis=-1)
                     covered = cum_ends > pos
                     selected = jnp.moveaxis(covered & t_moved, -1, ax)
@@ -374,11 +400,17 @@ def jax_span_mask(
                         jnp.float32(1e-7),
                         jnp.float32(1.0 - 1e-7),
                     )
-                    lens = 1 + jnp.floor(jnp.log(u_len) / jnp.float32(math.log(1.0 - q_g))).astype(jnp.int32)
+                    lens = 1 + jnp.floor(
+                        jnp.log(u_len) / jnp.float32(math.log(1.0 - q_g))
+                    ).astype(jnp.int32)
                     if max_span_length is not None:
                         lens = jnp.minimum(lens, jnp.int32(max_span_length))
-                pos = jnp.arange(seq_len, dtype=jnp.int32).reshape(*([1] * (len(shape_m) - 1)), seq_len)
-                ends = jnp.where(starts, pos + lens, jnp.full(shape_m, -1, dtype=jnp.int32))
+                pos = jnp.arange(seq_len, dtype=jnp.int32).reshape(
+                    *([1] * (len(shape_m) - 1)), seq_len
+                )
+                ends = jnp.where(
+                    starts, pos + lens, jnp.full(shape_m, -1, dtype=jnp.int32)
+                )
                 cum_ends = jax.lax.associative_scan(jnp.maximum, ends, axis=-1)
                 selected = jnp.moveaxis((cum_ends > pos) & t_moved, -1, ax)
 
@@ -401,12 +433,18 @@ def jax_span_mask(
 # ===============================================================================================================
 # view-stage FAST runner (``text.tokens_window_mask``)
 # ===============================================================================================================
-def _window_attention_mask(out: dict[str, Any], op: TokenWindow, valid_len) -> dict[str, Any]:
+def _window_attention_mask(
+    out: dict[str, Any], op: TokenWindow, valid_len
+) -> dict[str, Any]:
     from ..._paths import set_path
 
     if op.attention_mask_target is None:
         return out
-    return set_path(out, op.attention_mask_target, jax_make_attention_mask(valid_len, op.length, pad_side=op.pad_side))
+    return set_path(
+        out,
+        op.attention_mask_target,
+        jax_make_attention_mask(valid_len, op.length, pad_side=op.pad_side),
+    )
 
 
 def fast_jax_text_tokens_window_mask(
@@ -465,6 +503,8 @@ def fast_jax_text_tokens_window_mask(
             if op.mask_target is not None:
                 out = set_path(out, op.mask_target, selected)
         else:
-            raise TypeError(f"Unsupported text op in JAX fast path: {type(op).__name__}")
+            raise TypeError(
+                f"Unsupported text op in JAX fast path: {type(op).__name__}"
+            )
 
     return out

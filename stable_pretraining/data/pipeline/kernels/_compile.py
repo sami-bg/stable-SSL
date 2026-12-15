@@ -9,7 +9,9 @@ from typing import Any
 _COMPILED_CACHE: dict[tuple[Any, ...], Callable] = {}
 
 
-def maybe_compile(fn: Callable, cache_key: tuple[Any, ...], *, use_compile: bool) -> Callable:
+def maybe_compile(
+    fn: Callable, cache_key: tuple[Any, ...], *, use_compile: bool
+) -> Callable:
     if not use_compile:
         return fn
     cached = _COMPILED_CACHE.get(cache_key)

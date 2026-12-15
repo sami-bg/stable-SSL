@@ -69,7 +69,11 @@ def test_jax_matches_the_reference_on_uint8_and_float(threshold, layout):
         xs = torch.stack([_image(dtype)] * 5)
         want = op.apply_batch_tensor(xs, params)
         arr = xs if layout == "NCHW" else xs.permute(0, 2, 3, 1)
-        got = np.asarray(run_trailing_ops_jax([op], [params], to_jax_array(arr.contiguous()), layout=layout))
+        got = np.asarray(
+            run_trailing_ops_jax(
+                [op], [params], to_jax_array(arr.contiguous()), layout=layout
+            )
+        )
         if layout == "NHWC":
             got = got.transpose(0, 3, 1, 2)
         assert got.dtype == want.numpy().dtype
