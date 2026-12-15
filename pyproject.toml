@@ -130,6 +130,12 @@ ignore = ["D100", "D102", "D103", "D104", "D105", "D107"]
 [tool.ruff.lint.pydocstyle]
 convention = "google"
 
+[tool.ruff.lint.per-file-ignores]
+# Ported fusion and loader modules keep the summaries they were written with.
+"stable_pretraining/data/pipeline/**/*.py" = ["D205"]
+"stable_pretraining/data/loader/**/*.py" = ["D205"]
+"stable_pretraining/tests/unit/pipeline/**/*.py" = ["D205"]
+
 [tool.ruff.format]
 docstring-code-format = true
 
