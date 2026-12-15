@@ -103,6 +103,7 @@ _bind(
         "_NVCOMP_ALGORITHMS",
         "chunk_boxes",
         "close_pools",
+        "decompressor",
         "finish_deferred_h264",
         "gather",
         "get",
@@ -115,6 +116,10 @@ _bind(
         "select_dct_scales",
         "zstd_native",
     ),
+)
+_bind(
+    "stable_datasets.codecs.gpu_jpeg",
+    ("decode_canvas", "decode_canvas_np"),
 )
 _bind(
     "stable_datasets.codecs.registry",

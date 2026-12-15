@@ -1122,9 +1122,9 @@ def _python_decompress(
     item,
 ):
     """Decompress every present chunk of one array with a Python codec into one arena: ``(arena, offsets into it, decoded byte lengths)``."""
-    from stable_pretraining.data.sds import _decompressor
+    from stable_pretraining.data.sds import decompressor
 
-    decompress = _decompressor(comp)
+    decompress = decompressor(comp)
     cells = np.flatnonzero(off >= 0)
     grid = -(-np.asarray(vshape) // np.asarray(chunk))
     out_off = np.full(len(off), -1, np.int64)

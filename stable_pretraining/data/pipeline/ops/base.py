@@ -90,8 +90,8 @@ def staged_params(tensors: Mapping[str, Any] | None) -> Iterator[None]:
         _STAGED.reset(token)
 
 
+# Float32 bytes of the pixels an image op works on at a time on CPU (~one L2; see _pixel.blocked).
 CPU_BLOCK_BYTES = 1 << 20
-"""Float32 bytes of the pixels an image op works on at a time on CPU: about one L2 cache (see ``_pixel.blocked``)."""
 
 
 def device_param(name: str | None, arr: Any, *, device: Any, dtype=None):

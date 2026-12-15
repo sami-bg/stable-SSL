@@ -561,6 +561,36 @@ def _torch_sample(x: Any, codec: Any, lead: int):
     return t.permute(2, 0, 1) if codec.channels_last else t[None]
 
 
+def decode_sample(plan: Plan, planner: Planner, buf, piece_start, i: int):
+    """Sample ``i`` via the codec reference decoder (channels-first image or volume dict)."""
+    import torch
+
+    mine = np.flatnonzero(plan.piece_sample == i)
+    head_piece = mine[plan.piece_unit[mine] == -1][0]
+    units = mine[plan.piece_unit[mine] >= 0]
+    header = buf[
+        piece_start[head_piece] : piece_start[head_piece] + plan.size[head_piece]
+    ]
+    pieces = [buf[piece_start[p] : piece_start[p] + plan.size[p]] for p in units]
+    r = int(plan.record[i])
+    codec, row = planner.codec, planner.records.row(r)
+    if plan.lead:
+        x = codec.decode_units(
+            header,
+            pieces,
+            plan.piece_unit[units],
+            row,
+            plan.boxes[i],
+            frames=plan.clip[i],
+        )
+        return torch.from_numpy(np.ascontiguousarray(x)).permute(0, 3, 1, 2)
+    x = codec.decode_units(header, pieces, plan.piece_unit[units], row, plan.boxes[i])
+    if isinstance(x, Mapping):
+        return {k: torch.from_numpy(np.ascontiguousarray(v)) for k, v in x.items()}
+    t = torch.from_numpy(np.ascontiguousarray(x))
+    return t.permute(2, 0, 1) if codec.channels_last else t[None]
+
+
 def prepare_decode(
     plan: Plan,
     planner: Planner,

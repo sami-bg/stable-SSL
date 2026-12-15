@@ -184,6 +184,7 @@ def test_public_loader_symbols_resolve():
         check_digest,
         chunk_boxes,
         close_pools,
+        decompressor,
         default_processed_cache_dir,
         detect_format,
         finish_deferred_h264,
@@ -214,6 +215,7 @@ def test_public_loader_symbols_resolve():
     assert callable(nvcomp_available) and isinstance(GatherSpec, type)
     assert isinstance(DecodedCanvas, type) and isinstance(CanvasPlan, type)
     assert callable(finish_deferred_h264) and callable(close_pools)
+    assert callable(decompressor) and decompressor("none") is not None
     assert callable(check_digest) and callable(detect_format) and callable(report)
     assert isinstance(ShardFile, type) and isinstance(ShardResolver, type)
     assert callable(default_processed_cache_dir)
