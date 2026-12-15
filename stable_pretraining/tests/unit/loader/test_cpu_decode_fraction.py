@@ -553,7 +553,9 @@ def test_cpu_decode_fraction_validation_names_what_to_change(tmp_path):
     with pytest.raises(ValueError, match="row-storage|codec store"):
         from stable_pretraining.tests.unit.loader.test_cuda_stages import _image_ds
 
-        _image_ds(tmp_path / "rows").loader(4, device="cuda", cpu_decode_fraction=0.5)
+        PlanLoader.from_dataset(
+            _image_ds(tmp_path / "rows"), 4, device="cuda", cpu_decode_fraction=0.5
+        )
 
 
 # -- adaptive ("auto") -----------------------------------------------------------------------------------------------

@@ -56,19 +56,21 @@ def test_native_random_apply_folds_probability_and_fuses():
     _dense_ssl(tf)
 
 
-def test_torchvision_random_apply_folds_into_native_ops_and_fuses():
+def test_torchvision_ops_are_not_folded_or_fused():
+    from stable_pretraining.data.pipeline.ops import _UnmarkedCallable
+
     tf = T.Compose(
         tv2.RandomResizedCrop(16, scale=(0.4, 1.0)),
         tv2.RandomHorizontalFlip(0.5),
         tv2.RandomApply([tv2.ColorJitter(0.4, 0.4, 0.2, 0.1)], p=0.8),
         tv2.RandomApply([tv2.GaussianBlur(7, sigma=(0.1, 2.0))], p=0.5),
         tv2.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
+        warn_fusion_breaks=False,
     )
-    assert "RandomApply" not in _kinds(tf)
-    assert _leaf(tf, T.ColorJitter).p == pytest.approx(0.8) and _leaf(
-        tf, T.GaussianBlur
-    ).p == pytest.approx(0.5)
-    _dense_ssl(tf)
+    unmarked = [n for n in walk(tf) if isinstance(n, _UnmarkedCallable)]
+    assert len(unmarked) == 5
+    sel, _, _ = select_view_fast(tf, device="cpu", modality="img2d")
+    assert sel is None or not sel.matched
 
 
 def test_probability_is_the_product_per_sample():

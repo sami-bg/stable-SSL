@@ -5,8 +5,8 @@ Supports two execution surfaces through one ``PlanLoader`` class:
 1. **Codec-plan mode** (``PlanLoader(planner, source, batch_size, ...)``): plans multi-box ``Regions``,
    deduplicates codec units (MCUs / chunks), coalesces byte ranges, fetches via any ``ByteSource``, decodes
    only the covered units, and applies transforms.
-2. **Dataset / storage mode** (``PlanLoader.from_dataset(dataset, batch_size, ...)``, returned by
-   ``ds.loader(...)`` and ``Storage.loader(...)``): reads multi-column batches through ``Storage``, compiles
+2. **Dataset / storage mode** (``PlanLoader.from_dataset(dataset, batch_size, ...)`` or
+   ``PlanLoader(dataset, batch_size, ...)``): reads multi-column batches through ``Storage``, compiles
    dict transforms into integer slots, and collates uniform tensors, nested ``MultiView`` outputs, metadata,
    and ragged 1D sequences (with right-padding and ``<col>_lengths``).
 
@@ -2402,7 +2402,7 @@ class PlanLoader:
     the other decoder. :meth:`decode_stats` counts the batches each device decoded; see :meth:`explain`.
     """
 
-    _plan = None  # the LoaderPlan of the ds.loader(...) call that built this loader (materialize, explain's tip)
+    _plan = None  # the LoaderPlan from ``PlanLoader.from_dataset`` (materialize, explain's tip)
 
     def __init__(
         self,
@@ -2711,8 +2711,8 @@ class PlanLoader:
         :mod:`stable_datasets.loading.optimize`. ``reference=True`` is ``optimize="off"``. A dataset loader has no
         decode to approximate, so only the pivot rule and ``fused_views`` apply here.
 
-        Plain callables in ``transforms`` that no translator lowers into a native op break fusion and emit one
-        ``FusionBreakWarning`` per pipeline; pass ``warn_fusion_breaks=False`` to silence it.
+        External library callables in ``transforms`` (``torchvision``, ``torchaudio``, and other non-native ops)
+        run untouched, break fusion, and emit ``FusionBreakWarning``; pass ``warn_fusion_breaks=False`` to silence it.
         """
         dataset = _with_video_clip_options(dataset, frames=frames, stride=stride)
         if check_cpu_decode_fraction(cpu_decode_fraction) != 0.0:
@@ -4002,8 +4002,3 @@ class PlanLoader:
             fused_views=self.fused_views,
             probe=probe,
         )
-
-
-from ._dataset_api import install_stable_dataset_loader
-
-install_stable_dataset_loader()

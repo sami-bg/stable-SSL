@@ -294,7 +294,9 @@ def test_device_validation(tmp_path):
 def test_cuda_device_rejects_the_jax_backend(tmp_path):
     pytest.importorskip("jax")
     with pytest.raises(ValueError, match="jax"):
-        _image_ds(tmp_path, n=8).loader(4, device="cuda", backend="jax")
+        PlanLoader.from_dataset(
+            _image_ds(tmp_path, n=8), 4, device="cuda", backend="jax"
+        )
 
 
 def test_loader_defaults_and_cuda_device_spellings(tmp_path, fake_cuda, monkeypatch):

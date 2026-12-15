@@ -41,6 +41,7 @@ from torch.utils.data import DataLoader, Dataset
 
 import stable_datasets as sds
 import stable_pretraining.data.pipeline as T
+from stable_pretraining.data.loader import PlanLoader
 from stable_datasets import (
     DatasetInfo,
     Features,
@@ -267,7 +268,8 @@ def _sds_cell(
     dataset = getattr(data, store)
 
     def make(device, workers):
-        return dataset.loader(
+        return PlanLoader.from_dataset(
+            dataset,
             batch_size,
             transforms=pipeline,
             shuffle=True,

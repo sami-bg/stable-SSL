@@ -130,7 +130,10 @@ class UniformTemporalSubsample(Op):
     ``ColorJitter(contrast_pivot="view")`` is not). Spatial ops after it (``RandomResizedCrop``, ``Flip``,
     ``ColorJitter``, ``Normalize``, ``PatchMask``) fuse as if it were not there. ``explain()`` reports it.
 
-        loader = ds.loader(32, frames=64, transforms=Compose(UniformTemporalSubsample(8), RandomResizedCrop(224)))
+        loader = PlanLoader.from_dataset(
+            ds, 32, frames=64,
+            transforms=Compose(UniformTemporalSubsample(8), RandomResizedCrop(224)),
+        )
     """
 
     num_frames: int

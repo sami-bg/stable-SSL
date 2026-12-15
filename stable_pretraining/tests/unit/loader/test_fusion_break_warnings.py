@@ -1,4 +1,4 @@
-"""``warn_fusion_breaks`` on ``PlanLoader`` / ``PlanLoader.from_dataset`` / ``ds.loader`` and custom-callable loading."""
+"""``warn_fusion_breaks`` on ``PlanLoader`` / ``PlanLoader.from_dataset`` and custom-callable loading."""
 
 from __future__ import annotations
 
@@ -62,25 +62,6 @@ def test_warn_fusion_breaks_false_is_silent_everywhere(ds):
     assert [loader.warn_fusion_breaks for loader in loaders] == [False, False, True]
 
 
-def test_loader_lowers_external_callables_with_zero_warnings(ds):
-    tv = pytest.importorskip("torchvision.transforms.v2")
-    ext = tv.Compose(
-        [
-            tv.RandomResizedCrop(16, scale=(0.5, 1.0)),
-            tv.RandomHorizontalFlip(),
-            tv.Normalize([0.5] * 3, [0.5] * 3),
-        ]
-    )
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", T.FusionBreakWarning)
-        loader = PlanLoader.from_dataset(
-            ds, 4, transforms=T.Compose(ext), shuffle=False
-        )
-        batch = next(iter(loader))
-    assert batch["image"].shape == (4, 3, 16, 16)
-    assert loader.view_fast is not None and loader.view_fast.matched
-
-
 def test_loader_reference_mode_never_compiles_custom_ops(ds, monkeypatch):
     compiled = []
     monkeypatch.setattr(torch, "compile", lambda fn, **kw: compiled.append(fn) or fn)
@@ -109,7 +90,7 @@ def test_loader_reference_mode_never_compiles_custom_ops(ds, monkeypatch):
     torch.testing.assert_close(fast["image"], ref["image"])
 
 
-def test_loader_translates_a_torchvision_compose_and_a_bare_op(ds):
+def test_loader_runs_external_torchvision_untouched_and_warns_once(ds):
     tv = pytest.importorskip("torchvision.transforms.v2")
     for tf in (
         tv.Compose(
@@ -121,14 +102,16 @@ def test_loader_translates_a_torchvision_compose_and_a_bare_op(ds):
         ),
         tv.RandomResizedCrop(16, scale=(0.5, 1.0)),
     ):
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", T.FusionBreakWarning)
+        with pytest.warns(T.FusionBreakWarning) as rec:
             loader = PlanLoader.from_dataset(ds, 4, transforms=tf, shuffle=False)
             batch = next(iter(loader))
+        assert (
+            len([w for w in rec if issubclass(w.category, T.FusionBreakWarning)]) >= 1
+        )
         assert batch["image"].shape == (4, 3, 16, 16)
-        assert loader.view_fast is not None and loader.view_fast.matched
         report = str(loader.explain())
-        assert "translated to native fused op" in report and "note:" not in report
+        assert "translated to native fused op" not in report
+        assert "RandomResizedCrop" in report or "Compose" in report
 
 
 def test_loader_wraps_a_lambda_and_hands_it_the_column_value(ds):

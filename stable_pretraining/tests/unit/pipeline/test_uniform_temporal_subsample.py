@@ -573,11 +573,14 @@ def _lowered(fn):
         "some_lab.video_aug",
     ],
 )
-def test_external_uniform_temporal_subsample_lowers_to_the_native_op(module):
+def test_external_uniform_temporal_subsample_runs_untouched(module):
+    from stable_pretraining.data.pipeline.ops import _UnmarkedCallable
+
     op = _lowered(_external(module, _num_samples=8, _temporal_dim=-3))
-    assert isinstance(op, UniformTemporalSubsample)
-    assert (
-        op.num_frames == 8
-        and op.temporal_dim == 0
-        and op.translated_from.endswith("UniformTemporalSubsample")
-    )
+    assert isinstance(op, _UnmarkedCallable)
+    if module.startswith("stable_pretraining"):
+        assert op.external is None
+    else:
+        assert op.external is not None and op.external.endswith(
+            "UniformTemporalSubsample"
+        )

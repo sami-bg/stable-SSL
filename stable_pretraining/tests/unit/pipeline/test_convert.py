@@ -153,7 +153,7 @@ def test_jax_trailing_matches_the_reference(layout):
         np.testing.assert_allclose(got, want, atol=1e-6)
 
 
-# -- translators -----------------------------------------------------------------------------------------------------
+# -- external library ops (no auto-translation) ----------------------------------------------------------------------
 
 
 @pytest.fixture(params=["v1", "v2"])
@@ -171,34 +171,27 @@ def _lowered(fn):
     return op
 
 
-def test_torchvision_conversions_lower_to_native_ops(tv):
-    assert isinstance(
-        _lowered(tv.ToTensor() if hasattr(tv, "ToTensor") else tv.ToImage()), T.ToImage
-    )
+def test_torchvision_ops_stay_external_callables(tv):
+    op = _lowered(tv.ToTensor() if hasattr(tv, "ToTensor") else tv.ToImage())
+    assert isinstance(op, _UnmarkedCallable) and op.external
     if tv.__name__.endswith("v2"):
         import torchvision.transforms.v2 as v2
         from torchvision import tv_tensors
 
-        assert isinstance(_lowered(v2.ToImage()), T.ToImage)
-        assert isinstance(_lowered(v2.ToDtype(torch.float32, scale=True)), T.ToImage)
-        assert isinstance(
-            _lowered(
-                v2.ToDtype(
-                    {tv_tensors.Image: torch.float32, "others": None}, scale=True
-                )
-            ),
-            T.ToImage,
-        )
-        assert isinstance(_lowered(v2.RGB()), T.RGB)
-        for declined in (
+        for fn in (
+            v2.ToImage(),
+            v2.ToDtype(torch.float32, scale=True),
+            v2.ToDtype({tv_tensors.Image: torch.float32, "others": None}, scale=True),
+            v2.RGB(),
             v2.ToDtype(torch.float32),
             v2.ToDtype(torch.uint8, scale=True),
             v2.ToDtype(torch.float16, scale=True),
         ):
-            assert isinstance(_lowered(declined), _UnmarkedCallable)
+            ext = _lowered(fn)
+            assert isinstance(ext, _UnmarkedCallable) and ext.external
 
 
-def test_torchvision_decode_pipeline_matches_torchvision_numerically():
+def test_native_pipeline_matches_torchvision_functional_decode():
     pytest.importorskip("torchvision")
     pil = pytest.importorskip("PIL.Image")
     import torchvision.transforms.v2 as v2
@@ -212,5 +205,9 @@ def test_torchvision_decode_pipeline_matches_torchvision_numerically():
         ]
     )
     image = pil.fromarray(_hwc(c=4), "RGBA")
-    got = T.Compose(ext)({"image": image}, rng=np.random.default_rng(0))["image"]
+    got = T.Compose(
+        T.RGB(),
+        T.ToImage(),
+        T.Normalize([0.5] * 3, [0.25] * 3),
+    )({"image": image}, rng=np.random.default_rng(0))["image"]
     torch.testing.assert_close(got, ext(image), rtol=0, atol=1e-6)

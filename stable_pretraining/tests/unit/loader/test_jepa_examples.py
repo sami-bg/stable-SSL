@@ -103,7 +103,7 @@ def _lejepa_tf():
 
 
 def _tv_lejepa_tf():
-    """Plain torchvision ops with ``RandomApply``: lowered and folded into the same fused dense SSL view."""
+    """Plain torchvision ops: run untouched and break GPU fusion (native LeJEPA view still fuses)."""
     return T.Compose(
         tv.RandomResizedCrop(32, scale=(0.3, 1.0), antialias=True),
         tv.RandomHorizontalFlip(0.5),
@@ -115,9 +115,7 @@ def _tv_lejepa_tf():
 
 
 @use_fake_cuda
-def test_lejepa_multicrop_and_torchvision_random_apply_fuse_on_the_cuda_stream(
-    tmp_path,
-):
+def test_lejepa_multicrop_fuses_on_cuda_and_torchvision_stays_external(tmp_path):
     ds = _imagenet_like(tmp_path)
     loader = PlanLoader.from_dataset(
         ds,
@@ -140,9 +138,12 @@ def test_lejepa_multicrop_and_torchvision_random_apply_fuse_on_the_cuda_stream(
         workers=2,
         shuffle=True,
         seed=0,
+        warn_fusion_breaks=False,
     )
     tv_text = str(tv_loader.explain())
-    assert "img2d.dense_ssl" in tv_text and "cpu-only" not in tv_text
+    assert "img2d.dense_ssl" not in tv_text
+    tv_batch = next(iter(tv_loader))
+    assert tv_batch["image"].shape == (4, 3, 32, 32)
     tv_loader.close()
 
     batch = _first_batch(

@@ -58,7 +58,7 @@ class FusionBreakWarning(UserWarning):
     """Emitted when an unrecognized callable or op breaks partial decode or GPU view fusion.
 
     Silence with ``warn_fusion_breaks=False`` on ``Compose``, ``PlanLoader`` / ``PlanLoader.from_dataset`` or
-    ``ds.loader(...)``.
+    ``PlanLoader.from_dataset(ds, ...)``.
     """
 
 

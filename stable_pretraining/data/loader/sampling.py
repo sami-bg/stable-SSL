@@ -375,7 +375,7 @@ def _order_mode(shuffle) -> str:
         return "uniform"
     if shuffle == "auto":
         raise ValueError(
-            'shuffle="auto" needs the dataset size and where it is read from: pass it to ds.loader(...) or resolve it '
+            'shuffle="auto" needs the dataset size and where it is read from: pass it to PlanLoader.from_dataset(...) or resolve it '
             "with stable_datasets.loading.locality.resolve_shuffle; an EpochSampler takes True, False, 'uniform' or "
             "'windowed'"
         )

@@ -7,8 +7,8 @@ the CPU workers instead: they decode with the native CPU decoder (libjpeg-turbo 
 canvas, and the main process runs only the fused views on it (the ``"hybrid"`` stage). Everything stays in one process
 with one CUDA stream; workers never touch CUDA, so no NVIDIA MPS is needed.
 
-    ds.loader(64, device="cuda", workers=8, cpu_decode_fraction=0.25)     # a fixed quarter of the batches decode on the CPU
-    ds.loader(64, device="cuda", workers=8, cpu_decode_fraction="auto")   # the share follows the training step
+    PlanLoader.from_dataset(ds, 64, device="cuda", workers=8, cpu_decode_fraction=0.25)
+    PlanLoader.from_dataset(ds, 64, device="cuda", workers=8, cpu_decode_fraction="auto")
 
 ``cpu_decode_fraction`` is ``0.0`` (the default: pure GPU decode where a GPU decoder matches), a share in ``(0, 1]`` of the
 batches the CPU workers decode, or ``"auto"``.

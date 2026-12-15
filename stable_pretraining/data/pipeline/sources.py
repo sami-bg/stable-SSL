@@ -1,7 +1,7 @@
 """Column inference: bind every op and bare callable that has no ``source`` to a dataset column.
 
 Ops are built without naming their column. Standing alone, an op reads its modality default (``"image"``,
-``"series"``, ``"audio"``, ...). When a pipeline is attached to a dataset (``ds.loader(...)``,
+``"series"``, ``"audio"``, ...). When a pipeline is attached via :meth:`~stable_pretraining.data.loader.PlanLoader.from_dataset` (
 ``PlanLoader.from_dataset(...)``, ``compile_pipeline(..., features=...)``), :func:`resolve_sources` binds the remaining
 unset ops, in this precedence order:
 

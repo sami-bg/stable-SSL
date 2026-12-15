@@ -7,7 +7,8 @@ A mixer is plain data, so a Hydra config builds it and a command line edits it::
       datasets: {imagenet: ${imagenet}, laion: ${laion_stream}}
       weights: {imagenet: 0.7, laion: 0.3}        # +mixer.weights.imagenet=0.5 on the command line
 
-``DatasetMixer.loader(batch_size, ...)`` builds one child loader per source (``ds.loader(...)`` for datasets, a factory
+``DatasetMixer.loader(batch_size, ...)`` builds one child loader per source (``PlanLoader.from_dataset(ds, ...)`` for
+``StableDataset`` instances, a factory
 call for callables such as ``functools.partial(pack_loader, ds, "image", remote=...)``, or an existing
 ``PlanLoader`` / iterable used as given) and draws batches from them by one of three ``batching`` modes:
 
@@ -54,6 +55,14 @@ import numpy as np
 
 from .engine import LoaderExplainReport, PlanLoader
 from .sampling import _resolve_distributed
+
+
+def _is_stable_dataset(obj: Any) -> bool:
+    try:
+        from stable_datasets import StableDataset
+    except ImportError:
+        return False
+    return isinstance(obj, StableDataset)
 
 
 Batching = Literal["random", "stratified", "per_source"]
@@ -307,7 +316,8 @@ def _select_keys(batch: Any, keys: Sequence[str] | None, who: str) -> Any:
 class DatasetMixer:
     """Mixes datasets (or any loaders) by weight or by sample count; ``loader(...)`` makes the batch loader.
 
-    ``datasets`` maps a name to a source: a :class:`~stable_datasets.StableDataset` (its ``.loader(...)`` builds the
+    ``datasets`` maps a name to a source: a :class:`~stable_datasets.StableDataset` (wrapped with
+    :meth:`~stable_pretraining.data.loader.PlanLoader.from_dataset` to build the
     child loader), a callable ``f(batch_size, *, rank, world_size, seed, shuffle, drop_last, device, ...) -> loader``
     (``functools.partial(pack_loader, ds, "image", remote=..., cache_dir=...)`` for a cached remote store), or a
     loader / iterable that is used as it is (a :class:`PlanLoader`, or a raw ``.tar`` / Parquet stream; with
@@ -586,13 +596,15 @@ class MixedLoader:
             builder = getattr(source, "loader", None)
             if callable(builder):
                 obj, size = builder(k, **kwargs), k
+            elif _is_stable_dataset(source):
+                obj, size = PlanLoader.from_dataset(source, k, **kwargs), k
             elif hasattr(source, "__iter__"):
                 obj, size = source, None
             elif callable(source):
                 obj, size = source(k, **kwargs), k
             else:
                 raise TypeError(
-                    f"source {name!r} is a {type(source).__name__}: expected a dataset with .loader(), a loader "
+                    f"source {name!r} is a {type(source).__name__}: expected a StableDataset, a loader "
                     "factory (callable), or a loader / iterable"
                 )
         plan = isinstance(obj, PlanLoader) and obj._epoch_sampler is not None

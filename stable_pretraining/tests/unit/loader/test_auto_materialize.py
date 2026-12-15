@@ -559,8 +559,7 @@ def test_separate_into_a_destination_and_over_a_selection(kw, tmp_path):
     assert Path(made._cache_dir) == target and (target / "materialize.json").exists()
     assert len(stores(kw)) == 1
     picked = (
-        ds.select(range(0, 10, 2))
-        .loader(2, transforms=chain())
+        PlanLoader.from_dataset(ds.select(range(0, 10, 2)), 2, transforms=chain())
         .materialize("separate")
         ._plan.dataset
     )
@@ -636,7 +635,11 @@ def test_separate_keeps_the_view_settings_of_the_dataset_it_was_made_from(kw, bu
         assert _settings(made) == (tf, "numpy", False, marker)
     assert _settings(view) == (tf, "numpy", False, marker)
     batch = next(
-        iter(ds.with_transform(tf).loader(4, materialize="separate", shuffle=False))
+        iter(
+            PlanLoader.from_dataset(
+                ds.with_transform(tf), 4, materialize="separate", shuffle=False
+            )
+        )
     )
     assert batch["image"].shape == (4, 3, 16, 16), (
         "the loader over the new store applies the dataset's transform"
@@ -647,7 +650,9 @@ def test_in_place_recodes_jpegs_losslessly_and_the_dataset_reads_the_new_store(k
     ds = canonical(kw)
     cache = Path(ds._cache_dir)
     with pytest.raises(ValueError, match="whole store.*separate"):
-        ds.select([0, 1, 2]).loader(2, transforms=chain()).materialize("in_place")
+        PlanLoader.from_dataset(
+            ds.select([0, 1, 2]), 2, transforms=chain()
+        ).materialize("in_place")
     loader = PlanLoader.from_dataset(ds, 4, transforms=chain())
     new = loader.materialize("in_place")
     assert new is not loader and new._plan.dataset is ds
@@ -932,7 +937,8 @@ def test_video_is_written_in_the_codec_the_pipeline_needs(kw, real_videos):
     clip = next(iter(new))["video"]
     assert clip.shape[:3] == (2, 4, 3)
 
-    sparse = real_videos(split="train", **kw).loader(
+    sparse = PlanLoader.from_dataset(
+        real_videos(split="train", **kw),
         2,
         frames=4,
         transforms=T.Compose(
@@ -940,8 +946,12 @@ def test_video_is_written_in_the_codec_the_pipeline_needs(kw, real_videos):
         ),
     )
     assert infer_storage(sparse) == VideoStorage(codec="jpeg", short_edge_px=48)
-    free = real_videos(split="train", **kw).loader(
-        2, frames=4, stride=2, transforms=T.Compose(T.Resize(48))
+    free = PlanLoader.from_dataset(
+        real_videos(split="train", **kw),
+        2,
+        frames=4,
+        stride=2,
+        transforms=T.Compose(T.Resize(48)),
     )
     assert (
         free.materialize("separate", fps=10)._plan.dataset.features["video"].storage
