@@ -1,5 +1,6 @@
 """What every ``stream_shards`` format promises: epochs, drop_last, rank partitioning, resume, integrity checks, the shared
-loader pipeline and the iterable-only boundary. Each test runs over WebDataset ``.tar`` and Parquet shards of 36 samples."""
+loader pipeline and the iterable-only boundary. Each test runs over WebDataset ``.tar`` and Parquet shards of 36 samples.
+"""
 
 from __future__ import annotations
 

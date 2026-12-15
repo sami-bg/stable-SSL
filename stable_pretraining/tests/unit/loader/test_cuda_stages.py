@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+
+from stable_pretraining.data.loader import PlanLoader
 import contextlib
 import dataclasses
 import functools
@@ -17,7 +19,6 @@ from stable_datasets.codecs import RestartJpeg
 from stable_datasets.core.schema import Features, Image, Value
 from stable_pretraining.data.loader import (
     EpochSampler,
-    PlanLoader,
     Planner,
     Records,
     engine,

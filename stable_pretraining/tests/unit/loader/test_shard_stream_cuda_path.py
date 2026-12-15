@@ -1,7 +1,8 @@
 """``stream_shards(device="cuda")`` keeps decode and transforms off the training thread. Raw shards hold images of every
 size; the batch is padded into one ``DecodedCanvas`` that the FAST view kernels read directly, the CPU half of the stage
 runs in the prefetch thread, and ``decode_threads`` is on by default. Routing and threading tests run on a CPU-only box
-under ``fake_cuda``; the ``gpu`` tests run the real thing."""
+under ``fake_cuda``; the ``gpu`` tests run the real thing.
+"""
 
 from __future__ import annotations
 
@@ -21,7 +22,10 @@ from PIL import Image as PILImage
 import stable_pretraining.data.pipeline as T
 from stable_pretraining.data.loader import stream_shards
 from stable_datasets.codecs.gpu_jpeg import DecodedCanvas
-from stable_datasets.core.fallbacks import PerformanceWarning, reset_fallbacks
+from stable_pretraining.data.pipeline._fallbacks import (
+    PerformanceWarning,
+    reset_fallbacks,
+)
 from stable_pretraining.data.loader import engine, shards
 from stable_pretraining.tests.support._shards import labels, make_tar_shards
 from stable_pretraining.tests.unit.loader.test_cuda_stages import fake_cuda  # noqa: F401
@@ -299,7 +303,7 @@ def test_ragged_cuda_resume_is_bit_identical(ragged_tar, fake_cuda, threads, shu
 
 
 def test_ragged_cuda_streams_mix(ragged_tar, ragged_parquet, fake_cuda):  # noqa: F811
-    from stable_datasets import DatasetMixer
+    from stable_pretraining.data.loader import DatasetMixer
 
     mixer = DatasetMixer(
         {
@@ -308,8 +312,7 @@ def test_ragged_cuda_streams_mix(ragged_tar, ragged_parquet, fake_cuda):  # noqa
         },
         counts={"tar": TOTAL, "pq": TOTAL},
     )
-    loader = PlanLoader.from_dataset(
-        mixer,
+    loader = mixer.loader(
         4,
         keys=("image", "label"),
         batching="stratified",

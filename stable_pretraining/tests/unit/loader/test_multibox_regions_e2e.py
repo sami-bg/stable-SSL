@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+
+from stable_pretraining.data.loader import PlanLoader
 import numpy as np
 import pytest
 import torch
@@ -9,7 +11,6 @@ import torch
 from stable_datasets.codecs import Chunks, RestartJpeg
 from stable_pretraining.data.loader import (
     EpochSampler,
-    PlanLoader,
     Planner,
     Records,
     fetch_and_decode,

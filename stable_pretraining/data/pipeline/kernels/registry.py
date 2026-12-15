@@ -94,6 +94,28 @@ FAST: dict[FastKey, FastEntry] = {}
 _BUILTINS_LOADED = False
 
 
+def _mirror_decode_registry() -> None:
+    """Copy stable_datasets decode entries into this ``FAST`` table under stage ``decode``."""
+    from stable_pretraining.data.sds import list_decode
+
+    for dec in list_decode():
+        key: FastKey = ("decode", dec.codec, dec.signature, dec.device)
+        if key in FAST:
+            continue
+        FAST[key] = FastEntry(
+            name=dec.name,
+            stage="decode",
+            codec=dec.codec,
+            signature=dec.signature,
+            device=dec.device,
+            fn=dec.fn,
+            approximate=dec.approximate,
+            available=dec.available,
+            prepare=dec.prepare,
+            unavailable=dec.unavailable,
+        )
+
+
 def ensure_builtin_fast_paths() -> None:
     """Register built-in decode-stage / view-stage fast paths once on first registry access."""
     global _BUILTINS_LOADED
@@ -111,6 +133,7 @@ def ensure_builtin_fast_paths() -> None:
         ensure_decode_paths = None
     if ensure_decode_paths is not None:
         ensure_decode_paths()
+        _mirror_decode_registry()
     views.register_view_fast_paths()
     audio.register_audio_fast_paths()
     timeseries.register_timeseries_fast_paths()

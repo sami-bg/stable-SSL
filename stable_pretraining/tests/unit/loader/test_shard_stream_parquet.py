@@ -1,5 +1,6 @@
 """``stream_shards`` over HuggingFace-style Parquet shards: footers give the sizes, row groups are the unit of reading.
-Behaviour shared with ``.tar`` shards is in ``test_shard_stream_contract.py``."""
+Behaviour shared with ``.tar`` shards is in ``test_shard_stream_contract.py``.
+"""
 
 from __future__ import annotations
 

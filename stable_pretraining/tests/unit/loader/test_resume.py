@@ -27,7 +27,6 @@ from stable_pretraining.tests.unit.loader.test_cuda_stages import (
     _fused_tf,
     _image_ds,
     _jpeg_planner,
-    fake_cuda,
 )  # noqa: F401
 from stable_pretraining.data.pipeline.kernels import registry
 

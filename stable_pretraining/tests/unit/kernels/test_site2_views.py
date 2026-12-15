@@ -452,7 +452,8 @@ def test_tensor_core_video_dispatch_needs_uniform_geometry_and_the_kernels_pivot
     kwargs, sparse, expected
 ):
     """The CPU-checkable half of the Triton dispatch: the tensor-core kernels ignore ``ly0/lx0/vh/vw`` and pivot dense
-    contrast per frame, so any canvas or jitter they cannot honour goes to the generic kernel."""
+    contrast per frame, so any canvas or jitter they cannot honour goes to the generic kernel.
+    """
     from stable_pretraining.data.pipeline.kernels.views.runners import (
         use_tensor_core_video,
     )
@@ -468,7 +469,8 @@ def test_tensor_core_video_dispatch_needs_uniform_geometry_and_the_kernels_pivot
 )
 def test_site2_normalize_on_one_channel_images_matches_reference_width(norm, patches):
     """A length-1 ``Normalize`` is a scalar on any channel count (1 channel stays 1); a length-3 one broadcasts a
-    1-channel image to its own 3 channels. The fused path must give the reference's shape and values."""
+    1-channel image to its own 3 channels. The fused path must give the reference's shape and values.
+    """
     ops = [RandomResizedCrop(32, scale=(0.4, 0.9)), Flip(p=0.5), norm]
     if patches:
         ops.append(PatchMask(patch_size=16, keep_ratio=0.5, mask_target="patch_idx"))

@@ -1,6 +1,7 @@
 """The fused numba CPU view-stage kernels for video clips (``transforms.kernels.views.cpu``): dense clips, kept patches of every frame and
 kept tubelets straight from the uint8 clip canvas into the final tensor, against the torch ``roi_align`` path and the
-op-by-op reference on the same drawn parameters (within the registry's ``1/255`` view tolerance)."""
+op-by-op reference on the same drawn parameters (within the registry's ``1/255`` view tolerance).
+"""
 
 from __future__ import annotations
 
@@ -160,7 +161,8 @@ def _geometry(b, rng, h, w):
 
 def test_clip_kernel_equals_the_image_kernel_on_every_frame_with_per_sample_geometry():
     """A clip's frames share one draw, so the clip kernel (taps computed once per clip) is the image kernel run on
-    each frame separately, bit for bit, also on a canvas whose valid regions are offset and smaller than the slot."""
+    each frame separately, bit for bit, also on a canvas whose valid regions are offset and smaller than the slot.
+    """
     rng = np.random.default_rng(0)
     b, t, h, w = 4, 5, 44, 52
     canvas = torch.from_numpy(rng.integers(0, 256, (b, t, h, w, 3), dtype=np.uint8))
@@ -278,7 +280,8 @@ np.save(sys.argv[1], out.numpy())
 
 def test_a_cold_numba_cache_gives_the_same_bits_as_a_warm_one(tmp_path):
     """A kernel JIT-compiled in this process and the one a spawned worker loads from the on-disk cache are one machine
-    code: the batches must not depend on which process compiled it."""
+    code: the batches must not depend on which process compiled it.
+    """
     import os
     import subprocess
     import sys

@@ -1,5 +1,6 @@
 """``PlanLoader`` over a ``CachedSource`` with the locality-aware sampler: bit-identical batches, an epoch-2 that never
-leaves the node, ``explain(analyze=True)`` that reports the cache, and exact elastic resume through ``state_dict``."""
+leaves the node, ``explain(analyze=True)`` that reports the cache, and exact elastic resume through ``state_dict``.
+"""
 
 # ruff: noqa: E402  (the imports follow the importorskip checks)
 

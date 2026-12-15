@@ -1,3 +1,4 @@
+from stable_pretraining.data.loader import PlanLoader
 import numpy as np
 import pytest
 
@@ -7,7 +8,6 @@ pytest.importorskip("numba")
 
 from stable_datasets.codecs import RestartJpeg  # noqa: E402
 from stable_pretraining.data.loader import (
-    PlanLoader,
     Planner,
     SamplingIndex,
     build_batch,

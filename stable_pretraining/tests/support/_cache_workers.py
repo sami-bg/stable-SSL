@@ -13,7 +13,8 @@ from stable_datasets.storage.sources import CachedSource
 
 class LoggedFiles:
     """A picklable ByteSource over local files that appends one line per range it is asked for to a shared log
-    (``O_APPEND``: lines of different processes never interleave), and can be slow, to widen races."""
+    (``O_APPEND``: lines of different processes never interleave), and can be slow, to widen races.
+    """
 
     def __init__(self, files, log, delay: float = 0.0, hang_marker: str | None = None):
         self.files = list(files)
@@ -115,7 +116,8 @@ def race_worker(files, cache_dir, log, seed, block_size, limit, delay, result_qu
 
 def killed_filler(files, cache_dir, log, block_size, die_at, ready_path):
     """Start filling a block and die by SIGKILL (``die_at='write'``: with a half-written ``.tmp`` on disk) or ``os._exit``
-    (``'download'``: inside the upstream call, with the block's lock held)."""
+    (``'download'``: inside the upstream call, with the block's lock held).
+    """
 
     class Dying(CachedSource):
         def _write_tmp(self, fid, idx, data):

@@ -1,10 +1,13 @@
 """``DatasetMixer`` over real ``stream_shards`` streams (``.tar`` and Parquet) next to a Lance dataset and a cached
-packed-JPEG ``PlanLoader``. Every source keeps its own label range, so a batch says where each row came from."""
+packed-JPEG ``PlanLoader``. Every source keeps its own label range, so a batch says where each row came from.
+"""
 
 # ruff: noqa: E402  (the imports follow the importorskip checks)
 
 from __future__ import annotations
 
+
+from stable_pretraining.data.loader import PlanLoader
 import pickle
 from collections import Counter
 
@@ -105,7 +108,7 @@ def parquet_stream(parquet_dir, batch=6, **kw):
 
 
 def mixed(tar_dir, parquet_dir, lance_ds, *, weights=None, bs=6, **kw):
-    """tar and Parquet streams (prebuilt, used as given) next to the Lance dataset (a loader built by the mixer)."""
+    """Tar and Parquet streams (prebuilt, used as given) next to the Lance dataset (a loader built by the mixer)."""
     mixer = DatasetMixer(
         {
             "tar": tar_stream(tar_dir),
@@ -188,7 +191,7 @@ def test_every_row_of_every_source_is_read_exactly_once_per_epoch(
         "stratified",
         "per_source",
     ):  # random draws a source's rows per step: its quota is an average
-        loader = PlanLoader.from_dataset(mixer, 
+        loader = PlanLoader.from_dataset(mixer,
             6, batching=batching, loader_kwargs=LK, keys=("image", "label"), transforms={"lance": view_tf()}
         )  # fmt: skip
         seen = labels(list(loader))
@@ -222,7 +225,7 @@ def test_streams_built_by_a_factory_follow_the_mixers_seed_epoch_and_rank(
         mixer = DatasetMixer(
             {"tar": tar_factory, "lance": lance_ds}, weights={"tar": 1, "lance": 1}
         )
-        return PlanLoader.from_dataset(mixer, 
+        return PlanLoader.from_dataset(mixer,
             8, epoch_size=64, batching="random", seed=3, rank=rank, world_size=world_size, loader_kwargs=LK,
             keys=("image", "label"), transforms={"lance": view_tf(), "tar": view_tf()},
         )  # fmt: skip
@@ -252,7 +255,7 @@ def test_a_cached_loader_mixes_with_real_streams_and_explain_analyzes_every_sour
         },
         weights={"tar": 1, "parquet": 1, "jpegs": 2},
     )
-    loader = PlanLoader.from_dataset(mixer, 
+    loader = PlanLoader.from_dataset(mixer,
         6, epoch_size=96, batching="random", seed=1, loader_kwargs=LK, keys=("image",),
         transforms={"jpegs": view_tf()},
     )  # fmt: skip
@@ -331,14 +334,15 @@ def test_resume_after_a_stream_wrapped_does_not_replay_a_stale_position_next_epo
     tar_dir, parquet_dir, batching, explicit_epoch
 ):
     """A tar stream whose quota exceeds its 36 rows wraps inside the epoch; a state saved after the wrap and loaded
-    into a fresh loader must not leak the loaded mid-epoch position into the epoch after it."""
+    into a fresh loader must not leak the loaded mid-epoch position into the epoch after it.
+    """
 
     def make():
         mixer = DatasetMixer(
             {"tar": tar_stream(tar_dir), "parquet": parquet_stream(parquet_dir)},
             weights={"tar": 3, "parquet": 1},
         )
-        return PlanLoader.from_dataset(mixer, 
+        return PlanLoader.from_dataset(mixer,
             6, batching=batching, epoch_size=96, seed=4, loader_kwargs=LK, keys=("image", "label")
         )  # fmt: skip
 

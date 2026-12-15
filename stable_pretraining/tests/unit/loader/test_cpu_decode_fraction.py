@@ -142,7 +142,8 @@ def test_fixed_share_steps_are_the_same_on_every_rank():
 @pytest.mark.parametrize("share", [0.25, 0.5, 0.75])
 def test_cpu_batches_spread_over_every_worker_instead_of_landing_on_one(workers, share):
     """Batches are dealt to workers round-robin. A periodic pattern ("every fourth batch" for 0.25 with 4 workers) puts
-    every CPU batch on one worker, whose slow decodes then stall the ordered stream; the split must spread them."""
+    every CPU batch on one worker, whose slow decodes then stall the ordered stream; the split must spread them.
+    """
     split = DecodeSplit(share, batch_size=4, seed=3)
     steps = 64 * workers
     cpu = [split.cpu(b, epoch=0, cursor=0) for b in range(steps)]
@@ -228,7 +229,8 @@ def test_a_pacer_beats_the_queue_depth_rule_on_an_ordered_worker_pipeline(U):
     """The diagnosed failure of the first "auto": it sent a batch to the CPU whenever finished batches waited for the
     consumer. With a fast consumer the main thread's own GPU-decode time is the bottleneck, so the queue is always
     full, 70+% of batches went to the CPU decoders (several times slower per batch), and batches finished behind a
-    slow CPU batch also count as waiting, which kept the queue full: slower than both fixed extremes."""
+    slow CPU batch also count as waiting, which kept the queue full: slower than both fixed extremes.
+    """
     gpu_only = _simulate(U, lambda b, st: False)
     cpu_only = _simulate(U, lambda b, st: True)
     old = _simulate(U, lambda b, st: st.queued >= 5)
@@ -265,7 +267,8 @@ def test_each_workers_cold_first_cpu_batch_is_what_slows_a_spread_share_on_h264(
     """The diagnosed regression of spreading a fixed share: a spawned worker's first CPU decode costs ~0.6 s (numba and
     scipy start up in it). One worker taking every CPU batch pays it once, in the benchmark's warm-up; spread over four
     workers, two or three pay it inside the timed window, and the ordered stream waits for each. The numbers are the
-    H100 run's, in ms: GPU-only 5 per batch, a CPU batch 85, a cold one 600 more, 8 warm-up and 50 timed batches."""
+    H100 run's, in ms: GPU-only 5 per batch, a CPU batch 85, a cold one 600 more, 8 warm-up and 50 timed batches.
+    """
     h264 = {
         "n": 58,
         "warmup": 8,
@@ -316,7 +319,8 @@ def _simulate(
     ``cpu_cost``, a byte batch ``byte_cost``; a worker's first CPU decode costs ``cold`` more), may only start it once
     batch ``b - workers * prefetch`` was consumed, and the main process takes batches in order: ``gpu_finish`` time
     units to finish a GPU-decoded one (``cpu_finish`` for a CPU-decoded one), then ``U`` for the training step. Returns
-    ``(time per batch after the first warmup batches, share routed to the CPU)``."""
+    ``(time per batch after the first warmup batches, share routed to the CPU)``.
+    """
     finish: list[float | None] = [None] * n
     taken: list[float | None] = [None] * n
     free = [0.0] * workers
@@ -609,7 +613,8 @@ def test_adaptive_decoding_changes_route_as_the_share_changes(tmp_path):
 
 def _worker_batches(monkeypatch, planner, source, loader, ctrl):
     """The ``PlanBatches`` of worker 1 of 2 (a spawned worker is a fresh process: nothing warm), with the CPU canvas
-    decodes it makes counted. Returns ``(batches, calls)``."""
+    decodes it makes counted. Returns ``(batches, calls)``.
+    """
     calls = []
     real = batches_mod.stage_codec_hybrid
     monkeypatch.setattr(
@@ -633,7 +638,8 @@ def test_a_worker_warms_its_cpu_decode_path_once_before_its_first_gpu_batch(
     tmp_path, monkeypatch
 ):
     """The first CPU decode in a spawned worker takes ~0.5 s (numba and scipy start up in it); if it lands mid-run the
-    ordered stream stalls behind it once per worker, and the ``"auto"`` pacer reads the stall as starvation."""
+    ordered stream stalls behind it once per worker, and the ``"auto"`` pacer reads the stall as starvation.
+    """
     planner, source = _jpeg(tmp_path)
     loader = _loader(planner, source, workers=2, cpu_decode_fraction="auto")
     ctrl = make_control(
@@ -849,7 +855,8 @@ FRAMES = {"frames": 4, "stride": 2}
 @pytest.fixture
 def video_cuda_decoder_is_cpu(monkeypatch, fake_cuda):  # noqa: F811
     """No Triton off a GPU: the CUDA video decode entries (H.264 and JPEG frames) run the CPU decoder and count their
-    calls (in this process)."""
+    calls (in this process).
+    """
     calls = []
     registry.ensure_builtin_fast_paths()
     for key, entry in list(registry.FAST.items()):

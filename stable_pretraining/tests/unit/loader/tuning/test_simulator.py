@@ -1,10 +1,13 @@
 """The cost-model simulator and ``auto_tune``: the report, the ranking against real measured stores, and the cache keys
-of tuned variants."""
+of tuned variants.
+"""
 
 # ruff: noqa: E402  (the imports follow the importorskip checks)
 
 from __future__ import annotations
 
+
+from stable_pretraining.data.loader import PlanLoader
 import itertools
 
 import numpy as np
@@ -203,7 +206,8 @@ def concordant(
     predicted: dict, measured: dict, margin: float, slack: float = 1.0
 ) -> tuple[int, int]:
     """``(agreeing, compared)`` over the pairs whose predicted times differ by more than ``margin``; a pair agrees when
-    the predicted-faster one is measured faster, give or take ``slack`` (timer noise)."""
+    the predicted-faster one is measured faster, give or take ``slack`` (timer noise).
+    """
     agree = total = 0
     for a, b in itertools.combinations(predicted, 2):
         lo, hi = sorted((a, b), key=predicted.get)

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+
+from stable_pretraining.data.loader import PlanLoader
 import numpy as np
 import pytest
 import torch
@@ -12,7 +14,6 @@ from stable_pretraining.data.loader import engine
 from stable_pretraining.tests.unit.loader.test_cuda_stages import (
     _image_ds,
     _same,
-    fake_cuda,
 )  # noqa: F401
 from stable_pretraining.tests.unit.loader.test_plan_loader_unified import (
     _make_lance_dataset,

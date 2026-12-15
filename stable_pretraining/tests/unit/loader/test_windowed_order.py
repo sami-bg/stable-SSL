@@ -71,7 +71,8 @@ def test_a_stream_always_covers_the_same_items_whatever_the_epoch(
     sizes, seed, streams, window
 ):
     """Position ``p`` belongs to stream ``p % streams``: which items a stream holds is fixed by the seed, so a node that
-    reads the same streams every epoch reads the same shards (and its cache stays warm)."""
+    reads the same streams every epoch reads the same shards (and its cache stays warm).
+    """
     a = windowed_epoch_order(sizes, seed, 0, num_streams=streams, window=window)
     for epoch in (1, 7):
         b = windowed_epoch_order(sizes, seed, epoch, num_streams=streams, window=window)
@@ -468,7 +469,8 @@ def run_epochs(
     bucket, tmp_path, order, *, nodes=4, per_node=2, limit, epochs=2, seed=0
 ):
     """Each node has its own ``CachedSource`` (its own local disk); each rank reads its rows of every epoch through it.
-    Returns per epoch the nodes' stats deltas, and the bytes of every row against the bucket."""
+    Returns per epoch the nodes' stats deltas, and the bytes of every row against the bucket.
+    """
     files, blobs, logs = bucket
     world, n = nodes * per_node, SHARDS * ROWS
     caches = [

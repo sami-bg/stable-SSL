@@ -50,7 +50,8 @@ def _same_batches(got, ref, atol=1e-4):
 
 def _staged(loader, n=2, *, pinned=False):
     """The batches the CUDA stage receives: ``pinned`` runs them through ``pin_ahead`` as the loader does, since a CUDA
-    loader's ``DataLoader`` hands them over as the workers made them."""
+    loader's ``DataLoader`` hands them over as the workers made them.
+    """
     dl = loader._build_data_loader()
     write_control(loader._ctrl, 0, 0, n)
     staged = (

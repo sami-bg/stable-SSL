@@ -27,9 +27,16 @@ from stable_pretraining.data.pipeline import (  # noqa: E402
 )
 
 
-def _images(n=6, seed=0, shapes=((120, 160), (97, 211), (128, 128), (300, 110), (224, 224), (80, 96))):
+def _images(
+    n=6,
+    seed=0,
+    shapes=((120, 160), (97, 211), (128, 128), (300, 110), (224, 224), (80, 96)),
+):
     g = torch.Generator().manual_seed(seed)
-    return [torch.randint(0, 256, (3, h, w), generator=g, dtype=torch.uint8) for h, w in shapes[:n]]
+    return [
+        torch.randint(0, 256, (3, h, w), generator=g, dtype=torch.uint8)
+        for h, w in shapes[:n]
+    ]
 
 
 def _crop_box(x, box):
@@ -40,18 +47,32 @@ def _crop_box(x, box):
 def test_regions_csr_primitives_and_validation():
     shapes = np.array([[100, 200], [50, 80], [64, 64]], dtype=np.int64)
     full = Regions.full(shapes)
-    assert len(full) == 3 and full.ndim == 2 and full.num_boxes == 3 and full.kind == "box"
-    assert np.array_equal(full.bounding_boxes(), np.array([[0, 0, 100, 200], [0, 0, 50, 80], [0, 0, 64, 64]]))
+    assert (
+        len(full) == 3 and full.ndim == 2 and full.num_boxes == 3 and full.kind == "box"
+    )
+    assert np.array_equal(
+        full.bounding_boxes(),
+        np.array([[0, 0, 100, 200], [0, 0, 50, 80], [0, 0, 64, 64]]),
+    )
 
     # Empty sample in middle handled cleanly by bounding_boxes, clip, and cover_grid.
     ragged = Regions.from_lists(
-        [np.array([[10, 20, 30, 40], [25, 15, 50, 60]]), np.zeros((0, 4)), np.array([[5, 5, 20, 25]])],
+        [
+            np.array([[10, 20, 30, 40], [25, 15, 50, 60]]),
+            np.zeros((0, 4)),
+            np.array([[5, 5, 20, 25]]),
+        ],
         ndim=2,
         kind="union",
     )
     assert ragged.counts().tolist() == [2, 0, 1]
-    assert np.array_equal(ragged.bounding_boxes(), np.array([[10, 15, 50, 60], [0, 0, 0, 0], [5, 5, 20, 25]]))
-    units = grid_cover_regions(shapes, np.array([[16, 16]]), ragged.boxes, ragged.offsets)
+    assert np.array_equal(
+        ragged.bounding_boxes(),
+        np.array([[10, 15, 50, 60], [0, 0, 0, 0], [5, 5, 20, 25]]),
+    )
+    units = grid_cover_regions(
+        shapes, np.array([[16, 16]]), ragged.boxes, ragged.offsets
+    )
     assert len(units.of(1)) == 0
     assert len(units.of(0)) > 0 and len(units.of(2)) > 0
 
@@ -66,13 +87,20 @@ def test_regions_csr_primitives_and_validation():
     [
         Compose(Flip(p=1.0), RandomCrop((32, 40))),
         Compose(Flip(p=1.0), RandomResizedCrop(48, scale=(0.05, 0.25))),
-        Compose(Flip(p=0.5), RandomResizedCrop(48, scale=(0.05, 0.25)), ColorJitter(p=1.0), Normalize()),
+        Compose(
+            Flip(p=0.5),
+            RandomResizedCrop(48, scale=(0.05, 0.25)),
+            ColorJitter(p=1.0),
+            Normalize(),
+        ),
         Compose(
             Normalize(mean=(0.1, 0.2, 0.3), std=(0.5, 0.6, 0.7)),
             Flip(p=1.0),
             RandomResizedCrop(48, scale=(0.05, 0.25)),
         ),
-        Compose(RandomApply(Flip(p=1.0), p=0.5), RandomResizedCrop(48, scale=(0.05, 0.25))),
+        Compose(
+            RandomApply(Flip(p=1.0), p=0.5), RandomResizedCrop(48, scale=(0.05, 0.25))
+        ),
     ],
 )
 def test_flip_before_crop_or_rrc_reads_only_flipped_crop(tf):
@@ -97,7 +125,9 @@ def test_flip_before_crop_or_rrc_reads_only_flipped_crop(tf):
         part = tf.apply(_crop_box(x, boxes[i]), params, i, origin=boxes[i, :2])
         assert full.shape == part.shape
         if has_rrc:
-            assert torch.allclose(full, part, rtol=0, atol=5e-4), f"sample {i} max diff={(full - part).abs().max()}"
+            assert torch.allclose(full, part, rtol=0, atol=5e-4), (
+                f"sample {i} max diff={(full - part).abs().max()}"
+            )
         else:
             assert torch.equal(full, part), f"sample {i} mismatch"
 
@@ -123,15 +153,24 @@ def test_flip_before_rrc_end_to_end_with_restart_jpeg_planner(tmp_path):
     assert ok.all()
     meta = {k: info[k] for k in ("h", "w", "mcu_h", "mcu_w")}
     meta["sos_end"] = info["sos_end"] - off[:-1]
-    records = Records([str(path)], np.zeros(len(coded), np.int64), pos, meta, seg, seg_off, {})
-    full = [torch.from_numpy(RestartJpeg.decode_region(j, s, (0, 0, 10**6, 10**6))).permute(2, 0, 1) for j, s in coded]
+    records = Records(
+        [str(path)], np.zeros(len(coded), np.int64), pos, meta, seg, seg_off, {}
+    )
+    full = [
+        torch.from_numpy(RestartJpeg.decode_region(j, s, (0, 0, 10**6, 10**6))).permute(
+            2, 0, 1
+        )
+        for j, s in coded
+    ]
 
     tf = Compose(Flip(p=1.0), RandomResizedCrop(48, scale=(0.03, 0.08)), Normalize())
     planner = Planner(RestartJpeg(), records, tf, gap=16)
     plan = planner.plan(np.random.default_rng(7), 12)
 
     # Reads strictly a small fraction of total MCUs because Flip commuted past RRC.
-    total_mcus = sum(int(records.ragged_off[r + 1] - records.ragged_off[r]) for r in plan.record)
+    total_mcus = sum(
+        int(records.ragged_off[r + 1] - records.ragged_off[r]) for r in plan.record
+    )
     assert len(plan.units.ids) < 0.35 * total_mcus
 
     got = fetch_and_decode(plan, planner, LocalSource(records.files))
@@ -141,8 +180,12 @@ def test_flip_before_rrc_end_to_end_with_restart_jpeg_planner(tmp_path):
 
 
 def test_multiview_2_plus_6_union_decode_deduplicates_mcus():
-    global_view = Compose(RandomResizedCrop(96, scale=(0.4, 1.0)), Flip(p=0.5), Normalize())
-    local_view = Compose(RandomResizedCrop(48, scale=(0.05, 0.25)), Flip(p=0.5), Normalize())
+    global_view = Compose(
+        RandomResizedCrop(96, scale=(0.4, 1.0)), Flip(p=0.5), Normalize()
+    )
+    local_view = Compose(
+        RandomResizedCrop(48, scale=(0.05, 0.25)), Flip(p=0.5), Normalize()
+    )
     mv = MultiView([global_view, global_view] + [local_view] * 6)
     assert len(mv) == 8
 
@@ -155,7 +198,9 @@ def test_multiview_2_plus_6_union_decode_deduplicates_mcus():
     assert len(union_regs) == n
     assert (union_regs.counts() == 8).all()
 
-    dedup_units = grid_cover_regions(shapes, mcu_sizes, union_regs.boxes, union_regs.offsets)
+    dedup_units = grid_cover_regions(
+        shapes, mcu_sizes, union_regs.boxes, union_regs.offsets
+    )
     assert len(dedup_units) == n
 
     # Compare against naive per-branch MCU decoding (no deduplication).
@@ -164,7 +209,9 @@ def test_multiview_2_plus_6_union_decode_deduplicates_mcus():
         per_view_sets = []
         for b, bp in zip(mv.branches, params["branches"]):
             b_box = b.regions(bp).bounding_boxes(shapes)
-            u_i = grid_cover(shapes[i : i + 1], mcu_sizes[i : i + 1], b_box[i : i + 1]).of(0)
+            u_i = grid_cover(
+                shapes[i : i + 1], mcu_sizes[i : i + 1], b_box[i : i + 1]
+            ).of(0)
             naive_total += len(u_i)
             per_view_sets.append(set(u_i.tolist()))
         expected_union = sorted(set().union(*per_view_sets))
@@ -185,7 +232,12 @@ def test_multiview_2_plus_6_union_decode_deduplicates_mcus():
         part_out = mv.apply({"image": _crop_box(x, ubox[i])}, p4, i, origin=ubox[i, :2])
         assert len(full_out["views"]) == 8
         for v in range(8):
-            assert torch.allclose(full_out["views"][v]["image"], part_out["views"][v]["image"], rtol=0, atol=5e-4)
+            assert torch.allclose(
+                full_out["views"][v]["image"],
+                part_out["views"][v]["image"],
+                rtol=0,
+                atol=5e-4,
+            )
 
 
 def test_patch_mask_backward_regions_match_levjepa_token_footprints():
@@ -195,7 +247,9 @@ def test_patch_mask_backward_regions_match_levjepa_token_footprints():
         Flip(p=0.5, source="video"),
         ColorJitter(0.4, 0.4, 0.2, 0.1, p=0.8, contrast_pivot="view", source="video"),
         Normalize(source="video"),
-        PatchMask(patch_size=16, keep_ratio=0.25, source="video", mask_target="patch_idx"),
+        PatchMask(
+            patch_size=16, keep_ratio=0.25, source="video", mask_target="patch_idx"
+        ),
     )
     shapes = np.array([[320, 480], [256, 384], [480, 640], [240, 320]], dtype=np.int64)
     params = tf.draw(np.random.default_rng(123), shapes)
@@ -209,7 +263,9 @@ def test_patch_mask_backward_regions_match_levjepa_token_footprints():
         Flip(p=0.5, source="video"),
         ColorJitter(0.4, 0.4, 0.2, 0.1, p=0.8, source="video"),
         Normalize(source="video"),
-        PatchMask(patch_size=16, keep_ratio=0.25, source="video", mask_target="patch_idx"),
+        PatchMask(
+            patch_size=16, keep_ratio=0.25, source="video", mask_target="patch_idx"
+        ),
     )
     exact_regs = tf_exact.regions(params, source="video")
     assert exact_regs.kind == "box"
@@ -235,8 +291,12 @@ def test_patch_mask_backward_regions_match_levjepa_token_footprints():
     mcu_sizes = np.tile(np.array([[16, 16]], dtype=np.int64), (len(shapes), 1))
     dense_rrc = Compose(RandomResizedCrop(224, scale=(0.4, 1.0)), Flip(p=0.5))
     dense_regs = dense_rrc.regions(params[:2])
-    sparse_mcus = grid_cover_regions(shapes, mcu_sizes, sparse_regs.boxes, sparse_regs.offsets)
-    dense_mcus = grid_cover_regions(shapes, mcu_sizes, dense_regs.boxes, dense_regs.offsets)
+    sparse_mcus = grid_cover_regions(
+        shapes, mcu_sizes, sparse_regs.boxes, sparse_regs.offsets
+    )
+    dense_mcus = grid_cover_regions(
+        shapes, mcu_sizes, dense_regs.boxes, dense_regs.offsets
+    )
     assert len(sparse_mcus.ids) < 0.7 * len(dense_mcus.ids)
     # Every sparse MCU must be a subset of the dense crop's MCUs.
     for i in range(len(shapes)):
@@ -296,7 +356,9 @@ def test_patch_mask_sparse_footprint_pixel_equivalence_and_video_clip():
             f"patch {k} max diff={(p_norm - full_patches[k]).abs().max()}"
         )
         # Also verify raw [0, 1] patch matches within atol=1e-5.
-        raw_full = Compose(rrc, flip, pm).apply({"image": img}, [params[0], params[1], params[3]], 0)["image"][k]
+        raw_full = Compose(rrc, flip, pm).apply(
+            {"image": img}, [params[0], params[1], params[3]], 0
+        )["image"][k]
         assert torch.allclose(p_raw.reshape(-1), raw_full, rtol=0, atol=1e-5)
 
     # Also check 4D video clip (T, C, H, W) -> (T, S, C * P * P) and flatten=False.

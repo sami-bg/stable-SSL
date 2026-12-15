@@ -108,35 +108,6 @@ def test_the_signature_tells_a_shorter_edge_from_a_square():
     assert T.Resize(32).signature() != T.Resize((32, 32)).signature()
 
 
-# -- torchvision -----------------------------------------------------------------------------------------------------
-
-
-@pytest.fixture(params=["v1", "v2"])
-def tv(request):
-    pytest.importorskip("torchvision")
-    if request.param == "v1":
-        import torchvision.transforms as tvt
-    else:
-        import torchvision.transforms.v2 as tvt
-    return tvt
-
-
-@pytest.mark.parametrize("size", [64, [64]])
-@pytest.mark.parametrize(("h", "w"), SHAPES)
-def test_torchvision_resize_runs_untouched(tv, size, h, w):
-    from stable_pretraining.data.pipeline.ops import _UnmarkedCallable
-
-    ext = tv.Resize(size)
-    (op,) = T.Compose(ext).ops
-    assert isinstance(op, _UnmarkedCallable) and op.fn is ext
-    x = _image(h, w)
-    with pytest.warns(T.FusionBreakWarning):
-        got = T.Compose(ext)({"image": x})["image"]
-    want = ext(x)
-    assert got.shape == want.shape
-    torch.testing.assert_close(got, want, rtol=0, atol=1e-5)
-
-
 # -- the fused paired spatial path -------------------------------------------------------------------------------------
 
 

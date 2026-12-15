@@ -135,11 +135,11 @@ def test_keyint_is_longer_on_remote_storage_and_capped():
 
 def test_short_edge_follows_the_resize_target_and_a_patch_mask_makes_frames_jpegs():
     got = derive(T.Compose(T.Resize(112)), storage="nvme", shapes=(240, 320), frames=16)
-    assert got.storage.short_edge == 112
+    assert got.storage.short_edge_px == 112
     none = derive(
         T.Compose(T.RandomCrop(112)), storage="nvme", shapes=(240, 320), frames=16
     )
-    assert none.storage.short_edge is None
+    assert none.storage.short_edge_px is None
     pipe = T.Compose(T.Resize((112, 112)), T.PatchMask(patch_size=16, keep_ratio=0.25))
     got = derive(pipe, storage="nvme", shapes=(240, 320), frames=16)
     assert isinstance(got.storage, VideoStorage) and got.storage.codec == "jpeg"

@@ -1,6 +1,7 @@
 """``PlanLoader`` over an ``ObjectSource``: the batches are bit-identical to the ones ``LocalSource`` gives (including
 selective MCU decode of restart-coded JPEGs), the next batches' reads are prefetched from the same seeds, and
-``explain(analyze=True)`` reports what the network was asked for."""
+``explain(analyze=True)`` reports what the network was asked for.
+"""
 
 # ruff: noqa: E402  (the imports follow the importorskip checks)
 

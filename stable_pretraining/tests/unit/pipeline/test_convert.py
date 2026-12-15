@@ -171,13 +171,31 @@ def _lowered(fn):
     return op
 
 
-def test_torchvision_conversions_run_untouched(tv):
-    sample = tv.ToTensor() if hasattr(tv, "ToTensor") else tv.ToImage()
-    op = _lowered(sample)
-    assert isinstance(op, _UnmarkedCallable) and op.fn is sample
-    with pytest.warns(T.FusionBreakWarning) as caught:
-        T.Compose(sample).explain()
-    assert len(caught) == 1
+def test_torchvision_conversions_lower_to_native_ops(tv):
+    assert isinstance(
+        _lowered(tv.ToTensor() if hasattr(tv, "ToTensor") else tv.ToImage()), T.ToImage
+    )
+    if tv.__name__.endswith("v2"):
+        import torchvision.transforms.v2 as v2
+        from torchvision import tv_tensors
+
+        assert isinstance(_lowered(v2.ToImage()), T.ToImage)
+        assert isinstance(_lowered(v2.ToDtype(torch.float32, scale=True)), T.ToImage)
+        assert isinstance(
+            _lowered(
+                v2.ToDtype(
+                    {tv_tensors.Image: torch.float32, "others": None}, scale=True
+                )
+            ),
+            T.ToImage,
+        )
+        assert isinstance(_lowered(v2.RGB()), T.RGB)
+        for declined in (
+            v2.ToDtype(torch.float32),
+            v2.ToDtype(torch.uint8, scale=True),
+            v2.ToDtype(torch.float16, scale=True),
+        ):
+            assert isinstance(_lowered(declined), _UnmarkedCallable)
 
 
 def test_torchvision_decode_pipeline_matches_torchvision_numerically():

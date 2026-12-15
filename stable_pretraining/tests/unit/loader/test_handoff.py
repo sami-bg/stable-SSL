@@ -30,7 +30,6 @@ from stable_pretraining.data.loader.stages import (
 )
 from stable_pretraining.tests.unit.loader.test_cuda_stages import (
     _jpeg_planner_with,
-    fake_cuda,
 )  # noqa: F401
 
 

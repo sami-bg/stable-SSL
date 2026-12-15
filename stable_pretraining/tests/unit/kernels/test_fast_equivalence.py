@@ -5,6 +5,8 @@ verification, and ``@pytest.mark.gpu`` Hydra ``qed`` equivalence & benchmark tes
 
 from __future__ import annotations
 
+
+from stable_pretraining.data.loader import PlanLoader
 import numpy as np
 import pytest
 import torch
@@ -12,7 +14,6 @@ import torch
 from stable_datasets.codecs import Chunks, RestartJpeg
 from stable_pretraining.data.loader import (
     EpochSampler,
-    PlanLoader,
     Planner,
     Records,
     fetch,
@@ -192,7 +193,8 @@ def test_native_canvas_decode_matches_numpy_decoder(
     hetero_store_with_gray, chain_name, dct_scale, monkeypatch
 ):
     """The libjpeg-turbo MCU-column decode of the CPU canvas is pixel-identical to the numpy lane-parallel decoder
-    (and so to the GPU kernels) over 4:2:0 / 4:4:4 / gray images; reduced DCT scales stay on the numpy decoder."""
+    (and so to the GPU kernels) over 4:2:0 / 4:4:4 / gray images; reduced DCT scales stay on the numpy decoder.
+    """
     import stable_datasets.codecs.gpu_jpeg as gj
 
     records, source = hetero_store_with_gray

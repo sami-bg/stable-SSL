@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+
+from stable_pretraining.data.loader import PlanLoader
 import gc
 import tracemalloc
 
@@ -27,7 +29,6 @@ from stable_datasets.core.schema import (
 )
 from stable_pretraining.data.loader import (
     EpochSampler,
-    PlanLoader,
     Planner,
     Records,
     Uniform,

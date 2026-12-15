@@ -2,7 +2,8 @@
 
 The tuner's minimum cache is sized without reading a byte; here it sizes a real ``CachedSource`` over a real restart-JPEG
 pack, and a windowed epoch order then runs two epochs over it: the second must read nothing from upstream and evict
-nothing. ``stable_datasets.auto_tune`` is the same function as ``stable_pretraining.data.loader.tuning.auto_tune``."""
+nothing. ``stable_datasets.auto_tune`` is the same function as ``stable_pretraining.data.loader.tuning.auto_tune``.
+"""
 
 # ruff: noqa: E402  (the imports follow the importorskip checks)
 

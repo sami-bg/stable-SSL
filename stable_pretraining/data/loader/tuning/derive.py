@@ -314,13 +314,13 @@ def _video(
         reasons["codec"] = (
             "a PatchMask reads sparse blocks: restart-JPEG frames decode only those"
         )
-        return VideoStorage(codec="jpeg", short_edge=_short_edge(facts)), reasons
+        return VideoStorage(codec="jpeg", short_edge_px=_short_edge(facts)), reasons
     short = _short_edge(facts)
     if short is not None:
         reasons["short_edge"] = (
             f"resize target {facts.resize_side} x zoom headroom {facts.zoom_headroom:.2f}"
         )
-    return VideoStorage(codec="h264", keyint=int(keyint), short_edge=short), reasons
+    return VideoStorage(codec="h264", keyint=int(keyint), short_edge_px=short), reasons
 
 
 def _short_edge(facts: PipelineFacts, *, longest: bool = False) -> int | None:

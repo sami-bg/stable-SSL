@@ -1,8 +1,11 @@
 """Small real stores (volumes at several chunk sizes, JPEG images at several sizes) built on local disk and the
-measured cost of reading them, to check the simulator's predictions against."""
+measured cost of reading them, to check the simulator's predictions against.
+"""
 
 from __future__ import annotations
 
+
+from stable_pretraining.data.loader import PlanLoader
 import io
 from pathlib import Path
 

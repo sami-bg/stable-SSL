@@ -68,7 +68,8 @@ class _Forced:
 
 def _compare(got, want, frac, atol):
     """``got`` is ``want`` up to ``atol``, apart from a fraction ``frac`` of the pixels (ties of a resample round the
-    other way, which float32 coordinate rounding decides)."""
+    other way, which float32 coordinate rounding decides).
+    """
     assert got.dtype == want.dtype and got.shape == want.shape
     off = (got.float() - want.float()).abs() > atol
     assert off.float().mean() <= frac, (
@@ -172,7 +173,8 @@ def warp_input(dtype, shape, device, layout="contiguous"):
 
 def check_warp_case(x, op, frac=0.0):
     """The Triton warp of ``x`` through the matrices ``op`` draws against the ``grid_sample`` one it replaces: the same
-    dtype and shape, and within ``WARP_ATOL`` apart from a fraction ``frac`` of the pixels (nearest-neighbour ties)."""
+    dtype and shape, and within ``WARP_ATOL`` apart from a fraction ``frac`` of the pixels (nearest-neighbour ties).
+    """
     params = op.draw(np.random.default_rng(5), np.full((len(x), 2), x.shape[2:]))
     assert image_triton.usable(x, _pixel._WARP_DTYPES)
     got = op.apply_batch_tensor(x, params)
@@ -183,7 +185,8 @@ def check_warp_case(x, op, frac=0.0):
 
 def check_warp(device):
     """``RandomRotation`` / ``RandomAffine`` / ``RandomPerspective`` on every dtype, interpolation, fill (none, scalar,
-    per channel), batch size, non-square and strided input, and the exact cases (identity, fully outside)."""
+    per channel), batch size, non-square and strided input, and the exact cases (identity, fully outside).
+    """
     for dtype in WARP_ATOL:
         for mode in ("bilinear", "nearest"):
             frac = 0.08 if mode == "nearest" else 0.0

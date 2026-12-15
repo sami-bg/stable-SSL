@@ -8,13 +8,15 @@ and the validation / determinism contract.
 
 from __future__ import annotations
 
+pytest_plugins = ["stable_pretraining.tests.unit.loader.test_cuda_stages"]
+
 import numpy as np
 import pytest
 import torch
 
 import stable_pretraining.data.pipeline as T
 from stable_pretraining.tests.unit.kernels import _image_triton_checks as triton_checks
-from stable_pretraining.tests.unit.loader.test_cuda_stages import REAL_CUDA, tensor_device  # noqa: F401
+from stable_pretraining.tests.unit.loader.test_cuda_stages import REAL_CUDA  # noqa: F401
 from stable_pretraining.data.pipeline.kernels import image_triton
 from stable_pretraining.data.pipeline.ops import _pixel
 from stable_pretraining.data.pipeline.ops.randaugment import _OPS
@@ -45,7 +47,10 @@ def drawn(op, seed=1, n=N):
 
 def close(a, b, *, dtype, frac=0.0, float_tol=1e-4):
     """uint8 within one level, float within ``float_tol``; ``frac`` of pixels may disagree (nearest-neighbour ties)."""
-    a, b = torch.as_tensor(np.asarray(a)).float(), torch.as_tensor(np.asarray(b)).float()
+    a, b = (
+        torch.as_tensor(np.asarray(a)).float(),
+        torch.as_tensor(np.asarray(b)).float(),
+    )
     tol = 1.01 if dtype == torch.uint8 else float_tol
     assert a.shape == b.shape
     assert (a - b).abs().gt(tol).float().mean().item() <= frac
@@ -53,8 +58,12 @@ def close(a, b, *, dtype, frac=0.0, float_tol=1e-4):
 
 GENERIC = {
     "rotation": lambda: T.RandomRotation(30),
-    "rotation-nearest": lambda: T.RandomRotation((-20, 45), interpolation="nearest", fill=0.5),
-    "affine": lambda: T.RandomAffine(15, (0.2, 0.1), (0.8, 1.3), (-5, 10, -5, 5), p=0.8),
+    "rotation-nearest": lambda: T.RandomRotation(
+        (-20, 45), interpolation="nearest", fill=0.5
+    ),
+    "affine": lambda: T.RandomAffine(
+        15, (0.2, 0.1), (0.8, 1.3), (-5, 10, -5, 5), p=0.8
+    ),
     "perspective": lambda: T.RandomPerspective(0.5, 0.7, fill=(0.2, 0.4, 0.6)),
     "erasing": lambda: T.RandomErasing(0.7),
     "erasing-channels": lambda: T.RandomErasing(0.7, value=(0.1, 0.5, 0.9)),
@@ -109,7 +118,11 @@ def test_single_sample_equals_batched(op, dtype, tensor_device):  # noqa: F811
     xs, params = images(dtype, device=tensor_device), drawn(o)
     batched = o.apply_batch_tensor(xs, params)
     single = torch.stack([o.apply(xs[i], params, i) for i in range(N)])
-    assert batched.dtype == xs.dtype and batched.shape == xs.shape and batched.device == xs.device
+    assert (
+        batched.dtype == xs.dtype
+        and batched.shape == xs.shape
+        and batched.device == xs.device
+    )
     if tensor_device != "cpu":
         close(batched.cpu(), single.cpu(), dtype=dtype, frac=0.01, float_tol=1e-3)
     elif dtype == torch.uint8:
@@ -153,7 +166,9 @@ def test_apply_batch_dispatches_on_the_array_type(op):
     jnp = pytest.importorskip("jax.numpy")
     _, o = op
     xs, params = images(torch.uint8), drawn(o)
-    assert isinstance(o.apply_batch_tensor(jnp.asarray(xs.numpy()), params), type(jnp.asarray(0)))
+    assert isinstance(
+        o.apply_batch_tensor(jnp.asarray(xs.numpy()), params), type(jnp.asarray(0))
+    )
     if not isinstance(o, T.Solarize):
         with pytest.raises(TypeError):
             o.apply(np.zeros((3, H, W), np.uint8), params, 0)
@@ -213,11 +228,15 @@ def test_source_target_routing_and_params_are_recorded():
     img = images(torch.uint8, n=4)
     batch = {"image": img, "label": torch.arange(4)}
     pipe = T.Compose(
-        T.RandomRotation(20, target="rotated"), T.RandomInvert(p=1.0, source="rotated"), record_params=True
+        T.RandomRotation(20, target="rotated"),
+        T.RandomInvert(p=1.0, source="rotated"),
+        record_params=True,
     )
     out = pipe.apply_batch(batch, rng=np.random.default_rng(3))
     assert torch.equal(out["image"], img) and out["rotated"].shape == img.shape
-    assert not torch.equal(out["rotated"], img) and torch.equal(out["label"], batch["label"])
+    assert not torch.equal(out["rotated"], img) and torch.equal(
+        out["label"], batch["label"]
+    )
     assert "_params" in out
 
 
@@ -236,7 +255,12 @@ def test_rotation_matches_torchvision(dtype, mode):
     xs, params = images(dtype), drawn(o)
     out = o.apply_batch_tensor(xs, params)
     for i in range(N):
-        ref = tvF.rotate(xs[i], float(params["angle"][i]), MODES[mode], fill=_fill(o.fill * 3, dtype)[:3])
+        ref = tvF.rotate(
+            xs[i],
+            float(params["angle"][i]),
+            MODES[mode],
+            fill=_fill(o.fill * 3, dtype)[:3],
+        )
         close(out[i], ref, dtype=dtype, frac=0.03 if mode == "nearest" else 0.0)
 
 
@@ -263,26 +287,40 @@ def test_affine_matches_torchvision(dtype, mode):
 @pytest.mark.parametrize("batch", [1, 7])
 @pytest.mark.parametrize("fill", [0.0, 0.4, (0.1, 0.5, 0.9)])
 @pytest.mark.parametrize("mode", ["bilinear", "nearest"])
-@pytest.mark.parametrize("dtype", [torch.uint8, torch.float16, torch.bfloat16, torch.float32])
+@pytest.mark.parametrize(
+    "dtype", [torch.uint8, torch.float16, torch.bfloat16, torch.float32]
+)
 def test_triton_warp_matches_the_grid_sample_warp(dtype, mode, fill, batch, device):
     """On a real GPU the one-kernel warp is the eager ``affine_grid`` + two ``grid_sample`` + blend, pixel for pixel
-    (the interpreter run of the same checks is in ``tests/kernels/test_image_triton.py``)."""
+    (the interpreter run of the same checks is in ``tests/kernels/test_image_triton.py``).
+    """
     x = triton_checks.warp_input(dtype, (batch, 3, 37, 53), device)
     for o in (
         T.RandomRotation(40, interpolation=mode, fill=fill),
-        T.RandomAffine(25, (0.2, 0.2), (0.7, 1.4), (-15, 10, -8, 8), interpolation=mode, fill=fill),
+        T.RandomAffine(
+            25, (0.2, 0.2), (0.7, 1.4), (-15, 10, -8, 8), interpolation=mode, fill=fill
+        ),
         T.RandomPerspective(0.6, 1.0, interpolation=mode, fill=fill),
     ):
         triton_checks.check_warp_case(x, o, frac=0.02 if mode == "nearest" else 0.0)
 
 
-@pytest.mark.parametrize("dtype", [torch.uint8, torch.float16, torch.bfloat16, torch.float32, torch.float64])
+@pytest.mark.parametrize(
+    "dtype", [torch.uint8, torch.float16, torch.bfloat16, torch.float32, torch.float64]
+)
 @pytest.mark.parametrize("projective", [False, True])
-def test_warp_is_one_triton_launch_for_the_pixel_dtypes_and_grid_sample_otherwise(dtype, projective, monkeypatch):
+def test_warp_is_one_triton_launch_for_the_pixel_dtypes_and_grid_sample_otherwise(
+    dtype, projective, monkeypatch
+):
     pytest.importorskip("triton")
     calls = []
-    monkeypatch.setattr(image_triton, "warp", lambda x, *args: calls.append((x, *args)) or x)
-    xs, matrix = images(torch.uint8).to(dtype), np.tile(np.eye(3, dtype=np.float32), (N, 1, 1))
+    monkeypatch.setattr(
+        image_triton, "warp", lambda x, *args: calls.append((x, *args)) or x
+    )
+    xs, matrix = (
+        images(torch.uint8).to(dtype),
+        np.tile(np.eye(3, dtype=np.float32), (N, 1, 1)),
+    )
     monkeypatch.delenv("TRITON_INTERPRET", raising=False)
     _pixel.warp(xs, matrix, "nearest", (0.2, 0.4, 0.6), projective=projective)
     assert not calls, "the CPU takes grid_sample unless Triton's interpreter is on"
@@ -325,7 +363,11 @@ def test_warp_stays_on_grid_sample_where_it_must_be_differentiable(spy_warp):
 def test_warp_compiles_with_fullgraph_through_grid_sample(spy_warp, mode, monkeypatch):
     xs, matrix = images(torch.float32), drawn(T.RandomAffine(30, (0.2, 0.2)))["matrix"]
     matrix = torch.as_tensor(matrix)
-    compiled = torch.compile(lambda x, m: _pixel.warp(x, m, mode, (0.5,), None), backend="eager", fullgraph=True)
+    compiled = torch.compile(
+        lambda x, m: _pixel.warp(x, m, mode, (0.5,), None),
+        backend="eager",
+        fullgraph=True,
+    )
     got = compiled(xs, matrix)
     assert not spy_warp
     monkeypatch.delenv("TRITON_INTERPRET")
@@ -352,7 +394,9 @@ def test_perspective_matches_torchvision(dtype):
     start = [[0, 0], [W - 1, 0], [W - 1, H - 1], [0, H - 1]]
     for i in range(N):
         end = params["endpoints"][i].reshape(4, 2).tolist()
-        ref = tvF.perspective(xs[i], start, end, InterpolationMode.BILINEAR, fill=[0.0] * 3)
+        ref = tvF.perspective(
+            xs[i], start, end, InterpolationMode.BILINEAR, fill=[0.0] * 3
+        )
         close(out[i], ref, dtype=dtype)
 
 
@@ -373,7 +417,9 @@ def test_erasing_matches_torchvision(dtype, value):
             left,
             h,
             w,
-            fill.round().to(xs.dtype)[:, None, None] if dtype == torch.uint8 else fill.reshape(3, 1, 1),
+            fill.round().to(xs.dtype)[:, None, None]
+            if dtype == torch.uint8
+            else fill.reshape(3, 1, 1),
         )
         close(out[i], ref, dtype=dtype)
 
@@ -388,7 +434,9 @@ def test_erasing_box_respects_scale_and_ratio_and_random_value_varies():
     area = (h * w)[hit] / (64 * 48)
     assert area.min() >= 0.1 - 1e-2 and area.max() <= 0.2 + 1e-2
     xs = torch.zeros(2, 3, 64, 48)
-    out = o.apply_batch_tensor(xs, o.draw(np.random.default_rng(0), np.full((2, 2), (64, 48))))
+    out = o.apply_batch_tensor(
+        xs, o.draw(np.random.default_rng(0), np.full((2, 2), (64, 48)))
+    )
     assert out.std() > 0.1
 
 
@@ -403,12 +451,18 @@ def test_pixel_ops_match_torchvision(dtype):
         (T.RandomInvert(1.0), tvF.invert),
     ]
     for o, ref in cases:
-        close(o.apply_batch_tensor(xs, drawn(o)), torch.stack([ref(x) for x in xs]), dtype=dtype)
+        close(
+            o.apply_batch_tensor(xs, drawn(o)),
+            torch.stack([ref(x) for x in xs]),
+            dtype=dtype,
+        )
 
 
 def test_posterize_keeps_the_top_bits_on_uint8():
     xs = images(torch.uint8)
-    out = T.RandomPosterize(3, 1.0).apply_batch_tensor(xs, drawn(T.RandomPosterize(3, 1.0)))
+    out = T.RandomPosterize(3, 1.0).apply_batch_tensor(
+        xs, drawn(T.RandomPosterize(3, 1.0))
+    )
     assert torch.equal(out, xs & 0b11100000)
 
 
@@ -435,7 +489,15 @@ def test_channel_permutation_permutes_whole_channels_and_is_deterministic():
             tuple(c.flatten().tolist()) for c in xs[i]
         )
     seen = {
-        tuple(np.argmax([[torch.equal(out[i][a], xs[i][b]) for b in range(3)] for a in range(3)], axis=1))
+        tuple(
+            np.argmax(
+                [
+                    [torch.equal(out[i][a], xs[i][b]) for b in range(3)]
+                    for a in range(3)
+                ],
+                axis=1,
+            )
+        )
         for i in range(N)
     }
     assert len(seen) > 1
@@ -447,7 +509,9 @@ def test_channel_permutation_is_the_argsort_of_the_stateless_hash_of_each_seed()
     xs, o = images(torch.float32, c=5), T.RandomChannelPermutation(0.7)
     params = drawn(o)
     out = o.apply_batch_tensor(xs, params)
-    order = _stateless_uniform((N, 5), torch.as_tensor(params["seed"]), device="cpu", dtype=torch.float32).argsort(1)
+    order = _stateless_uniform(
+        (N, 5), torch.as_tensor(params["seed"]), device="cpu", dtype=torch.float32
+    ).argsort(1)
     order[~torch.as_tensor(params["on"])] = torch.arange(5)
     assert torch.equal(out, xs[torch.arange(N)[:, None], order])
     assert not params["on"].all() and params["on"].any()
@@ -475,9 +539,16 @@ def test_image_gaussian_noise_single_batched_and_jax_agree(dtype):
     o = T.GaussianNoise(0.2, mean=0.1, time_axis=None, clip=True, p=0.7)
     xs, params = images(dtype), drawn(o)
     batched = o.apply_batch_tensor(xs, params)
-    torch.testing.assert_close(torch.stack([o.apply(xs[i], params, i) for i in range(N)]), batched, atol=1e-6, rtol=0)
+    torch.testing.assert_close(
+        torch.stack([o.apply(xs[i], params, i) for i in range(N)]),
+        batched,
+        atol=1e-6,
+        rtol=0,
+    )
     jnp = pytest.importorskip("jax.numpy")
-    close(o.apply_batch_jax(jnp.asarray(xs.numpy()), params), batched, dtype=torch.float32)
+    close(
+        o.apply_batch_jax(jnp.asarray(xs.numpy()), params), batched, dtype=torch.float32
+    )
 
 
 def test_image_gaussian_noise_reads_the_image_key_and_works_on_volumes():
@@ -503,10 +574,14 @@ def test_only_the_plain_series_noise_takes_the_1d_fused_kernel():
 def test_series_gaussian_noise_mean_and_clip():
     series = torch.zeros(4, 2000)
     shifted = T.GaussianNoise(0.1, mean=1.0)
-    out = shifted.apply_batch_tensor(series, shifted.draw(np.random.default_rng(0), np.full((4, 1), 2000)))
+    out = shifted.apply_batch_tensor(
+        series, shifted.draw(np.random.default_rng(0), np.full((4, 1), 2000))
+    )
     assert out.mean().item() == pytest.approx(1.0, abs=0.01)
     clipped = T.GaussianNoise(1.0, clip=True)
-    out = clipped.apply_batch_tensor(series, clipped.draw(np.random.default_rng(0), np.full((4, 1), 2000)))
+    out = clipped.apply_batch_tensor(
+        series, clipped.draw(np.random.default_rng(0), np.full((4, 1), 2000))
+    )
     assert out.min() >= 0 and out.max() <= 1 and out.max() == 1
 
 
@@ -536,10 +611,18 @@ def test_every_randaugment_op_matches_torchvision(dtype, mode, magnitude):
         mags = space_fn(31, H, W)
         for sign in (1, -1) if signed else (1,):
             out = o.apply_batch_tensor(xs, o.draw(_Forced(k, sign), shapes))
-            value = 0.0 if mags is None else float(mags[magnitude]) * (sign if signed else 1)
+            value = (
+                0.0
+                if mags is None
+                else float(mags[magnitude]) * (sign if signed else 1)
+            )
             for i in range(2):
-                want = ref._apply_image_or_video_transform(xs[i], name, value, MODES[mode], fill=ref._fill)
-                close(out[i], want, dtype=dtype, frac=0.03 if mode == "nearest" else 0.0)
+                want = ref._apply_image_or_video_transform(
+                    xs[i], name, value, MODES[mode], fill=ref._fill
+                )
+                close(
+                    out[i], want, dtype=dtype, frac=0.03 if mode == "nearest" else 0.0
+                )
 
 
 def test_randaugment_space_and_signature():
@@ -570,7 +653,10 @@ def test_randaugment_equals_applying_each_drawn_op_to_each_image_in_turn(dtype, 
             if name in _GEOMETRIC:
                 x = _pixel.warp(x, params["matrix"][i : i + 1, r], mode, o.fill, None)
             elif name != "Identity":
-                f = np.array([1.0 + params["sign"][i, r] * o._strength("Brightness", None)], np.float32)
+                f = np.array(
+                    [1.0 + params["sign"][i, r] * o._strength("Brightness", None)],
+                    np.float32,
+                )
                 x = o._apply(_pixel, x, name, _pixel.rows(f, x))
         assert torch.equal(out[i : i + 1], x), (i, params["op"][i])
 

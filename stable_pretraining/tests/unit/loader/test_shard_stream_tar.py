@@ -1,5 +1,6 @@
 """``stream_shards`` over WebDataset ``.tar`` shards: local files, ``obstore`` stores and a local HTTP Range server.
-Behaviour shared with Parquet shards is in ``test_shard_stream_contract.py``."""
+Behaviour shared with Parquet shards is in ``test_shard_stream_contract.py``.
+"""
 
 from __future__ import annotations
 

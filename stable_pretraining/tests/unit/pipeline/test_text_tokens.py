@@ -2,11 +2,21 @@
 
 from __future__ import annotations
 
+
+from stable_pretraining.data.loader import PlanLoader
 import numpy as np
 import pytest
 import torch
 
-from stable_datasets import ClassLabel, DatasetInfo, Features, StableDataset, Text, Tokens, Value
+from stable_datasets import (
+    ClassLabel,
+    DatasetInfo,
+    Features,
+    StableDataset,
+    Text,
+    Tokens,
+    Value,
+)
 from stable_datasets.core.cache import open_cache
 from stable_datasets.storage import RowStorage
 from stable_datasets.storage.rows import write_lance_cache
@@ -22,7 +32,9 @@ from stable_pretraining.data.pipeline import (
 )
 
 
-def _make_lance_dataset(tmp_path, name: str, features: Features, rows: list[dict]) -> StableDataset:
+def _make_lance_dataset(
+    tmp_path, name: str, features: Features, rows: list[dict]
+) -> StableDataset:
     cache_dir = tmp_path / name
     meta = write_lance_cache(enumerate(rows), features, cache_dir, num_encode_workers=0)
     opened = open_cache(meta.cache_dir, features)
@@ -122,7 +134,9 @@ class TestTextAndTokensFeatures:
         assert b0["tokens_lengths"].tolist() == [600, 250]
         assert torch.all(b0["tokens"][1, 250:] == 1)
         np.testing.assert_array_equal(b0["tokens"][0].numpy(), seqs[0].astype(np.int64))
-        np.testing.assert_array_equal(b0["tokens"][1, :250].numpy(), seqs[1].astype(np.int64))
+        np.testing.assert_array_equal(
+            b0["tokens"][1, :250].numpy(), seqs[1].astype(np.int64)
+        )
 
         b1 = batches[1]
         assert b1["tokens"].shape == (2, 1024)
@@ -136,7 +150,9 @@ class TestTextAndTokensFeatures:
             ("int32", -(1 << 31) - 1, -(1 << 31)),
         ],
     )
-    def test_tokens_that_do_not_fit_the_dtype_are_refused_instead_of_wrapping(self, dtype, bad, ok):
+    def test_tokens_that_do_not_fit_the_dtype_are_refused_instead_of_wrapping(
+        self, dtype, bad, ok
+    ):
         feat = Tokens(dtype=dtype, chunk_size=32)
         with pytest.raises(ValueError, match="do not fit"):
             feat.encode(np.array([1, bad], dtype=np.int64))
@@ -169,7 +185,15 @@ class _EncodeOnlyTokenizer:
 class TestTokenizeOp:
     def test_callable_and_hf_style_tokenizers(self):
         fn = lambda s: [ord(c) for c in s]  # noqa: E731
-        op_fn = Tokenize(fn, max_length=6, truncation=True, add_bos=True, add_eos=True, bos_token_id=1, eos_token_id=2)
+        op_fn = Tokenize(
+            fn,
+            max_length=6,
+            truncation=True,
+            add_bos=True,
+            add_eos=True,
+            bos_token_id=1,
+            eos_token_id=2,
+        )
         out = op_fn({"text": "abcdefghij"})
         # 1 BOS + 4 body chars + 1 EOS = 6
         assert out["text"].dtype == torch.int64
@@ -181,7 +205,14 @@ class TestTokenizeOp:
             op_strict({"text": "abcdef"})
 
         # HF-style callable returning {"input_ids": ...} and auto-reading bos/eos attrs
-        hf_op = Tokenize(_FakeHFTokenizer(), max_length=8, add_bos=True, add_eos=True, source="text", target="tokens")
+        hf_op = Tokenize(
+            _FakeHFTokenizer(),
+            max_length=8,
+            add_bos=True,
+            add_eos=True,
+            source="text",
+            target="tokens",
+        )
         out_hf = hf_op({"text": "hello world"})
         assert out_hf["tokens"].shape == (8,)
         assert out_hf["tokens"][0].item() == 1
@@ -193,7 +224,12 @@ class TestTokenizeOp:
 
     def test_tokenize_through_plan_loader_and_slot_compiler(self, tmp_path):
         features = Features({"text": Text()})
-        rows = [{"text": "hello"}, {"text": "world!"}, {"text": "stable datasets"}, {"text": "v2"}]
+        rows = [
+            {"text": "hello"},
+            {"text": "world!"},
+            {"text": "stable datasets"},
+            {"text": "v2"},
+        ]
         ds = _make_lance_dataset(tmp_path, "tok_pipe", features, rows)
 
         tf = Compose(
@@ -205,10 +241,23 @@ class TestTokenizeOp:
                 source="text",
                 target="tokens",
             ),
-            TokenWindow(12, mode="start", attention_mask_target="attention_mask", source="tokens"),
-            TokenMask(mask_token_id=3, mask_ratio=0.25, vocab_size=100, pad_token_id=0, source="tokens"),
+            TokenWindow(
+                12,
+                mode="start",
+                attention_mask_target="attention_mask",
+                source="tokens",
+            ),
+            TokenMask(
+                mask_token_id=3,
+                mask_ratio=0.25,
+                vocab_size=100,
+                pad_token_id=0,
+                source="tokens",
+            ),
         )
-        loader = PlanLoader.from_dataset(ds, batch_size=2, transforms=tf, sampler="sequential", seed=11)
+        loader = PlanLoader.from_dataset(
+            ds, batch_size=2, transforms=tf, sampler="sequential", seed=11
+        )
         batches = list(loader)
         assert len(batches) == 2
         b0 = batches[0]
@@ -236,11 +285,23 @@ class TestTokenWindow:
             attention_mask_target="attention_mask",
             source=["tokens", "loss_mask"],
         )
-        short = {"tokens": torch.tensor([5, 6, 7]), "loss_mask": torch.tensor([1, 1, 0])}
+        short = {
+            "tokens": torch.tensor([5, 6, 7]),
+            "loss_mask": torch.tensor([1, 1, 0]),
+        }
         out_r = op_r(short)
         assert out_r["tokens"].tolist() == [5, 6, 7, 0, 0, 0, 0, 0]
         assert out_r["loss_mask"].tolist() == [1, 1, 0, 0, 0, 0, 0, 0]
-        assert out_r["attention_mask"].tolist() == [True, True, True, False, False, False, False, False]
+        assert out_r["attention_mask"].tolist() == [
+            True,
+            True,
+            True,
+            False,
+            False,
+            False,
+            False,
+            False,
+        ]
 
         op_l = TokenWindow(
             5,
@@ -260,9 +321,15 @@ class TestTokenWindow:
 
     def test_token_window_modes_stride_and_batch_equivalence(self):
         x = torch.arange(100, dtype=torch.int64)
-        assert TokenWindow(16, mode="start")({"tokens": x})["tokens"].tolist() == list(range(0, 16))
-        assert TokenWindow(16, mode="center")({"tokens": x})["tokens"].tolist() == list(range(42, 58))
-        assert TokenWindow(16, mode="end")({"tokens": x})["tokens"].tolist() == list(range(84, 100))
+        assert TokenWindow(16, mode="start")({"tokens": x})["tokens"].tolist() == list(
+            range(0, 16)
+        )
+        assert TokenWindow(16, mode="center")({"tokens": x})["tokens"].tolist() == list(
+            range(42, 58)
+        )
+        assert TokenWindow(16, mode="end")({"tokens": x})["tokens"].tolist() == list(
+            range(84, 100)
+        )
 
         # Stride alignment
         op_stride = TokenWindow(16, mode="random", stride=8, source="tokens")
@@ -287,12 +354,16 @@ class TestTokenWindow:
         compiled = compile_pipeline(op, input_keys=["tokens", "loss_mask"])
         compiled_out = compiled.apply_batch(batch, p)
         for i in range(4):
-            single = op.apply_sample({"tokens": batch["tokens"][i], "loss_mask": batch["loss_mask"][i]}, p, i)
+            single = op.apply_sample(
+                {"tokens": batch["tokens"][i], "loss_mask": batch["loss_mask"][i]}, p, i
+            )
             assert torch.equal(batched["tokens"][i], single["tokens"])
             assert torch.equal(batched["loss_mask"][i], single["loss_mask"])
             assert torch.equal(batched["attention_mask"][i], single["attention_mask"])
             assert torch.equal(compiled_out["tokens"][i], single["tokens"])
-            assert torch.equal(compiled_out["attention_mask"][i], single["attention_mask"])
+            assert torch.equal(
+                compiled_out["attention_mask"][i], single["attention_mask"]
+            )
 
 
 # ---------------------------------------------------------------------------
@@ -304,19 +375,38 @@ class TestPackSequences:
     def test_pack_stream_multi_bin_and_no_cross_document_leaks(self):
         EOS = 2
         PAD = 0
-        packer = PackSequences(length=12, eos_token_id=EOS, pad_token_id=PAD, add_eos=True)
+        packer = PackSequences(
+            length=12, eos_token_id=EOS, pad_token_id=PAD, add_eos=True
+        )
         docs = [
             torch.tensor([10, 11, 12]),  # +EOS -> len 4
             torch.tensor([20, 21, 22, 23, 24]),  # +EOS -> len 6 (4+6=10 fits in bin 0)
-            torch.tensor([30, 31, 32]),  # +EOS -> len 4 (overflows bin 0 -> starts bin 1)
-            torch.tensor([40, 41, EOS]),  # already ends with EOS -> len 3 (4+3=7 in bin 1)
+            torch.tensor(
+                [30, 31, 32]
+            ),  # +EOS -> len 4 (overflows bin 0 -> starts bin 1)
+            torch.tensor(
+                [40, 41, EOS]
+            ),  # already ends with EOS -> len 3 (4+3=7 in bin 1)
         ]
         packed = packer.pack(docs)
         assert len(packed) == 2
 
         # Bin 0: doc 0 (len 4) + doc 1 (len 6) + 2 pads
         b0 = packed[0]
-        assert b0["tokens"].tolist() == [10, 11, 12, EOS, 20, 21, 22, 23, 24, EOS, PAD, PAD]
+        assert b0["tokens"].tolist() == [
+            10,
+            11,
+            12,
+            EOS,
+            20,
+            21,
+            22,
+            23,
+            24,
+            EOS,
+            PAD,
+            PAD,
+        ]
         assert b0["doc_ids"].tolist() == [0, 0, 0, 0, 1, 1, 1, 1, 1, 1, -1, -1]
         assert b0["position_ids"].tolist() == [0, 1, 2, 3, 0, 1, 2, 3, 4, 5, 0, 0]
         assert b0["cu_seqlens"].dtype == torch.int32
@@ -342,7 +432,20 @@ class TestPackSequences:
 
         # Bin 1: doc 2 (len 4) + doc 3 (len 3, no duplicate EOS) + 5 pads
         b1 = packed[1]
-        assert b1["tokens"].tolist() == [30, 31, 32, EOS, 40, 41, EOS, PAD, PAD, PAD, PAD, PAD]
+        assert b1["tokens"].tolist() == [
+            30,
+            31,
+            32,
+            EOS,
+            40,
+            41,
+            EOS,
+            PAD,
+            PAD,
+            PAD,
+            PAD,
+            PAD,
+        ]
         assert b1["doc_ids"].tolist() == [0, 0, 0, 0, 1, 1, 1, -1, -1, -1, -1, -1]
         assert b1["position_ids"].tolist() == [0, 1, 2, 3, 0, 1, 2, 0, 0, 0, 0, 0]
         assert b1["cu_seqlens"].tolist() == [0, 4, 7]
@@ -350,7 +453,9 @@ class TestPackSequences:
     def test_pack_drop_remainder_and_split_long_docs(self):
         EOS = 2
         docs = [torch.arange(10, 20), torch.arange(30, 35)]  # 10+1=11, 5+1=6
-        p_split = PackSequences(length=8, eos_token_id=EOS, split_long_docs=True, drop_remainder=False)
+        p_split = PackSequences(
+            length=8, eos_token_id=EOS, split_long_docs=True, drop_remainder=False
+        )
         bins = p_split.pack(docs)
         # Doc 0 splits into [10..17] (8) + [18,19,EOS] (3); doc 1 (6) starts new bin -> 3 bins
         assert len(bins) == 3
@@ -358,7 +463,9 @@ class TestPackSequences:
         assert bins[1]["cu_seqlens"].tolist() == [0, 3]
         assert bins[2]["cu_seqlens"].tolist() == [0, 6]
 
-        p_drop = PackSequences(length=8, eos_token_id=EOS, split_long_docs=True, drop_remainder=True)
+        p_drop = PackSequences(
+            length=8, eos_token_id=EOS, split_long_docs=True, drop_remainder=True
+        )
         bins_drop = p_drop.pack(docs)
         # Trailing unfinished bin ([30..34, EOS]) is dropped; earlier bins are kept.
         assert len(bins_drop) == 2
@@ -386,7 +493,9 @@ class TestTokenAndSpanMask:
         VOCAB = 5000
         # Large batch to verify statistical properties accurately.
         rng_np = np.random.default_rng(42)
-        raw = torch.from_numpy(rng_np.integers(10, VOCAB, size=(64, 512), dtype=np.int64))
+        raw = torch.from_numpy(
+            rng_np.integers(10, VOCAB, size=(64, 512), dtype=np.int64)
+        )
         raw[:, 0] = BOS
         raw[:, -10:] = PAD
         raw[:, 255] = EOS
@@ -432,7 +541,9 @@ class TestTokenAndSpanMask:
         n_sel = int(sel.sum().item())
         frac_mask = (masked[sel] == MASK).float().mean().item()
         frac_keep = (masked[sel] == raw[sel]).float().mean().item()
-        frac_rand = ((masked[sel] != MASK) & (masked[sel] != raw[sel])).float().mean().item()
+        frac_rand = (
+            ((masked[sel] != MASK) & (masked[sel] != raw[sel])).float().mean().item()
+        )
         assert n_sel > 3000
         assert abs(frac_mask - 0.80) < 0.025
         assert abs(frac_keep - 0.10) < 0.025
@@ -451,7 +562,9 @@ class TestTokenAndSpanMask:
         PAD = 0
         VOCAB = 4000
         rng_np = np.random.default_rng(77)
-        raw = torch.from_numpy(rng_np.integers(10, VOCAB, size=(64, 1024), dtype=np.int64))
+        raw = torch.from_numpy(
+            rng_np.integers(10, VOCAB, size=(64, 1024), dtype=np.int64)
+        )
         raw[:, -16:] = PAD
 
         op = SpanMask(

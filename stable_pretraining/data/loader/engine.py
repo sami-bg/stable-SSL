@@ -34,6 +34,68 @@ from loguru import logger as logging
 
 from stable_pretraining.data.sds import CacheStats, SourceStats
 from ..pipeline._fallbacks import active_fallbacks, warn_once
+
+
+def _with_video_clip_options(
+    dataset: Any, *, frames: int | None, stride: int | None
+) -> Any:
+    if frames is None and stride is None:
+        return dataset
+    from stable_datasets.core.schema import Video, VideoDecodeConfig
+
+    video_col = next(
+        (k for k, f in dataset.features.items() if isinstance(f, Video)), None
+    )
+    if video_col is None:
+        return dataset
+    ds = dataset
+    cur_cfg = ds._video_decode_config
+    if cur_cfg is not None:
+        upd: dict[str, int] = {}
+        if frames is not None:
+            upd["num_frames"] = int(frames)
+        if stride is not None:
+            upd["frame_stride"] = int(stride)
+        if upd:
+            ds = ds.set_video_decode(cur_cfg, **upd)
+    else:
+        num_frames = (
+            int(frames)
+            if frames is not None
+            else int(getattr(ds._backend, "window_length", 1))
+        )
+        frame_stride = (
+            int(stride)
+            if stride is not None
+            else int(getattr(ds._backend, "frame_skip", 0)) + 1
+        )
+        cfg = VideoDecodeConfig(
+            column=video_col,
+            num_frames=num_frames,
+            frame_stride=frame_stride,
+            layout="TCHW",
+            dtype="float32",
+            scale="zero_one",
+            output="torch",
+        )
+        if ds._indices is None:
+            ds = ds.set_video_decode(cfg)
+        else:
+            ds = ds._derive(_video_decode_config=cfg)
+    return ds
+
+
+def _merged_active_fallbacks() -> dict[str, str]:
+    merged = dict(active_fallbacks())
+    try:
+        from stable_datasets.core.fallbacks import active_fallbacks as _sds_active
+
+        merged = {**_sds_active(), **merged}
+    except ImportError:
+        pass
+    return merged
+
+
 from ..pipeline import Compose, MultiView, Op, PatchMask, RandomApply, RandomChoice
 from ..pipeline._custom_ops import custom_ops_reference
 from ..pipeline._paths import get_path
@@ -2621,6 +2683,8 @@ class PlanLoader:
         layout: Literal["NCHW", "NHWC"] | None = None,
         warn_fusion_breaks: bool = True,
         cpu_decode_fraction: float | Literal["auto"] = 0.0,
+        frames: int | None = None,
+        stride: int | None = None,
     ) -> PlanLoader:
         """Create a unified ``PlanLoader`` over any :class:`StableDataset` through its ``Storage``.
 
@@ -2650,6 +2714,7 @@ class PlanLoader:
         Plain callables in ``transforms`` that no translator lowers into a native op break fusion and emit one
         ``FusionBreakWarning`` per pipeline; pass ``warn_fusion_breaks=False`` to silence it.
         """
+        dataset = _with_video_clip_options(dataset, frames=frames, stride=stride)
         if check_cpu_decode_fraction(cpu_decode_fraction) != 0.0:
             raise ValueError(
                 f"cpu_decode_fraction={cpu_decode_fraction!r}: it splits the decoding of a codec store (ResizedImageStorage, TileStorage "
@@ -3651,7 +3716,7 @@ class PlanLoader:
             if self._dataset_spec is None
             else None,
             video=self.video_report(),
-            fallbacks=tuple(active_fallbacks().items()),
+            fallbacks=tuple(_merged_active_fallbacks().items()),
             tip=None,
             decode_split=None
             if self.decode_split is None
@@ -3937,3 +4002,8 @@ class PlanLoader:
             fused_views=self.fused_views,
             probe=probe,
         )
+
+
+from ._dataset_api import install_stable_dataset_loader
+
+install_stable_dataset_loader()

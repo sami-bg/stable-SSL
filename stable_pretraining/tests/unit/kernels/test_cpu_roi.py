@@ -1,5 +1,6 @@
 """transforms.kernels.views.cpu_roi (numba roi_align on uint8 channels-last frames) against torchvision.ops.roi_align on the float
-canvas, for whole frames and sub-regions, adaptive and fixed sampling ratios."""
+canvas, for whole frames and sub-regions, adaptive and fixed sampling ratios.
+"""
 
 import numpy as np
 import pytest

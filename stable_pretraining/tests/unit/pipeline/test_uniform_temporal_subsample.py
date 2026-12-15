@@ -558,25 +558,26 @@ def _external(module: str, **attrs):
     return obj
 
 
+def _lowered(fn):
+    (op,) = T.Compose(fn).ops
+    return op
+
+
 @pytest.mark.parametrize(
     "module",
     [
         "pytorchvideo.transforms.transforms",
         "pytorchvideo.transforms",
         "torchvision.transforms.v2._temporal",
+        "stable_pretraining.data.pipeline",
         "some_lab.video_aug",
     ],
 )
-def test_external_uniform_temporal_subsample_runs_untouched(module):
-    from stable_pretraining.data.pipeline.ops import _UnmarkedCallable
-
-    fn = _external(module, _num_samples=8, _temporal_dim=-3)
-    (op,) = T.Compose(fn).ops
-    assert isinstance(op, _UnmarkedCallable) and op.fn is fn
-    assert op.external.endswith("UniformTemporalSubsample")
-    with pytest.warns(T.FusionBreakWarning) as caught:
-        report = T.Compose(T.RandomResizedCrop(16), fn).explain()
-    assert len(caught) == 1 and report.partial_decode and report.has_fusion_breaks
-    with pytest.warns(T.FusionBreakWarning):
-        blocked = T.Compose(fn, T.RandomResizedCrop(16)).explain()
-    assert blocked.partial_decode is False
+def test_external_uniform_temporal_subsample_lowers_to_the_native_op(module):
+    op = _lowered(_external(module, _num_samples=8, _temporal_dim=-3))
+    assert isinstance(op, UniformTemporalSubsample)
+    assert (
+        op.num_frames == 8
+        and op.temporal_dim == 0
+        and op.translated_from.endswith("UniformTemporalSubsample")
+    )

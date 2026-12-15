@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+
+from stable_pretraining.data.loader import PlanLoader
 import warnings
 
 import numpy as np

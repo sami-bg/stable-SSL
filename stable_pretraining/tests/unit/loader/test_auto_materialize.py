@@ -1,5 +1,6 @@
 """Lazy datasets and loader-driven materialization: ``loader.materialize(mode)``, ``PlanLoader.from_dataset(ds, materialize=mode)``,
-``infer_storage`` and the one-line ``explain()`` tip. Everything runs offline on synthetic datasets."""
+``infer_storage`` and the one-line ``explain()`` tip. Everything runs offline on synthetic datasets.
+"""
 
 # ruff: noqa: E402  (the imports follow the importorskip checks)
 
@@ -239,7 +240,8 @@ def test_an_image_that_cannot_be_recoded_after_the_first_batch_still_falls_back_
     kw,
 ):
     """Lance reads the examples through the Arrow C Data interface and reports a Python exception raised there as its
-    own ``OSError``, so a refusal after the first record batch must not escape the build."""
+    own ``OSError``, so a refusal after the first record batch must not escape the build.
+    """
     LateMixedPictures.calls.clear()
     ds = LateMixedPictures(split="train", **kw)
     assert type(ds.storage) is RowStorage and len(ds) == 1100
@@ -401,16 +403,16 @@ def test_video_inference_follows_the_pipeline(
     kw, transforms, kwargs, codec, short_edge
 ):
     storage = infer_storage(video_plan(kw, transforms, **kwargs))
-    assert storage == VideoStorage(codec=codec, short_edge=short_edge)
+    assert storage == VideoStorage(codec=codec, short_edge_px=short_edge)
 
 
 def test_video_overrides_and_replacement(kw):
     plan = video_plan(kw, T.Compose(T.Resize(128)))
-    assert infer_storage(plan, fps=7.5, short_edge=256, crf=23) == VideoStorage(
-        codec="h264", fps=7.5, short_edge=256, crf=23
+    assert infer_storage(plan, fps=7.5, short_edge_px=256, crf=23) == VideoStorage(
+        codec="h264", fps=7.5, short_edge_px=256, crf=23
     )
     assert infer_storage(plan, codec="jpeg") == VideoStorage(
-        codec="jpeg", short_edge=128
+        codec="jpeg", short_edge_px=128
     )
     assert auto.recommend(
         plan, storage=VideoStorage(codec="jpeg", fps=5)
@@ -925,7 +927,7 @@ def test_video_is_written_in_the_codec_the_pipeline_needs(kw, real_videos):
     )
     new = loader.materialize("separate", fps=10)
     store = VideoStorage.from_features(new._plan.dataset.features)
-    assert store.codec == "h264" and store.short_edge == 48 and store.fps == 10
+    assert store.codec == "h264" and store.short_edge_px == 48 and store.fps == 10
     assert not ds.is_built and len(stores(kw)) == 1
     clip = next(iter(new))["video"]
     assert clip.shape[:3] == (2, 4, 3)
@@ -937,7 +939,7 @@ def test_video_is_written_in_the_codec_the_pipeline_needs(kw, real_videos):
             T.Resize(48), T.PatchMask(16, tubelet_size=2, keep_ratio=0.5)
         ),
     )
-    assert infer_storage(sparse) == VideoStorage(codec="jpeg", short_edge=48)
+    assert infer_storage(sparse) == VideoStorage(codec="jpeg", short_edge_px=48)
     free = real_videos(split="train", **kw).loader(
         2, frames=4, stride=2, transforms=T.Compose(T.Resize(48))
     )
@@ -950,7 +952,9 @@ def test_video_is_written_in_the_codec_the_pipeline_needs(kw, real_videos):
 def test_a_video_store_that_cannot_serve_the_pipeline_says_how_to_rebuild_it(
     kw, real_videos
 ):
-    ds = real_videos(split="train", storage=VideoStorage(fps=10, short_edge=48), **kw)
+    ds = real_videos(
+        split="train", storage=VideoStorage(fps=10, short_edge_px=48), **kw
+    )
     dense = PlanLoader.from_dataset(ds, 2, frames=4, transforms=T.Compose(T.Resize(48)))
     assert dense.materialize("separate") is dense, (
         "a dense H.264 store already serves a dense pipeline"

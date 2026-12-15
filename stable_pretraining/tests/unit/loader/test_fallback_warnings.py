@@ -1,6 +1,7 @@
 """``PerformanceWarning``: every fallback warns once per reason with a fix and shows up in ``explain()``, and the
 ``os.pread`` thread pool works on a node with no compiler. What has no slower equivalent (the ``jpeg_restart`` C helper,
-PyAV) raises with what to install."""
+PyAV) raises with what to install.
+"""
 
 from __future__ import annotations
 
@@ -16,8 +17,13 @@ import pytest
 import torch
 from PIL import Image
 
-import stable_datasets
-from stable_datasets import PerformanceWarning, load_dataset
+from stable_datasets import load_dataset
+from stable_pretraining.data.pipeline._fallbacks import (
+    PerformanceWarning,
+    active_fallbacks,
+    reset_fallbacks,
+    warn_once,
+)
 from stable_datasets.codecs import (
     ImagePrep,
     image_prep_stats,
@@ -28,7 +34,6 @@ from stable_datasets.codecs import (
 from stable_datasets.codecs import volume as volume_codec
 from stable_datasets.core import _native
 from stable_datasets.core._native import HelperUnavailableError
-from stable_datasets.core.fallbacks import active_fallbacks, reset_fallbacks, warn_once
 from stable_pretraining.data.loader import EpochSampler, PlanLoader, Planner
 from stable_datasets.storage.sources import LocalSource, preads
 from stable_pretraining.tests.support.quarantine_jpeg_fixtures import (
@@ -39,12 +44,56 @@ from stable_pretraining.tests.support.quarantine_jpeg_fixtures import (
     rotated,
 )
 from stable_pretraining.data.pipeline import Compose, Normalize, RandomCrop
+from stable_pretraining.data.pipeline import CompileFallbackWarning
 from stable_pretraining.data.pipeline.kernels import registry, trailing
 from stable_pretraining.data.pipeline.kernels.views import runners
 
 
+def _perf_warning_types() -> tuple[type[Warning], ...]:
+    types: list[type[Warning]] = [PerformanceWarning]
+    try:
+        from stable_datasets.core.fallbacks import PerformanceWarning as _sds_perf
+
+        if _sds_perf is not PerformanceWarning:
+            types.append(_sds_perf)
+    except ImportError:
+        pass
+    return tuple(types)
+
+
 def messages(rec):
-    return [str(w.message) for w in rec if issubclass(w.category, PerformanceWarning)]
+    cats = _perf_warning_types()
+    return [str(w.message) for w in rec if any(issubclass(w.category, c) for c in cats)]
+
+
+def _all_active_fallbacks() -> dict[str, str]:
+    merged = dict(active_fallbacks())
+    try:
+        from stable_datasets.core.fallbacks import active_fallbacks as _sds_active
+
+        merged = {**_sds_active(), **merged}
+    except ImportError:
+        pass
+    return merged
+
+
+@pytest.fixture(autouse=True)
+def _reset_fallback_tracking():
+    reset_fallbacks()
+    try:
+        from stable_datasets.core.fallbacks import reset_fallbacks as _sds_reset
+
+        _sds_reset()
+    except ImportError:
+        pass
+    yield
+    reset_fallbacks()
+    try:
+        from stable_datasets.core.fallbacks import reset_fallbacks as _sds_reset
+
+        _sds_reset()
+    except ImportError:
+        pass
 
 
 @pytest.fixture
@@ -86,7 +135,7 @@ def test_warn_once_fires_once_per_key_with_the_fix():
         assert warn_once("k2", "other thing is slow") is True
     text = messages(rec)
     assert len(text) == 2
-    assert text[0] == "stable_datasets: thing is slow; pip install fast-thing"
+    assert text[0] == "stable_pretraining: thing is slow; pip install fast-thing"
     assert "other thing is slow" in text[1] and ";" not in text[1]
 
 
@@ -160,7 +209,7 @@ def test_pread_fallback_matches_the_c_helper_byte_for_byte(blobs, no_compiler):
         assert not active_fallbacks()
     no_compiler()
     src = LocalSource(files, threads=4)
-    with pytest.warns(PerformanceWarning, match="os.pread thread pool") as rec:
+    with pytest.warns(_perf_warning_types(), match="os.pread thread pool") as rec:
         buf, at = src.read_ranges(fid, offset, size)
     assert src._preads.lib is None
     np.testing.assert_array_equal(gather(buf, at, size), want)
@@ -176,19 +225,19 @@ def test_pread_fallback_matches_the_c_helper_byte_for_byte(blobs, no_compiler):
             extra.read_ranges([0], [0], [10])
             extra.close()
     assert not messages(again), "warns once per process, not per source"
-    assert list(active_fallbacks()) == ["native:pread_many"]
+    assert list(_all_active_fallbacks()) == ["native:pread_many"]
 
 
 def test_cpu_canvas_decode_falls_back_to_numpy_with_a_warning(no_compiler):
     no_compiler()
     canvas = np.zeros((8, 8, 3), np.uint8)
     one = np.zeros(1, np.int64)
-    with pytest.warns(PerformanceWarning, match="about 20x slower") as rec:
+    with pytest.warns(_perf_warning_types(), match="about 20x slower") as rec:
         assert not jpeg_restart.decode_mcus(
             np.zeros(4, np.uint8), np.zeros(4, np.uint8), one, one, one, canvas, 24, 3
         )
     assert "install a C compiler" in messages(rec)[0]
-    assert "native:jpeg_restart:decode" in active_fallbacks()
+    assert "native:jpeg_restart:decode" in _all_active_fallbacks()
     assert not canvas.any()
 
 
@@ -331,6 +380,8 @@ def test_without_the_c_helper_encode_recode_and_image_prep_raise_with_the_instal
 def test_without_the_helper_a_restart_coded_frame_still_passes_and_anything_else_raises(
     no_compiler,
 ):
+    if not c_helpers_built():
+        pytest.skip("needs the jpeg_restart C helper to build restart-coded fixtures")
     coded, plain, odd = (
         restart_coded(1),
         baseline(2),
@@ -369,7 +420,7 @@ def test_a_missing_helper_stops_materialize_instead_of_dropping_every_image(
     canonical = load_dataset(Scrape, split="train", **kw).download()
     no_compiler()
     with pytest.raises(HelperUnavailableError, match="install a C compiler"):
-        canonical.materialize(tmp_path / "q", max_side=16, on_error=on_error)
+        canonical.materialize(path=tmp_path / "q", max_side=16, on_error=on_error)
 
 
 # ---- GPU / codec accelerator fallbacks ----------------------------------------------------------------------------
@@ -386,7 +437,7 @@ def test_unavailable_fast_entry_warns_once_with_the_reason():
         available=lambda: False,
     )
     try:
-        with pytest.warns(PerformanceWarning, match=r"test\.gpu_decode") as rec:
+        with pytest.warns(_perf_warning_types(), match=r"test\.gpu_decode") as rec:
             sel = registry.select_fast("decode", "test-codec", "sig", "cuda")
         assert not sel.matched and "unavailable" in sel.fallback_reason
         assert len(messages(rec)) == 1
@@ -424,7 +475,7 @@ def test_missing_triton_warns_once_for_cuda_view_tensors(monkeypatch):
     with warnings.catch_warnings():
         warnings.simplefilter("error", PerformanceWarning)
         assert runners._triton_on(on_cpu) is False
-    with pytest.warns(PerformanceWarning, match="Triton is not installed") as rec:
+    with pytest.warns(_perf_warning_types(), match="Triton is not installed") as rec:
         assert runners._triton_on(on_gpu) is False
         assert runners._triton_on(on_gpu) is False
     assert len(messages(rec)) == 1 and "pip install triton" in messages(rec)[0]
@@ -471,10 +522,7 @@ def test_compile_and_c_helper_fallbacks_are_deduplicated_performance_warnings():
             trailing._warn_fallback(
                 f"compile_custom_ops: torch compile of '{name}' failed (boom); running it eagerly"
             )
-    assert [
-        issubclass(w.category, stable_pretraining.data.pipeline.CompileFallbackWarning)
-        for w in rec
-    ] == [True, True]
+    assert [issubclass(w.category, CompileFallbackWarning) for w in rec] == [True, True]
     with warnings.catch_warnings(record=True) as rec:
         warnings.simplefilter("always")
         _native.fallback("what runs slower", OSError("boom"))

@@ -1,7 +1,8 @@
 """``pin_ahead`` (threaded page-locking of a CUDA loader's batches) with the batches the other GPU paths hand over:
 the volume chunk-bytes batch (``codec_stage="bytes"``: ``empty_bytes`` shared or pinned staging), the Restart-JPEG
 clip batch (``JpegClipBatch`` of a ``CanvasPlan``) and the H.264 clip batch (``H264Batch``), each plain and packed
-into one shared buffer. Pinning is replaced by a recording stand-in, so this runs on a machine without CUDA."""
+into one shared buffer. Pinning is replaced by a recording stand-in, so this runs on a machine without CUDA.
+"""
 
 from __future__ import annotations
 

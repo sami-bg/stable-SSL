@@ -22,7 +22,6 @@ from stable_pretraining.data.loader.stages import map_tensors
 from stable_pretraining.tests.unit.loader.test_cuda_stages import (
     _image_ds,
     _jpeg_planner_with,
-    fake_cuda,
 )  # noqa: F401
 from stable_pretraining.data.pipeline.kernels.views import (
     PackedViews,
@@ -368,7 +367,8 @@ def test_every_img2d_site2_entry_reaches_the_cuda_launch_with_packed_arrays(
     fake_triton,
 ):
     """The GPU-only equivalence test fails with a ``TypeError`` if any entry calls the launch with a stale signature;
-    this runs the same entries on CPU tensors with recording kernels so CPU CI catches that."""
+    this runs the same entries on CPU tensors with recording kernels so CPU CI catches that.
+    """
     from stable_pretraining.data.pipeline import compile_pipeline
 
     calls, _ = fake_triton

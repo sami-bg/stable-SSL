@@ -1,5 +1,6 @@
 """The ``ts1d`` view-stage kernel on a device: its parameters reach it in one copy, a masked window crosses to it as the kept
-patches only, and on CUDA the stream is never synchronised."""
+patches only, and on CUDA the stream is never synchronised.
+"""
 
 from __future__ import annotations
 

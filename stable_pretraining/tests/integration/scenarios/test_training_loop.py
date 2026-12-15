@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+
 import torch
 
 from stable_pretraining.tests.integration.scenarios import _support as S

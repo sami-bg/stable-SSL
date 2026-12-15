@@ -1,12 +1,15 @@
 """``PatchMask`` has two fast paths. With ``target == source`` it overwrites the source with the kept tokens and decodes
 only those patches from disk (and says so once per loader). With a separate ``target`` the source survives whole: the
 item is decoded in full, once, through the usual fast decode and fused views, and the kept patches are gathered from the
-result in memory. Everything runs offline on synthetic data on the CPU (CUDA through ``fake_cuda``)."""
+result in memory. Everything runs offline on synthetic data on the CPU (CUDA through ``fake_cuda``).
+"""
 
 # ruff: noqa: E402  (the imports follow the importorskip checks)
 
 from __future__ import annotations
 
+
+from stable_pretraining.data.loader import PlanLoader
 import numpy as np
 import pytest
 

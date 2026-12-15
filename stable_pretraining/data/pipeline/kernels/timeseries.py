@@ -625,7 +625,10 @@ def gather_kept(x, ops, params, *, pin=False):
     if t % ps:
         raise ValueError(f"Window length {t} not divisible by patch_size {ps}")
     patch_idx = torch.as_tensor(pm_p["patch_idx"], dtype=torch.long)
-    kept = torch.empty((b, patch_idx.shape[1] * ps, c), dtype=x.dtype, pin_memory=pin)
+    use_pin = pin and torch.cuda.is_available()
+    kept = torch.empty(
+        (b, patch_idx.shape[1] * ps, c), dtype=x.dtype, pin_memory=use_pin
+    )
     if not pin and torch.utils.data.get_worker_info() is not None:
         kept.share_memory_()
     mean = rstd = None

@@ -1,10 +1,13 @@
 """``DatasetMixer``: Hydra-friendly validation, the three batching modes, per-source pipelines, heterogeneous sources,
-exact (elastic) resume and ``explain()``."""
+exact (elastic) resume and ``explain()``.
+"""
 
 # ruff: noqa: E402  (the imports follow the importorskip checks)
 
 from __future__ import annotations
 
+
+from stable_pretraining.data.loader import PlanLoader
 import itertools
 import json
 import pickle
@@ -28,7 +31,6 @@ from stable_pretraining.tests.unit.loader._mixer_support import (
 )
 from stable_pretraining.tests.unit.loader.test_cuda_stages import (
     _jpeg_planner,
-    fake_cuda,
 )  # noqa: F401
 from stable_pretraining.data.pipeline import MultiView
 
@@ -490,7 +492,7 @@ def test_children_keep_their_cuda_pipelines_and_the_mix_stays_on_the_device(
     got = list(loader)
     assert len(got) == 4 and all(b["image"].shape == (8, 3, 16, 16) for b in got)
     direct = [
-        PlanLoader.from_dataset(ds, 
+        PlanLoader.from_dataset(ds,
             4, shuffle=True, seed=_child_seed(seed, n), rank=0, world_size=1, drop_last=True,
             transforms=view_tf(), device="cuda", **kw,
         )

@@ -153,8 +153,20 @@ def coerce_op(op: Any) -> Node:
         return Compose(op)
     if callable(op):
         from .ops import _UnmarkedCallable
+        from .translate import translate_callable
 
-        return _UnmarkedCallable(op, external=_external_origin(op))
+        res = translate_callable(op)
+        if res.node is None:
+            return _UnmarkedCallable(
+                op,
+                external=res.origin if res.matched else None,
+                untranslated_reason=res.reason,
+            )
+        node = res.node
+        if not isinstance(node, Node):
+            node = _UnmarkedCallable(node)
+        object.__setattr__(node, "translated_from", res.origin)
+        return node
     raise TypeError(f"Expected an Op, combinator, or callable, got {type(op).__name__}")
 
 

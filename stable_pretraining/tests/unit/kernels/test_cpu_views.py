@@ -1,5 +1,6 @@
 """The numba CPU view-stage kernels (``transforms.kernels.views.cpu``) against the torch ``roi_align`` path they replace: same drawn
-parameters, outputs within the registry's ``1/255`` view tolerance; fast-path selection and fallbacks; determinism."""
+parameters, outputs within the registry's ``1/255`` view tolerance; fast-path selection and fallbacks; determinism.
+"""
 
 from __future__ import annotations
 
@@ -160,7 +161,8 @@ def test_a_kernel_loaded_from_the_numba_cache_gives_the_bits_of_the_one_that_com
     tmp_path,
 ):
     """A worker that loads a kernel from the on-disk cache and the process that compiled it run one machine code: the
-    batches must not depend on the worker count."""
+    batches must not depend on the worker count.
+    """
     import os
     import subprocess
     import sys

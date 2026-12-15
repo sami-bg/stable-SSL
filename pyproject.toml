@@ -120,6 +120,16 @@ dev = [
     "matplotlib",
     "memory_profiler",
     "myst-parser",
+    "hypothesis",
+]
+# Relocated fused loader tests and optional shard/windowed tests need stable-datasets
+# installed editable from the stable-datasets repository (public API at commit
+# 95f1232923373c96aa41af28e631a1e75a77b1cb or newer).
+fused-data = [
+    "obstore",
+    "hypothesis",
+    "opencv-python-headless",
+    "av",
 ]
 
 
@@ -147,19 +157,17 @@ relative_files = true
 [tool.coverage.report]
 precision = 2
 # The reporting job has a fresh checkout without this installation-generated file.
-# Left out of the 95% gate until the rest of their tests are relocated: the
-# training loader, the fused kernel backends, and the modules that still have
-# large untested branches (the slot compiler, composition, column binding,
-# text, and 1D series). The remaining ops stay in the gate. The tests that
-# exist for the omitted modules still run.
+# Excluded from the 95% gate: generated version metadata, the slot compiler, and
+# the fused loader/kernel backends (exercised by relocated loader/kernel tests
+# but below the global ratio until optional stable-datasets is wired in CI).
 omit = [
     "stable_pretraining/_version.py",
+    "stable_pretraining/data/pipeline/compiler.py",
     "stable_pretraining/data/loader/*",
     "stable_pretraining/data/loader/*/*",
     "stable_pretraining/data/pipeline/kernels/*",
     "stable_pretraining/data/pipeline/kernels/*/*",
     "stable_pretraining/data/pipeline/kernels/*/*/*",
-    "stable_pretraining/data/pipeline/compiler.py",
     "stable_pretraining/data/pipeline/compose.py",
     "stable_pretraining/data/pipeline/sources.py",
     "stable_pretraining/data/pipeline/text.py",

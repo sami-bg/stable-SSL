@@ -2,15 +2,23 @@
 
 from __future__ import annotations
 
+
+from stable_pretraining.data.loader import PlanLoader
 import numpy as np
 import torch
 
 import stable_pretraining.data.pipeline as T
-from stable_pretraining.tests.unit.loader.test_cuda_stages import _image_ds, cuda_runtime, fake_cuda  # noqa: F401
+from stable_pretraining.tests.unit.loader.test_cuda_stages import (
+    _image_ds,
+)  # noqa: F401
 
 
 def _load(ds, tf, **kw):
-    return list(PlanLoader.from_dataset(ds, 4, transforms=tf, shuffle=True, seed=7, warn_fusion_breaks=False, **kw))
+    return list(
+        PlanLoader.from_dataset(
+            ds, 4, transforms=tf, shuffle=True, seed=7, warn_fusion_breaks=False, **kw
+        )
+    )
 
 
 def _close(a, b, *, atol, frac=0.0):
@@ -30,7 +38,10 @@ def test_to_image_after_the_crop_stays_fused(tmp_path):
 
 def test_to_image_after_the_crop_stays_fused_for_sparse_patches(tmp_path):
     tf = T.Compose(
-        T.RandomResizedCrop(24), T.ToImage(), T.Normalize(), T.PatchMask(8, keep_ratio=0.5, mask_target="keep_idx")
+        T.RandomResizedCrop(24),
+        T.ToImage(),
+        T.Normalize(),
+        T.PatchMask(8, keep_ratio=0.5, mask_target="keep_idx"),
     )
     assert "view=view_patches" in str(tf.explain())
     ds = _image_ds(tmp_path, n=12)
@@ -44,31 +55,59 @@ def test_to_image_after_the_crop_stays_fused_for_sparse_patches(tmp_path):
 def test_to_image_after_the_crop_matches_the_reference_on_cuda(tmp_path, cuda_runtime):  # noqa: F811
     tf = T.Compose(T.RandomResizedCrop(24), T.ToImage(), T.Normalize())
     ds = _image_ds(tmp_path, n=12)
-    staged, ref = _load(ds, tf, device="cuda", workers=0, pin_memory=False), _load(ds, tf, reference=True)
+    staged, ref = (
+        _load(ds, tf, device="cuda", workers=0, pin_memory=False),
+        _load(ds, tf, reference=True),
+    )
     assert len(staged) == len(ref) == 3
     for a, b in zip(staged, ref):
-        _close(a["image"].cpu(), b["image"], atol=2e-4, frac=0.0 if cuda_runtime == "fake" else 0.001)
+        _close(
+            a["image"].cpu(),
+            b["image"],
+            atol=2e-4,
+            frac=0.0 if cuda_runtime == "fake" else 0.001,
+        )
 
 
-def test_to_image_after_the_crop_matches_the_reference_for_sparse_patches_on_cuda(tmp_path, cuda_runtime):  # noqa: F811
+def test_to_image_after_the_crop_matches_the_reference_for_sparse_patches_on_cuda(
+    tmp_path, cuda_runtime
+):  # noqa: F811
     tf = T.Compose(
-        T.RandomResizedCrop(24), T.ToImage(), T.Normalize(), T.PatchMask(8, keep_ratio=0.5, mask_target="keep_idx")
+        T.RandomResizedCrop(24),
+        T.ToImage(),
+        T.Normalize(),
+        T.PatchMask(8, keep_ratio=0.5, mask_target="keep_idx"),
     )
     ds = _image_ds(tmp_path, n=12)
-    staged, ref = _load(ds, tf, device="cuda", workers=0, pin_memory=False), _load(ds, tf, reference=True)
+    staged, ref = (
+        _load(ds, tf, device="cuda", workers=0, pin_memory=False),
+        _load(ds, tf, reference=True),
+    )
     assert len(staged) == len(ref) == 3
     for a, b in zip(staged, ref):
         assert torch.equal(a["keep_idx"].cpu(), b["keep_idx"])
-        _close(a["image"].cpu(), b["image"], atol=2e-4, frac=0.0 if cuda_runtime == "fake" else 0.001)
+        _close(
+            a["image"].cpu(),
+            b["image"],
+            atol=2e-4,
+            frac=0.0 if cuda_runtime == "fake" else 0.001,
+        )
 
 
 def test_to_image_with_flip_and_color_jitter_still_plans_one_fused_view():
     tf = T.Compose(
-        T.RandomResizedCrop(24), T.ToImage(), T.Flip(), T.ToImage(), T.ColorJitter(0.2, 0.2, 0.2), T.Normalize()
+        T.RandomResizedCrop(24),
+        T.ToImage(),
+        T.Flip(),
+        T.ToImage(),
+        T.ColorJitter(0.2, 0.2, 0.2),
+        T.Normalize(),
     )
     assert "trailing" not in str(tf.explain())
 
 
 def test_an_op_after_to_image_still_trails_the_fused_view():
-    tf = T.Compose(T.RandomResizedCrop(24), T.ToImage(), T.RandomRotation(10), T.Normalize())
+    tf = T.Compose(
+        T.RandomResizedCrop(24), T.ToImage(), T.RandomRotation(10), T.Normalize()
+    )
     assert "view=view_frames + trailing" in str(tf.explain())
