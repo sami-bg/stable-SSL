@@ -143,8 +143,12 @@ convention = "google"
 [tool.ruff.lint.per-file-ignores]
 # Ported fusion and loader modules keep the summaries they were written with.
 "stable_pretraining/data/pipeline/**/*.py" = ["D205"]
-"stable_pretraining/data/loader/**/*.py" = ["D205"]
+"stable_pretraining/data/loader/**/*.py" = ["D205", "E402"]
 "stable_pretraining/tests/unit/pipeline/**/*.py" = ["D205"]
+# Relocated loader/integration tests use importorskip-guarded mid-file imports.
+"stable_pretraining/tests/**/*.py" = ["E402", "D101", "F811", "E731", "D205", "D415"]
+# Ported benchmarks from stable-datasets (not in the 95% coverage gate).
+"benchmarks/**" = ["D205", "D101", "E731", "F811", "E402", "D415"]
 
 [tool.ruff.format]
 docstring-code-format = true

@@ -39,6 +39,8 @@ jobs:
       - name: Install 'stable_pretraining' package
         run: |
           python -m pip install --user -e .[dev,trackio,swanlab]
+      - name: Install stable-datasets (fused loader tests)
+        run: bash scripts/install-stable-datasets-ci.sh
       - name: Run Unit Tests (shard ${{ matrix.shard }}/4)
         env:
           COVERAGE_FILE: .coverage.${{ matrix.shard }}
@@ -64,6 +66,8 @@ jobs:
           python-version: "3.11"
       - name: Install JAX test dependencies
         run: python -m pip install -e ".[dev,jax]"
+      - name: Install stable-datasets (fused loader tests)
+        run: bash scripts/install-stable-datasets-ci.sh
       - name: Run JAX unit tests
         env:
           JAX_PLATFORMS: cpu
@@ -141,6 +145,8 @@ jobs:
       - name: Install 'stable_pretraining' package
         run: |
           python -m pip install --user -e .[dev,trackio,swanlab]
+      - name: Install stable-datasets (fused loader tests)
+        run: bash scripts/install-stable-datasets-ci.sh
       - name: Run Integration Tests
         run: pytest stable_pretraining/ -m integration --verbose
 
@@ -163,5 +169,7 @@ jobs:
       - name: Install 'stable_pretraining' package
         run: |
           python -m pip install --user -e .[dev,trackio,swanlab]
+      - name: Install stable-datasets (fused loader tests)
+        run: bash scripts/install-stable-datasets-ci.sh
       - name: Run Regression Tests
         run: pytest stable_pretraining/tests/ -m regression --verbose
