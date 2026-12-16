@@ -1090,7 +1090,8 @@ def _video_same(got, ref, atol):
     assert len(got) == len(ref) >= 1
     for a, b in zip(got, ref):
         assert a["video"].shape == b["video"].shape
-        assert (a["video"].float() - b["video"].float()).abs().max() <= atol
+        va, vb = a["video"].float().cpu(), b["video"].float().cpu()
+        assert (va - vb).abs().max() <= atol
 
 
 @needs_ffmpeg
