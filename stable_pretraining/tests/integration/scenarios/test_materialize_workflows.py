@@ -131,7 +131,7 @@ def _warnings(fn):
 def test_materialize_resized_store_trains_and_resumes_through_plan_loader_with_workers(
     kw, make_loader
 ):
-    ds = Pictures(split="train", **kw).materialize(None, {"max_side": 32})
+    ds = Pictures(split="train", **kw).materialize({"max_side": 32})
     assert (
         ds.features["image"].encode_format == "JPEG"
         and len(ds) == N
@@ -198,20 +198,18 @@ def test_materialize_resized_store_trains_and_resumes_through_plan_loader_with_w
 
 def test_resized_storage_and_materialize_make_the_same_store(kw, tmp_path):
     canonical = Pictures(split="train", **kw)
-    via_storage = canonical.materialize(None, storage=ResizedImageStorage(max_side=32))
-    via_options = canonical.materialize(None, {"image": {"max_side": 32}})
+    via_storage = canonical.materialize(storage=ResizedImageStorage(max_side=32))
+    via_options = canonical.materialize({"image": {"max_side": 32}})
     assert via_storage._cache_dir == via_options._cache_dir
     assert via_storage.column("image") == via_options.column("image")
     with pytest.raises(TypeError, match="not several"):
-        canonical.materialize(
-            None, {"max_side": 8}, storage=ResizedImageStorage(max_side=20)
-        )
+        canonical.materialize({"max_side": 8}, storage=ResizedImageStorage(max_side=20))
 
 
 def test_all_splits_materialize_into_one_store_each_and_load_into_loaders(
     kw, tmp_path, make_loader
 ):
-    both = Pictures(**kw).materialize(tmp_path / "both", {"max_side": 24})
+    both = Pictures(**kw).materialize({"max_side": 24}, path=tmp_path / "both")
     assert set(both) == {"train", "test"}
     for name, rows in (("train", N), ("test", 6)):
         loader = make_loader(
@@ -224,7 +222,7 @@ def test_second_materialize_is_a_cache_hit_and_leaves_the_store_untouched(
     kw, tmp_path, make_loader
 ):
     target = tmp_path / "store"
-    first = Pictures(split="train", **kw).materialize(target, {"max_side": 32})
+    first = Pictures(split="train", **kw).materialize({"max_side": 32}, path=target)
     assert Pictures.calls.count("iterate") == 1
     doc = target / "materialize.json"
     stamp = doc.stat().st_mtime_ns
@@ -237,7 +235,7 @@ def test_second_materialize_is_a_cache_hit_and_leaves_the_store_untouched(
     data_stamp = [p.stat().st_mtime_ns for p in data]
 
     Pictures.calls.clear()
-    again = Pictures(split="train", **kw).materialize(target, {"max_side": 32})
+    again = Pictures(split="train", **kw).materialize({"max_side": 32}, path=target)
     assert Pictures.calls == [], (
         "a matching store is reused without touching the builder"
     )
@@ -245,7 +243,7 @@ def test_second_materialize_is_a_cache_hit_and_leaves_the_store_untouched(
 
     canonical = load_dataset(Pictures, split="train", **kw)
     Pictures.calls.clear()
-    via_method = canonical.materialize(target, max_side=32)
+    via_method = canonical.materialize(max_side=32, path=target)
     assert (
         Pictures.calls == []
         and via_method._cache_dir == target
@@ -263,11 +261,11 @@ def test_chained_materialize_warns_never_upscales_and_records_provenance(
     kw, make_loader
 ):
     canonical = load_dataset(Pictures, split="train", **kw)
-    first, messages = _warnings(lambda: canonical.materialize(None, max_side=32))
+    first, messages = _warnings(lambda: canonical.materialize(max_side=32))
     assert messages == [], "a clean materialize is silent"
-    _, messages = _warnings(lambda: first.materialize(None, restart_interval=2))
+    _, messages = _warnings(lambda: first.materialize(restart_interval=2))
     assert not any("already" in m for m in messages), messages
-    bigger, messages = _warnings(lambda: first.materialize(None, max_side=64))
+    bigger, messages = _warnings(lambda: first.materialize(max_side=64))
     assert (
         len(messages) == 1
         and "longest side of 64px" in messages[0]
@@ -278,11 +276,9 @@ def test_chained_materialize_warns_never_upscales_and_records_provenance(
         _full_images(bigger, make_loader), _full_images(first, make_loader)
     )
 
-    second, messages = _warnings(
-        lambda: first.materialize(None, max_side=16, quality=70)
-    )
+    second, messages = _warnings(lambda: first.materialize(max_side=16, quality=70))
     assert any("JPEG" in m and "already" in m for m in messages), messages
-    third, _ = _warnings(lambda: second.materialize(None, max_side=8))
+    third, _ = _warnings(lambda: second.materialize(max_side=8))
     doc = json.loads((third._cache_dir / "materialize.json").read_text())
     assert [c["image"]["max_side"] for c in doc["chain"]] == [32, 16] and doc["spec"][
         "image"
@@ -296,21 +292,21 @@ def test_mismatch_raises_overwrite_replaces_what_the_loader_reads_and_foreign_di
     kw, tmp_path, make_loader
 ):
     target = tmp_path / "store"
-    old = Pictures(split="train", **kw).materialize(target, {"max_side": 32})
+    old = Pictures(split="train", **kw).materialize({"max_side": 32}, path=target)
     assert tuple(_full_images(old, make_loader).shape[1:]) == (3, 24, 32)
 
     with pytest.raises(
         ValueError, match="different materialized store.*overwrite=True"
     ):
-        Pictures(split="train", **kw).materialize(target, {"max_side": 16})
+        Pictures(split="train", **kw).materialize({"max_side": 16}, path=target)
     with pytest.raises(ValueError, match="different materialized store"):
-        Pictures(split="test", **kw).materialize(target, {"max_side": 32})
+        Pictures(split="test", **kw).materialize({"max_side": 32}, path=target)
     assert tuple(_full_images(old, make_loader).shape[1:]) == (3, 24, 32), (
         "a refused overwrite changes nothing"
     )
 
     new = Pictures(split="train", **kw).materialize(
-        target, {"max_side": 16}, overwrite=True
+        {"max_side": 16}, path=target, overwrite=True
     )
     assert tuple(_full_images(new, make_loader).shape[1:]) == (3, 12, 16)
     assert (
@@ -321,7 +317,7 @@ def test_mismatch_raises_overwrite_replaces_what_the_loader_reads_and_foreign_di
     precious.mkdir()
     (precious / "notes.txt").write_text("keep")
     with pytest.raises(ValueError, match="not a materialized store"):
-        Pictures(split="train", **kw).materialize(precious, {"max_side": 16})
+        Pictures(split="train", **kw).materialize({"max_side": 16}, path=precious)
     assert (precious / "notes.txt").read_text() == "keep"
 
 
@@ -338,14 +334,14 @@ def test_an_interrupted_write_leaves_nothing_behind_and_the_retry_trains(
 
     monkeypatch.setattr(Pictures, "_iter_examples", broken)
     with pytest.raises(KeyboardInterrupt):
-        Pictures(split="train", **kw).materialize(target, {"max_side": 16})
+        Pictures(split="train", **kw).materialize({"max_side": 16}, path=target)
     assert not target.exists() and not (tmp_path / "store.tmp").exists()
     assert not (tmp_path / "store.tmp.lock").exists()
     monkeypatch.undo()
 
     (tmp_path / "store.tmp").mkdir()
     (tmp_path / "store.tmp" / "garbage").write_text("half written")
-    ds = Pictures(split="train", **kw).materialize(target, {"max_side": 16})
+    ds = Pictures(split="train", **kw).materialize({"max_side": 16}, path=target)
     assert len(ds) == N and not (tmp_path / "store.tmp").exists()
     loader = make_loader(ds, 4, transforms=_tf(), shuffle=True, seed=2, workers=0)
     assert sorted(S.batch_ids(S.drain(loader), "sample_idx")) == list(range(N))
@@ -355,7 +351,7 @@ def test_a_failed_overwrite_keeps_the_old_store_readable(
     kw, tmp_path, monkeypatch, make_loader
 ):
     target = tmp_path / "store"
-    old = Pictures(split="train", **kw).materialize(target, {"max_side": 32})
+    old = Pictures(split="train", **kw).materialize({"max_side": 32}, path=target)
     before = _full_images(old, make_loader)
     canonical = load_dataset(Pictures, split="train", **kw)
 
@@ -364,10 +360,10 @@ def test_a_failed_overwrite_keeps_the_old_store_readable(
 
     monkeypatch.setattr(ImagePrep, "__call__", explode)
     with pytest.raises(RuntimeError, match="encoder died"):
-        canonical.materialize(target, max_side=16, overwrite=True)
+        canonical.materialize(max_side=16, path=target, overwrite=True)
     monkeypatch.undo()
 
-    survivor = Pictures(split="train", **kw).materialize(target, {"max_side": 32})
+    survivor = Pictures(split="train", **kw).materialize({"max_side": 32}, path=target)
     assert torch.equal(_full_images(survivor, make_loader), before)
     assert not (tmp_path / "store.tmp").exists()
 
@@ -385,7 +381,7 @@ def test_concurrent_materializers_convert_once_and_share_one_store(
     with ThreadPoolExecutor(4) as pool:
         stores = list(
             pool.map(
-                lambda _: canonical.materialize(target, max_side=16, workers=1),
+                lambda _: canonical.materialize(max_side=16, path=target, workers=1),
                 range(4),
             )
         )

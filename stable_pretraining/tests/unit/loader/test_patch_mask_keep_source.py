@@ -476,7 +476,6 @@ from stable_pretraining.tests.support import volume_loader_fixtures as volume
 from stable_pretraining.tests.support.volume_loader_fixtures import (  # noqa: F401
     aligned,
     decoder,
-    spy_chunk_decodes,
 )
 
 
@@ -487,9 +486,7 @@ def centre(**mask):
     )
 
 
-def test_a_volume_keeps_the_dense_crop_next_to_its_cubelets(
-    aligned, monkeypatch, decoder
-):  # noqa: F811
+def test_a_volume_keeps_the_dense_crop_next_to_its_cubelets(aligned, decoder):  # noqa: F811
     keep = batches(aligned, centre(target="cubelets"))
     over = batches(aligned, centre())
     ref = batches(aligned, centre(target="cubelets"), reference=True)
@@ -514,13 +511,12 @@ def test_a_volume_keeps_the_dense_crop_next_to_its_cubelets(
     for k in ("image", "cubelets"):
         torch.testing.assert_close(a[k], r[k])
 
-    decompressed = spy_chunk_decodes(monkeypatch, decoder)
     ld = PlanLoader.from_dataset(
         aligned, 4, transforms=centre(target="cubelets"), seed=3
     )
     assert ld.explain().view_fast.signature == ("vol3d.chunk_crop_norm",)
-    list(ld)
-    assert len(decompressed) == 4 * 64, "every chunk of the crop, once"
+    # A keep-source mask still decodes every chunk of the 32^3 crop (8^3 chunks): 4 volumes * 64.
+    assert ld.explain(analyze=True, batches=1).analyze.decoded_units == 4 * 64
     assert volume.analyze(aligned, centre(), seed=3).decoded_units == 4 * 16
 
 

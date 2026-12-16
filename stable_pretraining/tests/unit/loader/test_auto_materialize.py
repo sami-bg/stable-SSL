@@ -22,7 +22,7 @@ torch = pytest.importorskip("torch")
 pytest.importorskip("numba")
 from PIL import Image as PILImage
 
-import stable_datasets.core.auto as auto
+import stable_pretraining.data.loader.auto as auto
 import stable_pretraining.data.pipeline as T
 from stable_datasets import (
     BaseDatasetBuilder,
@@ -38,7 +38,11 @@ from stable_datasets import (
 )
 from stable_datasets.codecs import ImagePrep
 from stable_datasets.codecs.jpeg_header import jpeg_header
-from stable_datasets.core.auto import DeferredLoader, LoaderPlan, infer_storage
+from stable_pretraining.data.loader.auto import (
+    DeferredLoader,
+    LoaderPlan,
+    infer_storage,
+)
 from stable_datasets.core.lazy import LazyStableDataset
 from stable_datasets.core.materialize import read_provenance
 from stable_datasets.core.splits import SplitGenerator
@@ -253,14 +257,17 @@ def test_an_image_that_cannot_be_recoded_after_the_first_batch_still_falls_back_
 
 def test_materialize_of_an_unbuilt_dataset_is_one_pass_too(kw, tmp_path, prep_calls):
     ds = Pictures(split="train", **kw)
-    made = ds.materialize(tmp_path / "small", max_side=16)
+    made = ds.materialize(max_side=16, path=tmp_path / "small")
     assert (
         Pictures.calls == ["generators", "iterate"]
         and not ds.is_built
         and len(prep_calls) == 10
     )
     assert made[0]["image"].size == (16, 12) and stores(kw) == []
-    assert ds.materialize(tmp_path / "small", max_side=16)._cache_dir == made._cache_dir
+    assert (
+        ds.materialize(max_side=16, path=tmp_path / "small")._cache_dir
+        == made._cache_dir
+    )
     assert Pictures.calls == ["generators", "iterate"], (
         "a matching store is opened without touching the builder"
     )

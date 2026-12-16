@@ -400,7 +400,7 @@ class LoaderExplainReport:
     fallbacks: tuple[tuple[str, str], ...] = ()
     """``(key, message)`` of every ``PerformanceWarning`` fallback taken in this process (``stable_datasets.core.fallbacks``)."""
     tip: str | None = None
-    """What materializing would change, when it would speed this loader up (see :mod:`stable_datasets.core.auto`)."""
+    """What materializing would change, when it would speed this loader up (see :mod:`stable_pretraining.data.loader.auto`)."""
     decode_split: str | None = None
     """What ``cpu_decode_fraction`` does (:meth:`DecodeSplit.describe`); ``None`` when decoding is not split."""
     cpu_decode_fast: FastSelection | None = None
@@ -2367,6 +2367,52 @@ def _dataset_pipeline(
     )
 
 
+def _dataset_unbuilt(dataset: Any) -> bool:
+    """True for a lazy dataset that has not written its store yet.
+
+    Touching ``storage`` on that object binds and builds it, so callers check this first.
+    """
+    built = getattr(dataset, "is_built", True)
+    return built is False
+
+
+def _clip_args(
+    dataset: Any, frames: int | None, stride: int | None
+) -> tuple[int | None, int]:
+    """Clip length and stride for a codec session, falling back to a dataset's video decode config."""
+    cfg = getattr(dataset, "_video_decode_config", None)
+    if cfg is not None:
+        if frames is None and getattr(cfg, "num_frames", None):
+            frames = int(cfg.num_frames)
+        if stride is None and getattr(cfg, "frame_stride", None):
+            stride = int(cfg.frame_stride)
+    return frames, 1 if stride is None else int(stride)
+
+
+def _open_decode_session(dataset: Any, **kwargs: Any) -> Any:
+    """The layout's codec session, or None when this store decodes by formatting rows."""
+    storage = getattr(dataset, "storage", None)
+    opener = getattr(storage, "decode_session", None)
+    if not callable(opener):
+        return None
+    return opener(dataset, **kwargs)
+
+
+def _attach_loader_plan(
+    loader: Any, dataset: Any, batch_size: int, kwargs: dict
+) -> Any:
+    from .auto import LoaderPlan
+
+    loader._plan = LoaderPlan(dataset, int(batch_size), kwargs)
+    return loader
+
+
+def _materialize_hint(loader: Any) -> str | None:
+    from .auto import hint
+
+    return hint(loader)
+
+
 class PlanLoader:
     """Unified batch loader for both codec-indexed ``Planner``/``ByteSource`` stores and ``Storage``-backed datasets.
 
@@ -2685,11 +2731,16 @@ class PlanLoader:
         cpu_decode_fraction: float | Literal["auto"] = 0.0,
         frames: int | None = None,
         stride: int | None = None,
+        materialize: bool | str = False,
     ) -> PlanLoader:
         """Create a unified ``PlanLoader`` over any :class:`StableDataset` through its ``Storage``.
 
-        ``cpu_decode_fraction`` splits the decoding of a codec store between CPU workers and the CUDA stream; a dataset loader
-        decodes in its storage's formatter and has no GPU decoder to share with, so anything but ``0.0`` raises.
+        A store whose layout implements ``decode_session`` (restart-coded images, tiles, video, volumes) is planned as a
+        codec store: GPU decode, selective regions and ``cpu_decode_fraction`` share that decoder with the CPU workers.
+        That path uses the session's sampling index (clip windows included) unless ``index=`` names a subset. Any other
+        store is formatted by its storage. ``cpu_decode_fraction`` other than ``0.0`` on a row store raises.
+
+        ``materialize`` is ``False``, ``"separate"`` or ``"in_place"`` (see :meth:`materialize`).
 
         ``backend="jax"`` yields ``jax.Array`` batches (``layout`` defaults to ``"NHWC"``); ``"torch"`` yields
         ``torch.Tensor`` batches (``layout`` defaults to ``"NCHW"``). ``jax`` is optional: requesting it without
@@ -2714,6 +2765,100 @@ class PlanLoader:
         External library callables in ``transforms`` (``torchvision``, ``torchaudio``, and other non-native ops)
         run untouched, break fusion, and emit ``FusionBreakWarning``; pass ``warn_fusion_breaks=False`` to silence it.
         """
+        from .auto import check_flag
+
+        check_flag(materialize)
+        origin = dataset
+        plan_kwargs = {
+            "transforms": transforms,
+            "sampler": sampler,
+            "shuffle": shuffle,
+            "seed": seed,
+            "epoch": epoch,
+            "batches": batches,
+            "start": start,
+            "workers": workers,
+            "prefetch": prefetch,
+            "pin_memory": pin_memory,
+            "persistent_workers": persistent_workers,
+            "device": device,
+            "rank": rank,
+            "world_size": world_size,
+            "drop_last": drop_last,
+            "shuffle_options": shuffle_options,
+            "columns": columns,
+            "reference": reference,
+            "optimize": optimize,
+            "disable": disable,
+            "pad_value": pad_value,
+            "index": index,
+            "backend": backend,
+            "layout": layout,
+            "warn_fusion_breaks": warn_fusion_breaks,
+            "cpu_decode_fraction": cpu_decode_fraction,
+            "frames": frames,
+            "stride": stride,
+        }
+        if _dataset_unbuilt(origin):
+            from .auto import DeferredLoader, LoaderPlan
+
+            deferred = DeferredLoader(LoaderPlan(origin, int(batch_size), plan_kwargs))
+            if materialize:
+                return deferred.materialize(materialize)
+            return deferred
+
+        clip_frames, clip_stride = _clip_args(origin, frames, stride)
+        session = _open_decode_session(
+            origin,
+            frames=clip_frames,
+            stride=clip_stride,
+            columns=None if columns is None else tuple(columns),
+            shuffle=shuffle,
+            seed=seed,
+            epoch=epoch,
+            sampler=sampler,
+            drop_last=drop_last,
+            rank=rank,
+            world_size=world_size,
+            shuffle_options=None if shuffle_options is None else dict(shuffle_options),
+        )
+        if session is not None:
+            loader = cls._from_decode_session(
+                origin,
+                batch_size,
+                session,
+                transforms=transforms,
+                sampler=sampler,
+                shuffle=shuffle,
+                shuffle_options=shuffle_options,
+                rank=rank,
+                world_size=world_size,
+                index=index,
+                seed=seed,
+                epoch=epoch,
+                batches=batches,
+                start=start,
+                workers=workers,
+                prefetch=prefetch,
+                pin_memory=pin_memory,
+                persistent_workers=persistent_workers,
+                device=device,
+                drop_last=drop_last,
+                reference=reference,
+                optimize=optimize,
+                disable=disable,
+                pad_value=pad_value,
+                columns=columns,
+                backend=backend,
+                layout=layout,
+                warn_fusion_breaks=warn_fusion_breaks,
+                cpu_decode_fraction=cpu_decode_fraction,
+            )
+            loader = _attach_loader_plan(loader, origin, batch_size, plan_kwargs)
+            if materialize:
+                return loader.materialize(materialize)
+            return loader
+
         dataset = _with_video_clip_options(dataset, frames=frames, stride=stride)
         if check_cpu_decode_fraction(cpu_decode_fraction) != 0.0:
             raise ValueError(
@@ -2823,7 +2968,7 @@ class PlanLoader:
             series=series,
             uint8_columns=uint8_columns,
         )
-        return cls(
+        loader = cls(
             None,
             None,
             batch_size,
@@ -2842,6 +2987,124 @@ class PlanLoader:
             device=dev,
             warn_fusion_breaks=warn_fusion_breaks,
             _dataset_spec=spec,
+        )
+        loader = _attach_loader_plan(loader, origin, batch_size, plan_kwargs)
+        if materialize:
+            return loader.materialize(materialize)
+        return loader
+
+    @classmethod
+    def _from_decode_session(
+        cls,
+        dataset,
+        batch_size: int,
+        session,
+        *,
+        transforms,
+        sampler,
+        shuffle,
+        shuffle_options,
+        rank,
+        world_size,
+        index,
+        seed,
+        epoch,
+        batches,
+        start,
+        workers,
+        prefetch,
+        pin_memory,
+        persistent_workers,
+        device,
+        drop_last,
+        reference,
+        optimize,
+        disable,
+        pad_value,
+        columns,
+        backend,
+        layout,
+        warn_fusion_breaks,
+        cpu_decode_fraction,
+    ) -> PlanLoader:
+        """A codec ``PlanLoader`` over ``session`` (the layout's ``decode_session``), not the row formatter."""
+        optimization = resolve_optimization(optimize, disable, reference)
+        eff_backend, eff_layout = resolve_backend_layout(backend, layout)
+        if eff_backend == "jax":
+            from ..pipeline.kernels.jax import require_jax
+
+            require_jax()
+        dev = _canonical_device(device, eff_backend)
+        active_transform = dataset._transform if transforms is None else transforms
+        # The session's sampler is the dataset library's. This loader stops an epoch, resumes and
+        # splits batches only for its own sampler types, so resolve the caller's sampler here.
+        chosen = session.index if index is None else index
+        shuffle_args = dict(shuffle_options or {})
+        shard_rows = shuffle_args.pop("shard_rows", None)
+        resolved = coerce_sampler(
+            sampler,
+            num_samples=len(chosen),
+            shuffle=shuffle,
+            seed=seed,
+            epoch=epoch,
+            rank=rank,
+            world_size=world_size,
+            drop_last=drop_last,
+            shards=lambda: _dataset_shards(dataset, chosen, shard_rows),
+            source=PathSource([dataset._cache_dir])
+            if getattr(dataset, "_cache_dir", None)
+            else None,
+            dataset_bytes=lambda: (
+                directory_bytes(dataset._cache_dir)
+                if getattr(dataset, "_cache_dir", None)
+                else 0
+            ),
+            **shuffle_args,
+        )
+        if isinstance(resolved, EpochSampler):
+            resolved.set_epoch(epoch)
+        pipe = _dataset_pipeline(
+            dataset,
+            active_transform,
+            columns=columns,
+            optimization=optimization,
+            device=dev,
+            backend=eff_backend,
+            pad_value=pad_value,
+            workers=int(workers),
+            warn_fusion_breaks=warn_fusion_breaks,
+            coerce_transforms=transforms is not None,
+        )
+        return cls(
+            Planner(
+                session.codec,
+                session.records,
+                pipe.transform,
+                index=chosen,
+                sampler=resolved,
+                windows=session.windows,
+            ),
+            session.source,
+            batch_size,
+            key=session.column,
+            seed=seed,
+            epoch=epoch,
+            batches=batches,
+            start=start,
+            workers=workers,
+            prefetch=prefetch,
+            pin_memory=pin_memory,
+            persistent_workers=persistent_workers,
+            reference=False,
+            optimize=optimization.mode,
+            disable=optimization.disable,
+            drop_last=drop_last,
+            pad_value=pipe.pad_value,
+            device=dev,
+            backend=eff_backend,
+            layout=eff_layout,
+            warn_fusion_breaks=warn_fusion_breaks,
+            cpu_decode_fraction=cpu_decode_fraction,
         )
 
     @property
@@ -3372,60 +3635,20 @@ class PlanLoader:
         """Write the layout this pipeline asks for and return a loader over the new store.
 
         ``mode="separate"`` writes another store (``path=into`` when ``into`` is set) and leaves the current dataset
-        in place. ``mode="in_place"`` rewrites the current store; ``into`` is then a sibling directory. The layout is
-        ``storage`` when given, otherwise ``storage_spec_inferred`` on the compiled pipeline. ``overrides`` replace
-        fields of that layout. Returns this loader when there is nothing to write.
+        in place. ``mode="in_place"`` replaces the store the dataset reads. The layout is ``storage`` when given,
+        otherwise the one :func:`stable_pretraining.data.loader.auto.infer_storage` reads off this pipeline.
+        ``overrides`` replace fields of that layout. Returns this loader when there is nothing to write.
         """
-        if mode not in ("separate", "in_place"):
-            raise ValueError(f"mode must be 'separate' or 'in_place', got {mode!r}")
-        spec = self._dataset_spec
-        if spec is None:
+        plan = self._plan
+        if plan is None:
             raise TypeError(
                 "materialize writes a dataset store; this loader was not built from a dataset"
             )
-        compiled = spec.compiled
-        layout = (
-            storage
-            if storage is not None
-            else getattr(compiled, "storage_spec_inferred", None)
-        )
-        if layout is None:
-            return self
-        if overrides:
-            layout = replace(layout, **overrides)
-        dataset = spec.dataset
-        if mode == "in_place":
-            new_ds = dataset.materialize(storage=layout, inplace=True, into=into)
-        else:
-            new_ds = dataset.materialize(storage=layout, inplace=False, path=into)
-        if new_ds is dataset:
+        made = plan.materialize(mode, into=into, storage=storage, **overrides)
+        if made is plan:
             return self
         self.close()
-        return type(self).from_dataset(
-            new_ds,
-            self.batch_size,
-            transforms=spec.transform,
-            seed=self.seed,
-            epoch=self.epoch,
-            batches=self.batches,
-            start=self.start,
-            workers=self.workers,
-            prefetch=self.prefetch,
-            pin_memory=self.pin_memory,
-            persistent_workers=self.persistent_workers,
-            device=self.device,
-            drop_last=self.drop_last,
-            reference=self.reference,
-            optimize=self.optimization.mode,
-            disable=self.optimization.disable,
-            pad_value=spec.pad_value,
-            index=spec.index,
-            backend=spec.backend,
-            layout=self.layout,
-            warn_fusion_breaks=self.warn_fusion_breaks,
-            columns=spec.columns,
-            cpu_decode_fraction=self.cpu_decode_fraction,
-        )
+        return made.build()
 
     def close(self) -> None:
         """Stop the DataLoader workers now (persistent workers otherwise live until the loader is collected)."""
@@ -3717,7 +3940,7 @@ class PlanLoader:
             else None,
             video=self.video_report(),
             fallbacks=tuple(_merged_active_fallbacks().items()),
-            tip=None,
+            tip=_materialize_hint(self),
             decode_split=None
             if self.decode_split is None
             else self.decode_split.describe(),

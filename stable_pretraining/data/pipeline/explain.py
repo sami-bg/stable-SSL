@@ -365,6 +365,9 @@ def _analyze_branch(
                         has_rrc = True
             elif isinstance(op, Flip):
                 commuted_flip = True
+            elif isinstance(op, PatchMask):
+                # PatchMask is the sparse consumer, not a blocker in front of one.
+                pass
             elif not (
                 getattr(op, "pointwise", False)
                 or getattr(op, "preserves_origin", False)

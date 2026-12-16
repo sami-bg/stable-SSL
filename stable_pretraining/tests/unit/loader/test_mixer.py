@@ -29,9 +29,10 @@ from stable_pretraining.tests.unit.loader._mixer_support import (
     take,
     view_tf,
 )
-from stable_pretraining.tests.unit.loader.test_cuda_stages import (
+from stable_pretraining.tests.unit.loader.test_cuda_stages import (  # noqa: F401
     _jpeg_planner,
-)  # noqa: F401
+    fake_cuda,
+)
 from stable_pretraining.data.pipeline import MultiView
 
 
@@ -76,7 +77,7 @@ def mixer_of(ds_a, ds_b, **kw):
 def make(mixer, bs=4, **kw):
     kw.setdefault("transforms", view_tf())
     kw.setdefault("loader_kwargs", LK)
-    return PlanLoader.from_dataset(mixer, bs, **kw)
+    return mixer.loader(bs, **kw)
 
 
 def ids(batches, key="id"):
@@ -136,17 +137,17 @@ def test_bad_construction_is_refused(ds_a, ds_b):
 def test_loader_argument_validation(ds_a, ds_b):
     m = mixer_of(ds_a, ds_b)
     with pytest.raises(ValueError, match="batching"):
-        PlanLoader.from_dataset(m, 4, batching="shuffled")
+        m.loader(4, batching="shuffled")
     with pytest.raises(ValueError, match="batch_size"):
-        PlanLoader.from_dataset(m, 0)
+        m.loader(0)
     with pytest.raises(ValueError, match="rank"):
-        PlanLoader.from_dataset(m, 4, rank=2, world_size=2)
+        m.loader(4, rank=2, world_size=2)
     with pytest.raises(ValueError, match="set by the mixer"):
-        PlanLoader.from_dataset(m, 4, loader_kwargs={"rank": 1})
+        m.loader(4, loader_kwargs={"rank": 1})
     with pytest.raises(ValueError, match="source_kwargs names"):
-        PlanLoader.from_dataset(m, 4, source_kwargs={"zzz": {}})
+        m.loader(4, source_kwargs={"zzz": {}})
     with pytest.raises(ValueError, match="epoch_size"):
-        PlanLoader.from_dataset(m, 4, epoch_size=0)
+        m.loader(4, epoch_size=0)
     with pytest.raises(ValueError, match="too small"):
         mixer_of(ds_a, ds_b, weights={"a": 1000, "b": 1}).loader(4, epoch_size=10)
     with pytest.raises(ValueError, match="counts add up"):
@@ -158,8 +159,8 @@ def test_epoch_size_defaults(ds_a, ds_b):
     assert mixer_of(ds_a, ds_b, counts={"a": 40, "b": 24}).loader(4).epoch_size == 64
     streams = DatasetMixer({"s": Stream(32, 4), "t": Stream(32, 4)})
     with pytest.raises(ValueError, match="epoch_size is needed"):
-        PlanLoader.from_dataset(streams, 4)
-    assert PlanLoader.from_dataset(streams, 4, epoch_size=32).epoch_size == 32
+        streams.loader(4)
+    assert streams.loader(4, epoch_size=32).epoch_size == 32
 
 
 def test_hydra_yaml_instantiation_and_cli_overrides(ds_a, ds_b):
@@ -175,7 +176,7 @@ def test_hydra_yaml_instantiation_and_cli_overrides(ds_a, ds_b):
     support.register("imagenet", ds_a)
     support.register("laion", ds_b)
     yaml = """
-    _target_: stable_datasets.DatasetMixer
+    _target_: stable_pretraining.data.loader.DatasetMixer
     datasets:
       imagenet: {_target_: stable_pretraining.tests.unit.loader._mixer_support.dataset, key: imagenet}
       laion: {_target_: stable_pretraining.tests.unit.loader._mixer_support.dataset, key: laion}
@@ -188,9 +189,7 @@ def test_hydra_yaml_instantiation_and_cli_overrides(ds_a, ds_b):
             "imagenet": 0.5,
             "laion": 0.5,
         }
-        loader = PlanLoader.from_dataset(
-            mixer, 4, epoch_size=32, transforms=view_tf(), loader_kwargs=LK
-        )
+        loader = mixer.loader(4, epoch_size=32, transforms=view_tf(), loader_kwargs=LK)
         assert sum(1 for _ in loader) == 8
 
     GlobalHydra.instance().clear()
@@ -571,8 +570,7 @@ def test_keys_include_source_and_key_mismatch(ds_a, ds_b):
     mixed = DatasetMixer({"a": ds_a, "s": Stream(32, 4)})
     with pytest.raises(ValueError, match="different keys"):
         list(
-            PlanLoader.from_dataset(
-                mixed,
+            mixed.loader(
                 8,
                 epoch_size=32,
                 batching="stratified",
@@ -616,8 +614,8 @@ def hetero(ds_a, jpegs, tmp_path, *, stateful=True, **kw):
     mixer = DatasetMixer(sources, weights={"lance": 2, "cached": 1, "stream": 1})
     kw.setdefault("epoch_size", 64)
     kw.setdefault("keys", ["image"])
-    return PlanLoader.from_dataset(
-        mixer, 8, transforms=view_tf(), loader_kwargs=LK, include_source=True, **kw
+    return mixer.loader(
+        8, transforms=view_tf(), loader_kwargs=LK, include_source=True, **kw
     ), source
 
 

@@ -3,7 +3,7 @@
 A mixer is plain data, so a Hydra config builds it and a command line edits it::
 
     mixer:
-      _target_: stable_datasets.DatasetMixer
+      _target_: stable_pretraining.data.loader.DatasetMixer
       datasets: {imagenet: ${imagenet}, laion: ${laion_stream}}
       weights: {imagenet: 0.7, laion: 0.3}        # +mixer.weights.imagenet=0.5 on the command line
 

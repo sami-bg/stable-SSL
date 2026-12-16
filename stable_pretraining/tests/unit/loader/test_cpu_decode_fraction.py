@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import dataclasses
 import shutil
+import subprocess
 import time
 from types import SimpleNamespace
 
@@ -836,17 +837,99 @@ def test_estimate_shm_mixes_batch_sizes_by_the_decoded_share():
 
 
 # -- H.264 and JPEG video stores -------------------------------------------------------------------------------------
+# torchcodec is imported inside the fixtures so a host without it still collects the tests above.
 
-pytest.importorskip("torchcodec")
 pytest.importorskip("lance")
 pytest.importorskip("av")
 
 pytest.importorskip("stable_datasets")
-try:
-    from stable_datasets.tests.video.test_video_clips import jpeg, mp4, sources  # noqa: E402, F401
-except ModuleNotFoundError:
-    pytest.skip(
-        "video clip test helpers are not vendored in this repo", allow_module_level=True
+
+from stable_datasets.core.schema import (  # noqa: E402
+    DatasetInfo,
+    DatasetSource,
+    Features,
+    Value,
+    Version,
+    Video,
+    VideoStorage,
+)
+from stable_datasets.core.splits import SplitGenerator  # noqa: E402
+from stable_datasets.core.utils import BaseDatasetBuilder  # noqa: E402
+
+
+_CLIP_SOURCES: list = []
+
+
+class _ClipVideos(BaseDatasetBuilder):
+    """Two synthetic clips (landscape, then portrait) for the video decode-split tests."""
+
+    VERSION = Version("0.1.0")
+    SOURCE = DatasetSource(
+        homepage="https://example.com", assets={}, citation="synthetic test videos"
+    )
+
+    def _info(self):
+        return DatasetInfo(
+            features=Features({"video": Video(), "label": Value("int64")})
+        )
+
+    def _split_generators(self):
+        return [SplitGenerator(name="train", gen_kwargs={})]
+
+    def _iter_examples(self):
+        for i, path in enumerate(_CLIP_SOURCES):
+            yield str(i), {"video": str(path), "label": 10 + i}
+
+
+def _clip_store(sources, cache, storage):
+    _CLIP_SOURCES[:] = list(sources)
+    return _ClipVideos(split="train", processed_cache_dir=cache, storage=storage)
+
+
+@pytest.fixture(scope="module")
+def sources(tmp_path_factory):
+    pytest.importorskip("torchcodec")
+    d = tmp_path_factory.mktemp("src")
+    made = []
+    for i, (size, secs) in enumerate([("320x240", 3), ("240x320", 4)]):
+        path = d / f"v{i}.mp4"
+        subprocess.run(
+            [
+                "ffmpeg",
+                "-loglevel",
+                "error",
+                "-y",
+                "-f",
+                "lavfi",
+                "-i",
+                f"testsrc2=size={size}:rate=30",
+                "-t",
+                str(secs),
+                "-pix_fmt",
+                "yuv420p",
+                str(path),
+            ],
+            check=True,
+        )
+        made.append(path)
+    return made
+
+
+@pytest.fixture(scope="module")
+def mp4(sources, tmp_path_factory):
+    return _clip_store(
+        sources,
+        tmp_path_factory.mktemp("proc_h264"),
+        VideoStorage(fps=7.5, short_edge_px=96),
+    )
+
+
+@pytest.fixture(scope="module")
+def jpeg(sources, tmp_path_factory):
+    return _clip_store(
+        sources,
+        tmp_path_factory.mktemp("proc_jpeg"),
+        VideoStorage(codec="jpeg", fps=7.5, short_edge_px=96),
     )
 
 
