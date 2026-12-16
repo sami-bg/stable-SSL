@@ -47,7 +47,6 @@ from stable_pretraining.tests.unit.loader.test_cuda_stages import (  # noqa: F40
     fake_cuda,
     needs_cuda,
 )
-from stable_pretraining.data.pipeline.kernels import registry
 
 
 use_fake_cuda = pytest.mark.usefixtures("fake_cuda")
@@ -1003,27 +1002,69 @@ FRAMES = {"frames": 4, "stride": 2}
 
 @pytest.fixture
 def video_cuda_decoder_is_cpu(monkeypatch, fake_cuda):  # noqa: F811
-    """No Triton off a GPU: the CUDA video decode entries (H.264 and JPEG frames) run the CPU decoder and count their
-    calls (in this process).
+    """No Triton off a GPU: CUDA video decode entries run the CPU decoder and count their calls (in this process).
+
+    ``decode_batch`` looks up ``stable_datasets.codecs.registry.DECODE``, not this package's ``FAST`` table. The
+    stub patches both so construction-time ``FAST`` mirrors and runtime decode agree.
     """
     calls = []
-    registry.ensure_builtin_fast_paths()
-    for key, entry in list(registry.FAST.items()):
-        stage, codec, _, device = key
-        if stage != "decode" or codec not in ("h264", "video-jpeg") or device != "cuda":
-            continue
-        cpu = registry.FAST[(stage, codec, key[2], "cpu")].fn
+    from stable_pretraining.data.pipeline.kernels import registry as fast_registry
+    from stable_pretraining.data.sds import ensure_decode_paths
 
-        def fn(
-            plan, planner, buf, piece_start, *, device="cuda", prepared=None, _cpu=cpu
-        ):
+    import stable_datasets.codecs.registry as sds_registry
+
+    fast_registry.ensure_builtin_fast_paths()
+    ensure_decode_paths()
+
+    def _stub_cuda(cpu_fn):
+        def cuda_fn(plan, binding, buf, piece_start, *, device="cuda", prepared=None):
             calls.append(len(plan))
-            return _cpu(plan, planner, buf, piece_start)
+            if prepared is None:
+                return cpu_fn(plan, binding, buf, piece_start, device="cpu")
+            try:
+                return cpu_fn(
+                    plan, binding, buf, piece_start, device="cpu", prepared=prepared
+                )
+            except TypeError:
+                return cpu_fn(plan, binding, buf, piece_start, device="cpu")
 
+        return cuda_fn
+
+    targets = ("h264", "video-jpeg")
+    for key, entry in list(sds_registry.DECODE.items()):
+        codec, sig, device = key
+        if device != "cuda" or codec not in targets:
+            continue
+        cpu_entry = sds_registry.DECODE.get((codec, sig, "cpu"))
+        if cpu_entry is None:
+            continue
         monkeypatch.setitem(
-            registry.FAST,
+            sds_registry.DECODE,
             key,
-            dataclasses.replace(entry, fn=fn, prepare=None, available=None),
+            dataclasses.replace(
+                entry,
+                fn=_stub_cuda(cpu_entry.fn),
+                prepare=None,
+                available=None,
+            ),
+        )
+
+    for key, entry in list(fast_registry.FAST.items()):
+        stage, codec, sig, device = key
+        if stage != "decode" or device != "cuda" or codec not in targets:
+            continue
+        cpu_entry = fast_registry.FAST.get(("decode", codec, sig, "cpu"))
+        if cpu_entry is None:
+            continue
+        monkeypatch.setitem(
+            fast_registry.FAST,
+            key,
+            dataclasses.replace(
+                entry,
+                fn=_stub_cuda(cpu_entry.fn),
+                prepare=None,
+                available=None,
+            ),
         )
     return calls
 
