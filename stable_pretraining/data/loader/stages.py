@@ -379,10 +379,53 @@ def pin_ahead(source: Iterator[Any], device: Any, *, threads: int = 3) -> Iterat
         pool.shutdown(wait=True, cancel_futures=True)
 
 
+def _stream_for_record(stream: Any) -> Any:
+    """``stream`` as a ``torch.Stream`` when it names one.
+
+    ``Tensor.record_stream`` accepts a ``torch.Stream`` and raises ``RuntimeError: unknown parameter
+    type`` on anything else. ``torch.cuda.Stream`` subclasses ``torch.Stream`` on a CUDA build, so it
+    already qualifies; a stream that only exposes ``stream_id``, ``device_index`` and ``device_type``
+    is rebuilt from those. An object without them (a CPU test double) is returned unchanged.
+
+    Args:
+        stream: A ``torch.Stream``, a ``torch.cuda.Stream``, or a stand-in with the same role.
+
+    Returns:
+        A ``torch.Stream`` when ``stream`` carries the three ids, otherwise ``stream`` itself.
+    """
+    import torch
+
+    if type(stream) is torch.Stream:
+        return stream
+    stream_id = getattr(stream, "stream_id", None)
+    device_index = getattr(stream, "device_index", None)
+    device_type = getattr(stream, "device_type", None)
+    if not (
+        isinstance(stream_id, int)
+        and isinstance(device_index, int)
+        and isinstance(device_type, int)
+    ):
+        return stream
+    return torch.Stream(
+        stream_id=stream_id,
+        device_index=device_index,
+        device_type=device_type,
+    )
+
+
 def _record_stream(obj: Any, stream: Any) -> None:
-    """Tell PyTorch's caching allocator that ``stream`` also reads every CUDA tensor in ``obj``."""
+    """Tell PyTorch's caching allocator that ``stream`` also reads every CUDA tensor in ``obj``.
+
+    A real ``torch.Tensor`` is recorded only when ``stream`` is a ``torch.Stream``. Anything else
+    (the CPU runtime's stand-in stream) makes ``Tensor.record_stream`` raise ``RuntimeError: unknown
+    parameter type``. A tensor-like test double still receives the stream it was given.
+    """
+    import torch
+
+    stream = _stream_for_record(stream)
     if hasattr(obj, "record_stream") and getattr(obj, "is_cuda", False):
-        obj.record_stream(stream)
+        if not isinstance(obj, torch.Tensor) or isinstance(stream, torch.Stream):
+            obj.record_stream(stream)
     elif isinstance(obj, Mapping):
         for v in obj.values():
             _record_stream(v, stream)

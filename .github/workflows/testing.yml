@@ -1,6 +1,6 @@
 name: Testing
 env:
-  STABLE_DATASETS_GIT: git+https://github.com/sami-bg/stable-datasets-sami@95f1232923373c96aa41af28e631a1e75a77b1cb
+  STABLE_DATASETS_GIT: git+https://github.com/sami-bg/stable-datasets-sami@795b89ebdf14eea6483777f7469aa983067e49eb
 on:
   workflow_dispatch:
   pull_request:

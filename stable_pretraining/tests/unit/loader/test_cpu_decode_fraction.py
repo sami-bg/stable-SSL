@@ -34,7 +34,11 @@ from stable_pretraining.data.loader.decode_split import (
     check_cpu_decode_fraction,
 )
 from stable_pretraining.data.loader.scaling import estimate_shm
-from stable_pretraining.data.loader.stages import check_worker_stage_cpu, unpack_staged
+from stable_pretraining.data.loader.stages import (
+    _record_stream,
+    check_worker_stage_cpu,
+    unpack_staged,
+)
 from stable_pretraining.tests.unit.loader.test_cuda_stages import (  # noqa: F401
     _invert,
     _jpeg_planner_with,
@@ -93,6 +97,66 @@ def _staged(loader, n):
     staged = [unpack_staged(s) for s in dl]
     _stop(dl)
     return staged
+
+
+def test_record_stream_rebuilds_a_cuda_stream_before_the_tensor_sees_it():
+    """``Tensor.record_stream`` accepts a ``torch.Stream`` and rejects anything else.
+
+    A stand-in that carries ``stream_id``, ``device_index`` and ``device_type`` is rebuilt into a
+    ``torch.Stream`` before a real tensor sees it. A stream double with none of those ids stays as it
+    is for a tensor-like double, and is not passed through to a real tensor.
+    """
+
+    class _CudaStream:
+        stream_id = 7
+        device_index = 0
+        device_type = 1
+
+    class _OnCuda(torch.Tensor):
+        @property
+        def is_cuda(self) -> bool:
+            return True
+
+    frame = torch.empty(0).as_subclass(_OnCuda)
+    with pytest.raises(RuntimeError, match="unknown parameter type"):
+        frame.record_stream(_CudaStream())
+    # Past the binding check the CPU storage has no record_stream kernel.
+    with pytest.raises(NotImplementedError, match="record_stream"):
+        _record_stream({"frame": [frame]}, _CudaStream())
+
+    seen = []
+
+    class _CudaTensor:
+        is_cuda = True
+
+        def record_stream(self, stream):
+            if type(stream) is not torch.Stream:
+                raise RuntimeError("unknown parameter type")
+            seen.append(stream)
+
+    _record_stream(_CudaTensor(), _CudaStream())
+    assert (seen[0].stream_id, seen[0].device_index, seen[0].device_type) == (7, 0, 1)
+
+    class _Plain:
+        name = "default"
+
+    class _Fake:
+        is_cuda = True
+
+        def __init__(self):
+            self.got = None
+
+        def record_stream(self, stream):
+            self.got = stream
+
+    fake, plain = _Fake(), _Plain()
+    _record_stream(fake, plain)
+    assert fake.got is plain
+    # The fixture's stand-in stream must not reach a real tensor's binding.
+    _record_stream(frame, plain)
+    same = torch.Stream(stream_id=3, device_index=1, device_type=1)
+    _record_stream(_CudaTensor(), same)
+    assert seen[-1] is same
 
 
 # -- the split itself ------------------------------------------------------------------------------------------------
