@@ -211,3 +211,44 @@ def test_cpu_decode_fraction_uses_the_codec_session():
     assert loader.codec_stage == "bytes"
     assert loader.decode_split is not None
     assert loader.decode_split.share == 0.5
+
+
+def test_spt_samplers_are_not_forwarded_into_a_video_session():
+    """``VideoStorage.decode_session`` runs the dataset package's ``coerce_sampler``, which rejects this package's samplers."""
+    from stable_datasets.loading.sampling import coerce_sampler as sds_coerce
+    from stable_datasets.storage.video import VideoStorage
+
+    captured: list[dict] = []
+
+    class _Recording(VideoStorage):
+        def decode_session(self, dataset, **kwargs):
+            sds_coerce(
+                kwargs.get("sampler"),
+                num_samples=2,
+                shuffle=kwargs.get("shuffle", False),
+                seed=kwargs.get("seed", 0),
+            )
+            captured.append(kwargs)
+            return _session(get("h264"), column="video", windows=ClipWindows(4, 1))
+
+    for sampler in (Uniform(), EpochSampler(shuffle=True, seed=1)):
+        captured.clear()
+        dataset = _Dataset(None, {"video": object()})
+        dataset.storage = _Recording()
+        loader = PlanLoader.from_dataset(
+            dataset,
+            2,
+            transforms=T.Resize(8, source="video"),
+            sampler=sampler,
+            shuffle=True,
+            seed=1,
+            frames=4,
+            stride=1,
+            shuffle_options={"window": 32},
+        )
+        seen = captured[-1]
+        assert seen["sampler"] is None
+        assert seen["shuffle"] is True and seen["seed"] == 1
+        assert seen["shuffle_options"] == {"window": 32}
+        assert loader._dataset_spec is None
+        assert loader.sampler is sampler

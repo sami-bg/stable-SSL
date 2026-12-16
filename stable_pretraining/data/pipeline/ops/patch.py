@@ -408,7 +408,9 @@ class PatchMask(Op):
             return _restore_type(out, was_np)
 
         d = self.ndim
-        if d == 3 and origin is not None:
+        # A mask that opens the chain is handed only the bounding box of the kept patches.
+        # The indices address the full frame, so put that box back before gathering.
+        if origin is not None:
             x = _restore_extent(x, params["_in"][i], origin)
         if x.ndim == d:
             x = x[None]

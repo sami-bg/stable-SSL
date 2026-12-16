@@ -9,7 +9,7 @@ result in memory. Everything runs offline on synthetic data on the CPU (CUDA thr
 from __future__ import annotations
 
 
-from stable_pretraining.data.loader import PlanLoader
+from stable_pretraining.data.loader import EpochSampler, PlanLoader, Uniform
 import numpy as np
 import pytest
 
@@ -103,6 +103,66 @@ def patchify(image: torch.Tensor, idx: torch.Tensor) -> torch.Tensor:
 
 
 # -- the op and its plan ------------------------------------------------------------------------------------------------
+
+
+def test_bare_patch_mask_on_restart_jpeg_finishes_one_shuffled_epoch(tmp_path):
+    """Selective MCU decode of a bare ``PatchMask`` yields one finite epoch, not a dict handed to ``apply``."""
+    ds = build(
+        tmp_path,
+        ResizedImageStorage(max_side=64, restart_interval=1),
+        n=4,
+        size=(64, 64),
+    )
+    mask = T.PatchMask(16, keep_ratio=0.25)
+    loader = PlanLoader.from_dataset(ds, 2, transforms=mask, shuffle=True, seed=3)
+    assert loader._dataset_spec is None
+    assert loader.planner.codec.name == "jpeg-restart"
+    assert loader.planner.full_decode is False
+    report = loader.planner.chain.explain()
+    assert report.sparse_patches
+    assert report.branches[0].decode_site == "sparse_patches (PatchMask)"
+    batches = list(loader)
+    assert len(batches) == len(loader) == 2
+    for batch in batches:
+        assert batch["image"].shape == (2, 4, 768)
+        assert torch.isfinite(batch["image"].float()).all()
+        assert batch["mask_visible"].shape == (2, 4)
+        assert batch["mask_visible"].dtype == torch.int64
+    reference = list(
+        PlanLoader.from_dataset(
+            ds, 2, transforms=mask, shuffle=True, seed=3, reference=True
+        )
+    )
+    for got, want in zip(batches, reference, strict=True):
+        assert torch.equal(got["image"], want["image"])
+        assert torch.equal(got["mask_visible"], want["mask_visible"])
+
+
+@pytest.mark.parametrize("kind", ["uniform", "epoch"])
+def test_explicit_samplers_load_a_restart_jpeg_store(tmp_path, kind):
+    ds = build(
+        tmp_path,
+        ResizedImageStorage(max_side=64, restart_interval=1),
+        n=4,
+        size=(64, 64),
+    )
+    sampler = Uniform() if kind == "uniform" else EpochSampler(shuffle=True, seed=1)
+    kw = {"batches": 2} if kind == "uniform" else {}
+    loader = PlanLoader.from_dataset(
+        ds,
+        2,
+        transforms=T.Resize(32),
+        sampler=sampler,
+        shuffle=True,
+        seed=1,
+        **kw,
+    )
+    assert loader._dataset_spec is None
+    assert loader.sampler is sampler
+    got = list(loader)
+    assert len(got) == 2
+    assert got[0]["image"].shape == (2, 3, 32, 32)
+    assert torch.isfinite(got[0]["image"].float()).all()
 
 
 def test_a_mask_overwrites_only_when_its_target_is_its_source():

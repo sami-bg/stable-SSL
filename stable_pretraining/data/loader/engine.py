@@ -2389,12 +2389,26 @@ def _clip_args(
     return frames, 1 if stride is None else int(stride)
 
 
+def _dataset_session_sampler(sampler: Any) -> Any:
+    """``None`` when ``sampler`` is this package's :class:`Sampler`.
+
+    The dataset package's ``coerce_sampler`` accepts only its own samplers, a name, or ``None``, and
+    this loader binds the caller's sampler on the planner afterwards. A dataset-package sampler is
+    still forwarded: a volume ``Foreground`` changes the index the session builds.
+    """
+    if isinstance(sampler, Sampler):
+        return None
+    return sampler
+
+
 def _open_decode_session(dataset: Any, **kwargs: Any) -> Any:
     """The layout's codec session, or None when this store decodes by formatting rows."""
     storage = getattr(dataset, "storage", None)
     opener = getattr(storage, "decode_session", None)
     if not callable(opener):
         return None
+    if "sampler" in kwargs:
+        kwargs["sampler"] = _dataset_session_sampler(kwargs["sampler"])
     return opener(dataset, **kwargs)
 
 

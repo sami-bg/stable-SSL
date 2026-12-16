@@ -985,6 +985,43 @@ def _video_loader(ds, batch_size=2, **kw):
     return PlanLoader.from_dataset(ds, batch_size, **kw)
 
 
+@needs_ffmpeg
+@pytest.mark.parametrize("kind", ["uniform", "epoch"])
+def test_explicit_sampler_opens_a_video_store(mp4, kind):
+    """A ``VideoStorage`` session accepts this package's ``Uniform`` and ``EpochSampler`` and yields a clip."""
+    sampler = Uniform() if kind == "uniform" else EpochSampler(shuffle=True, seed=1)
+    opened = PlanLoader.from_dataset(
+        mp4,
+        1,
+        transforms=_video_tf(),
+        sampler=sampler,
+        seed=1,
+        device="cpu",
+        pin_memory=False,
+        **FRAMES,
+    )
+    assert opened._dataset_spec is None
+    assert opened.sampler is sampler
+    if kind == "epoch":
+        assert len(opened) >= 1
+    opened.close()
+    loader = PlanLoader.from_dataset(
+        mp4,
+        1,
+        transforms=_video_tf(),
+        sampler=sampler,
+        seed=1,
+        device="cpu",
+        pin_memory=False,
+        batches=1,
+        **FRAMES,
+    )
+    got = list(loader)
+    loader.close()
+    assert len(got) == 1
+    assert torch.isfinite(got[0]["video"].float()).all()
+
+
 def _video_same(got, ref, atol):
     assert len(got) == len(ref) >= 1
     for a, b in zip(got, ref):

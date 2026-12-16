@@ -140,6 +140,14 @@ def _chain_apply(chain: Any, x: Any, params: Any, i: int, origin: np.ndarray) ->
         return x
     if isinstance(chain, CompiledPipeline):
         chain = chain.transform
+    if isinstance(x, Mapping) and isinstance(chain, Op):
+        # Op.apply reads a tensor. The dict is the sample, so extra outputs (mask_visible) and a
+        # renamed target are written by apply_sample. The origin stays the array of that column.
+        sample_origin = origin
+        if isinstance(origin, Mapping):
+            src = chain.sources[0] if chain.sources else None
+            sample_origin = None if src is None else origin.get(src)
+        return chain.apply_sample(x, params, i, origin=sample_origin)
     if isinstance(x, Mapping) and not isinstance(origin, Mapping):
         origin = dict.fromkeys(x, origin)
     return chain.apply(x, params, i, origin=origin)
