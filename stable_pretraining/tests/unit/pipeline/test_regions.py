@@ -7,6 +7,7 @@
 import numpy as np
 import pytest
 
+pytestmark = pytest.mark.unit
 
 torch = pytest.importorskip("torch")
 pytest.importorskip("torchvision")

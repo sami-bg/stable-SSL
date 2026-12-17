@@ -6,20 +6,40 @@ import numpy as np
 import pytest
 import torch
 import stable_pretraining.data.pipeline.kernels.timeseries as ts_fast
-from stable_pretraining.data.pipeline import Compose, GaussianNoise, InstanceNorm1D, NanFill, PatchMask1D, RandomCrop1D, RandomScale, compile_pipeline
+from stable_pretraining.data.pipeline import (
+    Compose,
+    GaussianNoise,
+    InstanceNorm1D,
+    NanFill,
+    PatchMask1D,
+    RandomCrop1D,
+    RandomScale,
+    compile_pipeline,
+)
 from stable_pretraining.data.pipeline.kernels import lookup_fast
 import math
-from stable_pretraining.data.pipeline.timeseries import _MASK32, _stateless_randn, _stateless_randn_at
+from stable_pretraining.data.pipeline.timeseries import (
+    _MASK32,
+    _stateless_randn,
+    _stateless_randn_at,
+)
 from stable_datasets.codecs import Chunks
 from stable_datasets.codecs.chunks import encode as encode_chunks
 from stable_pretraining.data.loader import EpochSampler, PlanLoader, Planner, Records
 from stable_datasets.storage.sources import LocalSource
 from stable_pretraining.tests.unit.kernels._modal_cases import MODAL_CASES
-from stable_pretraining.data.pipeline import Compose, FreqMask, GaussianNoise, InstanceNorm1D, LogMelSpectrogram, NanFill, RandomCrop1D, RandomGain, TimeMask, compile_pipeline
-
-
-
-
+from stable_pretraining.data.pipeline import (
+    Compose,
+    FreqMask,
+    GaussianNoise,
+    InstanceNorm1D,
+    LogMelSpectrogram,
+    NanFill,
+    RandomCrop1D,
+    RandomGain,
+    TimeMask,
+    compile_pipeline,
+)
 
 
 needs_cuda = pytest.mark.skipif(
@@ -191,10 +211,6 @@ def test_the_cuda_chain_never_synchronises_the_stream(masked):
     torch.testing.assert_close(
         got["series"].cpu(), want["series"], atol=2e-5, rtol=2e-5, equal_nan=True
     )
-
-
-
-
 
 
 def _batch(b=6, t=96, c=5, nans=True, seed=0):
@@ -372,9 +388,6 @@ def test_crop_then_fused_run_matches_the_reference():
         warn_fusion_breaks=False,
     )
     _check(chain, _batch(t=96))
-
-
-
 
 
 def _write_1d_chunk_store(

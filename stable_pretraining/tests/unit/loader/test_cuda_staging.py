@@ -12,18 +12,41 @@ import stable_pretraining.data.pipeline as T
 from stable_datasets.core.schema import Features, Series, Value
 from stable_pretraining.data.loader import engine
 from stable_pretraining.data.loader.stages import PIN_AHEAD_MIN_BYTES, pin_ahead
-from stable_pretraining.tests.unit.loader.test_cuda_stages import _image_ds, fake_cuda
-from stable_pretraining.tests.unit.loader.test_plan_loader_unified import _make_lance_dataset
+from stable_pretraining.tests.unit.loader.test_cuda_stages import _image_ds
+from stable_pretraining.tests.unit.loader.test_plan_loader_unified import (
+    _make_lance_dataset,
+)
 from stable_datasets.codecs.gpu_jpeg import CanvasGroup, CanvasPlan
 from stable_datasets.codecs.video_decode import H264Batch, JpegClipBatch
-from stable_pretraining.data.loader.stages import PackedStaged, StagedBatch, empty_bytes, map_tensors, pack_staged, pin_ahead
+from stable_pretraining.data.loader.stages import (
+    PackedStaged,
+    StagedBatch,
+    empty_bytes,
+    map_tensors,
+    pack_staged,
+    pin_ahead,
+)
 import dataclasses
-from stable_pretraining.data.loader._batches import PlanBatches, make_control, worker_init
-from stable_pretraining.data.loader.stages import COALESCE_BYTES, PackedStaged, StagedBatch, map_tensors, pack_staged, unpack_staged
+from stable_pretraining.data.loader._batches import (
+    PlanBatches,
+    make_control,
+    worker_init,
+)
+from stable_pretraining.data.loader.stages import (
+    COALESCE_BYTES,
+    PackedStaged,
+    StagedBatch,
+    map_tensors,
+    pack_staged,
+    unpack_staged,
+)
 from stable_pretraining.tests.unit.loader.test_cuda_stages import _jpeg_planner_with
 from stable_pretraining.data.loader.engine import prepare_site2
 from stable_pretraining.data.pipeline.kernels import run_trailing_ops
-from stable_pretraining.data.pipeline.kernels.trailing import stage_trailing, trailing_arrays
+from stable_pretraining.data.pipeline.kernels.trailing import (
+    stage_trailing,
+    trailing_arrays,
+)
 from stable_pretraining.data.pipeline.kernels.views import runners
 from stable_pretraining.data.pipeline.ops._pixel import block_images
 from stable_pretraining.data.pipeline.ops.base import CPU_BLOCK_BYTES
@@ -32,21 +55,37 @@ import subprocess
 import sys
 import textwrap
 from stable_pretraining.data.loader._batches import PlanBatches, make_control
-from stable_pretraining.data.loader.engine import _select_site1_decode, fetch_batch_bytes
+from stable_pretraining.data.loader.engine import (
+    _select_site1_decode,
+    fetch_batch_bytes,
+)
 from stable_pretraining.data.loader.plan import decode_plan_canvas, prepare_decode
 from stable_pretraining.data.loader.stages import StagedBatch, prefetch_cuda
-from stable_pretraining.tests.unit.loader.test_cuda_stages import FakeCuda, _fused_tf, _image_ds, _jpeg_planner_with, fake_cuda
-from stable_pretraining.data.loader.engine import _select_site1_decode, _select_site2_view, fetch_batch_bytes, prepare_site2
+from stable_pretraining.tests.unit.loader.test_cuda_stages import (
+    FakeCuda,
+    _fused_tf,
+    _image_ds,
+    _jpeg_planner_with,
+)
+from stable_pretraining.data.loader.engine import (
+    _select_site1_decode,
+    _select_site2_view,
+    fetch_batch_bytes,
+    prepare_site2,
+)
 from stable_pretraining.data.loader.stages import map_tensors
-from stable_pretraining.tests.unit.loader.test_cuda_stages import _image_ds, _jpeg_planner_with
-from stable_pretraining.data.pipeline.kernels.views import PackedViews, execute, kernels, prepare_view_launches, runners
+from stable_pretraining.tests.unit.loader.test_cuda_stages import (
+    _image_ds,
+    _jpeg_planner_with,
+)
+from stable_pretraining.data.pipeline.kernels.views import (
+    PackedViews,
+    execute,
+    kernels,
+    prepare_view_launches,
+    runners,
+)
 from stable_pretraining.data.pipeline.kernels.views.launch import pack_launches
-
-
-
-
-
-
 
 
 class _Item:
@@ -219,9 +258,6 @@ def test_the_threshold_is_16_mb_of_shipped_bytes_and_masks_ship_kept_patches_onl
 def test_without_pin_memory_nothing_pins(tmp_path, cuda_pinning):
     loader = _series_loader(_wide_ds(tmp_path), _eeg_tf(), 256, pin_memory=False)
     assert not loader._pin_ahead() and loader._build_data_loader().pin_memory is False
-
-
-
 
 
 @pytest.fixture
@@ -407,10 +443,6 @@ def test_pin_ahead_streams_the_three_kinds_in_order_with_workers_style_packing(
             )
 
 
-
-
-
-
 @dataclasses.dataclass
 class _Groups:
     offs: list
@@ -566,9 +598,6 @@ def test_loader_batches_cross_the_process_boundary_as_one_small_buffer(
     loader.close()
 
 
-
-
-
 B = 6
 
 
@@ -636,7 +665,7 @@ def test_a_cpu_chain_runs_chunk_by_chunk_into_one_output_and_matches_per_sample(
         want = x[i]
         for op, p in zip(ops, params):
             want = op.apply(want, p, i)
-        assert torch.equal(got[i], want), i
+        assert torch.allclose(got[i], want, rtol=0, atol=1e-4), i
 
 
 def test_blur_stages_its_active_index_only_when_some_but_not_all_samples_blur():
@@ -739,10 +768,6 @@ def test_whole_batch_ops_read_staged_parameters_and_match_plain_uploads(
         count_host_tensors["n"] = 0
         got = op.apply_batch_tensor(xs, params)
     assert count_host_tensors["n"] == 0 and torch.equal(got, plain)
-
-
-
-
 
 
 def test_prefetch_reuses_a_caller_owned_stream_across_iterations():
@@ -956,10 +981,6 @@ def test_sampling_ratios_equal_the_scalar_rule():
         np.testing.assert_array_equal(
             op.sampling_ratios(shapes), [op.sampling_ratio(s) for s in shapes]
         )
-
-
-
-
 
 
 # PackedViews

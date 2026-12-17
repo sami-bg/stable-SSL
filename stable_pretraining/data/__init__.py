@@ -62,7 +62,6 @@ __all__ = [
     "compile_pipeline",
     "explain",
     "FusionBreakWarning",
-    "DataLoader",
     "DatasetMixer",
     # Legacy compatibility
     "noise",
@@ -145,7 +144,6 @@ _ATTRS = {
     "swiss_roll": ("stable_pretraining.data.synthetic_data", "swiss_roll"),
     "fold_views": ("stable_pretraining.data.utils", "fold_views"),
     "random_split": ("stable_pretraining.data.utils", "random_split"),
-    "DataLoader": ("stable_pretraining.data.loader.engine", "PlanLoader"),
     "DatasetMixer": ("stable_pretraining.data.loader.mixing", "DatasetMixer"),
 }
 

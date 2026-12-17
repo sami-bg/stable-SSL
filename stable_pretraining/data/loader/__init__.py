@@ -88,15 +88,13 @@ _WHERE = {
 
 
 def __getattr__(name):  # lazy: the engine pulls in torch and the kernels
-    if name == "DataLoader":
-        return getattr(importlib.import_module(f"{__name__}.engine"), "PlanLoader")
     if name not in _WHERE:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
     return getattr(importlib.import_module(f"{__name__}.{_WHERE[name]}"), name)
 
 
 def __dir__():
-    return sorted({*globals(), *_WHERE, "DataLoader"})
+    return sorted({*globals(), *_WHERE})
 
 
-__all__ = sorted({*_WHERE, "DataLoader"})
+__all__ = sorted(_WHERE)

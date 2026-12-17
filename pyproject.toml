@@ -161,9 +161,9 @@ relative_files = true
 [tool.coverage.report]
 precision = 2
 # The reporting job has a fresh checkout without this installation-generated file.
-# Excluded from the 95% gate: generated version metadata, the slot compiler, and
-# the fused loader/kernel backends (exercised by relocated loader/kernel tests
-# but below the global ratio until optional stable-datasets is wired in CI).
+# Excluded from the 95% gate on purpose for this PR: generated version metadata,
+# the slot compiler, and the fused loader/kernel backends (covered by unit tests
+# outside this ratio; not folded into the global 95% floor yet).
 omit = [
     "stable_pretraining/_version.py",
     "stable_pretraining/data/pipeline/compiler.py",

@@ -23,6 +23,7 @@ from stable_pretraining.data.loader import (
     Records,
     engine,
 )
+from stable_pretraining.tests.support.cuda_flags import REAL_CUDA
 from stable_pretraining.data.loader._batches import make_control, write_control
 from stable_pretraining.data.loader.stages import (
     StagedBatch,
@@ -129,13 +130,6 @@ def fake_cuda(monkeypatch):
     monkeypatch.setattr(torch.cuda, "device", lambda device: contextlib.nullcontext())
     monkeypatch.setattr(torch.cuda, "set_device", lambda device: None)
     return runtime
-
-
-REAL_CUDA = (
-    [pytest.param("cuda", id="real-cuda", marks=pytest.mark.gpu)]
-    if torch.cuda.is_available()
-    else []
-)
 
 
 @pytest.fixture(params=["cpu", *REAL_CUDA])

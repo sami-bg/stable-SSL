@@ -1,4 +1,5 @@
 """Tests for unified PlanLoader.from_dataset(Storage, ) / PlanLoader.from_dataset(StableDataset, ) -> PlanLoader across all modalities."""
+
 from __future__ import annotations
 
 from stable_pretraining.data.loader import PlanLoader
@@ -10,32 +11,81 @@ import torch
 from stable_datasets.codecs import RestartJpeg
 from stable_datasets.core.cache import open_cache
 from stable_datasets.core.dataset import StableDataset
-from stable_datasets.core.schema import Array3D, Audio, ClassLabel, DatasetInfo, Features, Image, Mask, Series, Value, Video, VideoStorage
+from stable_datasets.core.schema import (
+    Array3D,
+    Audio,
+    ClassLabel,
+    DatasetInfo,
+    Features,
+    Image,
+    Mask,
+    Series,
+    Value,
+    Video,
+    VideoStorage,
+)
 from stable_pretraining.data.loader import EpochSampler, Planner, Records, Uniform
 from stable_datasets.storage import RowStorage, VideoFramesStorage
 from stable_datasets.storage.rows import write_lance_cache
 from stable_datasets.storage.sources import LocalSource
-from stable_pretraining.data.pipeline import ColorJitter, Compose, Flip, MultiView, Normalize, RandomCrop, RandomResizedCrop, Resize, ZScoreScaler
-torch = pytest.importorskip('torch')
-pytest.importorskip('numba')
+from stable_pretraining.data.pipeline import (
+    ColorJitter,
+    Compose,
+    Flip,
+    MultiView,
+    Normalize,
+    RandomCrop,
+    RandomResizedCrop,
+    Resize,
+    ZScoreScaler,
+)
+
+torch = pytest.importorskip("torch")
+pytest.importorskip("numba")
 from stable_pretraining.data.loader import Planner, SamplingIndex, build_batch
 from stable_pretraining.data.loader._rng import SampleRngs
-from stable_pretraining.data.pipeline import Compose, Flip, MultiView, Normalize, RandomResizedCrop
-pytest.importorskip('torchvision')
+from stable_pretraining.data.pipeline import (
+    Compose,
+    Flip,
+    MultiView,
+    Normalize,
+    RandomResizedCrop,
+)
+
+pytest.importorskip("torchvision")
 from stable_datasets.codecs import Chunks, RestartJpeg
 from stable_datasets.codecs.chunks import encode
-from stable_pretraining.data.loader import Planner, Records, SamplingIndex, Uniform, fetch_and_decode
+from stable_pretraining.data.loader import (
+    Planner,
+    Records,
+    SamplingIndex,
+    Uniform,
+    fetch_and_decode,
+)
 from stable_pretraining.data.loader.plan import COALESCE_GAP
-from stable_pretraining.data.pipeline import Compose, Flip, Normalize, RandomCrop, RandomResizedCrop
-from stable_pretraining.data.loader import ClassBalanced, ClipWindows, SamplingIndex, Uniform, Weighted
+from stable_pretraining.data.pipeline import (
+    Compose,
+    Flip,
+    Normalize,
+    RandomCrop,
+    RandomResizedCrop,
+)
+from stable_pretraining.data.loader import (
+    ClassBalanced,
+    ClipWindows,
+    SamplingIndex,
+    Uniform,
+    Weighted,
+)
 import pickle
-from stable_pretraining.data.loader import ClassBalanced, EpochSampler, SamplingIndex, Uniform, Weighted, coerce_sampler
-
-
-
-
-
-
+from stable_pretraining.data.loader import (
+    ClassBalanced,
+    EpochSampler,
+    SamplingIndex,
+    Uniform,
+    Weighted,
+    coerce_sampler,
+)
 
 
 def _make_lance_dataset(
@@ -492,10 +542,6 @@ def test_flat_memory_across_epochs_in_plan_loader(tmp_path):
         tracemalloc.stop()
 
 
-
-
-
-
 def _planner(records):
     index = SamplingIndex(np.arange(len(records)), label=np.arange(len(records)) * 10)
     return Planner(RestartJpeg(), records, Compose(RandomResizedCrop(32, scale=(0.1, 0.5)), Flip(), Normalize()),
@@ -607,9 +653,6 @@ def test_resume_from_a_batch(jpeg_store):  # noqa: F811
     assert torch.equal(later["image"], build_batch(planner, source, 4, 1, 3)["image"])
     with pytest.raises(TypeError):
         len(PlanLoader(planner, source, 4))
-
-
-
 
 
 def same(a, b, chain):
@@ -792,7 +835,6 @@ def test_chunked_volumes(tmp_path):
         )
 
 
-
 def test_weighted_follows_weights_and_uniform_is_seeded():
     index = SamplingIndex(np.arange(4), weight=np.array([0.0, 1.0, 3.0, 0.0]))
     rows = Weighted().draw(np.random.default_rng(0), index, 40_000)
@@ -929,10 +971,6 @@ def test_bad_windows_indexes_and_samplers():
         SamplingIndex(np.arange(2), weight=np.array([1.0, -1.0]))
     with pytest.raises(ValueError, match="weight column"):
         Weighted().draw(np.random.default_rng(0), SamplingIndex.whole(3), 1)
-
-
-
-
 
 
 def test_epoch_sampler_without_replacement_and_epoch_change():

@@ -19,8 +19,11 @@ pytest.importorskip("hypothesis")
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from stable_datasets import PerformanceWarning
-from stable_datasets.core.fallbacks import active_fallbacks, reset_fallbacks
+from stable_pretraining.data.pipeline._fallbacks import (
+    PerformanceWarning,
+    active_fallbacks,
+    reset_fallbacks,
+)
 from stable_pretraining.data.loader import (
     EpochSampler,
     ShardLayout,

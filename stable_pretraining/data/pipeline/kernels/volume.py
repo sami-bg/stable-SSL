@@ -838,7 +838,7 @@ def fused_batch(
         native,
         zstd_native,
     )
-    from ...loader.plan import MappedBytes
+    from stable_datasets.loading import MappedBytes
     from .registry import select_fast
 
     lib = native()
@@ -958,7 +958,7 @@ def fused_batch_gpu(
     """
     import torch
 
-    from ...loader.plan import MappedBytes
+    from stable_datasets.loading import MappedBytes
     from .volume_triton import gather_triton, triton_usable
 
     if not triton_usable(device):

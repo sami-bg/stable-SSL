@@ -102,4 +102,8 @@ def no_fusion_breaks():
         yield
 
 
-pytestmark = pytest.mark.integration
+def pytest_collection_modifyitems(items):
+    prefix = "/tests/integration/scenarios/"
+    for item in items:
+        if prefix in str(item.path).replace("\\", "/"):
+            item.add_marker(pytest.mark.integration)

@@ -5,8 +5,9 @@ from __future__ import annotations
 import warnings
 import numpy as np
 import pytest
+
 pytestmark = pytest.mark.unit
-torch = pytest.importorskip('torch')
+torch = pytest.importorskip("torch")
 import stable_pretraining.data.pipeline as T
 from stable_pretraining.data.pipeline.kernels import select_view_fast
 from stable_pretraining.data.pipeline.node import walk
@@ -15,12 +16,7 @@ import torch
 from stable_pretraining.data.pipeline.node import shapes_from_batch
 
 
-
-
-
-
 tv2 = pytest.importorskip("torchvision.transforms.v2")
-
 
 
 @pytest.fixture(autouse=True)
@@ -99,11 +95,6 @@ def test_video_random_apply_folds_into_dense_clips():
         and sel.matched
         and plan.branches[0].signature[0] == "video.dense_clips"
     )
-
-
-
-
-
 
 
 class Mark(T.Op):
@@ -300,11 +291,6 @@ def test_a_choice_inside_a_multiview_stays_per_sample_deterministic():
     again = tf.apply_batch(batch, rng=np.random.default_rng(6))
     for a, b in zip(first["views"], again["views"]):
         assert torch.equal(a["image"], b["image"])
-
-
-
-
-
 
 
 def _flip_pipeline(source):

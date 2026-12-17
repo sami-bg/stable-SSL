@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-
 from stable_pretraining.data.loader import PlanLoader
 import numpy as np
 import pytest
+
+pytestmark = pytest.mark.unit
 import torch
 
 from stable_datasets import (

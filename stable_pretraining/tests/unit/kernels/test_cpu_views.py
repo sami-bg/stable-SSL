@@ -1,6 +1,7 @@
 """The numba CPU view-stage kernels (``transforms.kernels.views.cpu``) against the torch ``roi_align`` path they replace: same drawn
 parameters, outputs within the registry's ``1/255`` view tolerance; fast-path selection and fallbacks; determinism.
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -9,18 +10,17 @@ import torch
 import stable_pretraining.data.pipeline as T
 from stable_pretraining.data.loader import PlanLoader
 from stable_pretraining.tests.unit.loader.test_cuda_stages import _jpeg_planner_with
-from stable_pretraining.tests.unit.loader.test_cuda_staging import CHAINS, _canvas_and_params, _run
+from stable_pretraining.tests.unit.loader.test_cuda_staging import (
+    CHAINS,
+    _canvas_and_params,
+    _run,
+)
 from stable_pretraining.data.pipeline.kernels.views import cpu, cpu_roi
-pytestmark = pytest.mark.skipif(not cpu.AVAILABLE, reason='needs numba')
-torch = pytest.importorskip('torch')
-pytest.importorskip('numba')
+
+pytestmark = pytest.mark.skipif(not cpu.AVAILABLE, reason="needs numba")
+torch = pytest.importorskip("torch")
+pytest.importorskip("numba")
 from stable_pretraining.data.pipeline.kernels.views import cpu_roi
-
-
-
-
-
-
 
 
 def _tensors(out):
@@ -186,12 +186,9 @@ def test_a_kernel_loaded_from_the_numba_cache_gives_the_bits_of_the_one_that_com
     assert np.array_equal(outs[0], outs[1])
 
 
-
-
 # ruff: noqa: E402  (the imports follow the importorskip checks)
 
 roi_align = pytest.importorskip("torchvision.ops").roi_align
-
 
 
 @pytest.mark.parametrize("sr", [2, 1, 0])

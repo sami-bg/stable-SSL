@@ -5,6 +5,7 @@ CUDA loader path is exercised in ``test_augmentation_loaders``) and natively on 
 float handling, agreement with ``torchvision.transforms.v2.functional`` for the same drawn parameters, JAX vs torch,
 and the validation / determinism contract.
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -17,6 +18,7 @@ from stable_pretraining.data.pipeline.kernels import image_triton
 from stable_pretraining.data.pipeline.ops import _pixel
 from stable_pretraining.data.pipeline.ops.randaugment import _OPS
 from torchvision.transforms import InterpolationMode
+
 pytestmark = pytest.mark.unit
 from stable_pretraining.data.pipeline.ops import _UnmarkedCallable
 from stable_pretraining.data.loader import PlanLoader
@@ -24,14 +26,12 @@ from stable_pretraining.tests.unit.loader.test_cuda_stages import _image_ds
 import os
 import subprocess
 import sys
-pytest.importorskip('triton')
-pytest.importorskip('torchvision')
 
+pytest.importorskip("triton")
+pytest.importorskip("torchvision")
 
 
 pytest_plugins = ["stable_pretraining.tests.unit.loader.test_cuda_stages"]
-
-
 
 
 tvF = pytest.importorskip("torchvision.transforms.v2.functional")
@@ -734,11 +734,6 @@ def test_batch_input_must_be_four_dimensional_with_the_pixel_dtype():
         o.apply_batch_tensor(torch.zeros(3, H, W, dtype=torch.uint8), drawn(o, n=3))
 
 
-
-
-
-
-
 LEVELS = torch.arange(256, dtype=torch.uint8)
 THRESHOLDS = [0.0, 1 / 255, 0.25, 0.5, 100 / 255, 128 / 255, 200 / 255, 254 / 255, 1.0]
 
@@ -808,11 +803,6 @@ def test_jax_matches_the_reference_on_uint8_and_float(threshold, layout):
         np.testing.assert_array_equal(got, want.numpy())
 
 
-
-
-
-
-
 def _image(dtype):
     x = torch.arange(256, dtype=torch.uint8).repeat(3, 1).reshape(3, 16, 16)
     return x if dtype == torch.uint8 else x.to(dtype)
@@ -870,10 +860,6 @@ def test_jax_trailing_matches_the_reference(layout):
     if layout == "NHWC":
         got = got.transpose(0, 3, 1, 2)
     np.testing.assert_allclose(got, want, atol=1e-5)
-
-
-
-
 
 
 SHAPES = [(480, 640), (640, 480), (300, 300), (100, 333), (333, 100), (257, 1023)]
@@ -1035,10 +1021,6 @@ def test_dct_denominators_follow_crops_choices_and_opaque_ops():
         T.Compose(T.RandomCrop((16, 16)), T.Resize((8, 8))), [{}, {}], shapes
     )
     assert blocked.tolist() == [1, 1]
-
-
-
-
 
 
 RNG = np.random.default_rng(0)
@@ -1242,10 +1224,6 @@ def test_native_pipeline_matches_torchvision_functional_decode():
     torch.testing.assert_close(got, ext(image), rtol=0, atol=1e-6)
 
 
-
-
-
-
 def _load(ds, tf, **kw):
     return list(
         PlanLoader.from_dataset(
@@ -1344,11 +1322,6 @@ def test_an_op_after_to_image_still_trails_the_fused_view():
         T.RandomResizedCrop(24), T.ToImage(), T.RandomRotation(10), T.Normalize()
     )
     assert "view=view_frames + trailing" in str(tf.explain())
-
-
-
-
-
 
 
 def test_the_kernels_agree_with_torch_in_the_triton_interpreter():

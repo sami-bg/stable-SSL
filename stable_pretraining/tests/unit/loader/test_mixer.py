@@ -1,6 +1,7 @@
 """``DatasetMixer``: Hydra-friendly validation, the three batching modes, per-source pipelines, heterogeneous sources,
 exact (elastic) resume and ``explain()``.
 """
+
 from __future__ import annotations
 
 from stable_pretraining.data.loader import PlanLoader
@@ -10,33 +11,41 @@ import pickle
 from collections import Counter
 import numpy as np
 import pytest
-pytest.importorskip('numba')
-torch = pytest.importorskip('torch')
+
+pytest.importorskip("numba")
+torch = pytest.importorskip("torch")
 from stable_pretraining.data.loader import DatasetMixer, EpochSampler, MixedLoader
 from stable_pretraining.data.loader.mixing import _apportion, _child_seed
 from stable_pretraining.tests.unit.loader import _mixer_support as support
-from stable_pretraining.tests.unit.loader._mixer_support import Stream, assert_same, take, view_tf
-from stable_pretraining.tests.unit.loader.test_cuda_stages import _jpeg_planner, fake_cuda
+from stable_pretraining.tests.unit.loader._mixer_support import (
+    Stream,
+    assert_same,
+    take,
+    view_tf,
+)
+from stable_pretraining.tests.unit.loader.test_cuda_stages import (
+    _jpeg_planner,
+)
 from stable_pretraining.data.pipeline import MultiView
-pytest.importorskip('pyarrow')
-pytest.importorskip('lance')
+
+pytest.importorskip("pyarrow")
+pytest.importorskip("lance")
 from stable_pretraining.data.loader import DatasetMixer, stream_shards
 from stable_datasets.core.schema import Features, Image, Value
 from stable_pretraining.data.loader.mixing import MixedLoader
 from stable_pretraining.tests.support import _shards as shards
-from stable_pretraining.tests.unit.loader._mixer_support import assert_same, take, view_tf
+from stable_pretraining.tests.unit.loader._mixer_support import (
+    assert_same,
+    take,
+    view_tf,
+)
 from stable_pretraining.tests.unit.loader.test_cuda_stages import _jpeg_planner
-from stable_pretraining.tests.unit.loader.test_plan_loader_unified import _make_lance_dataset
+from stable_pretraining.tests.unit.loader.test_plan_loader_unified import (
+    _make_lance_dataset,
+)
 
 
 # ruff: noqa: E402  (the imports follow the importorskip checks)
-
-
-
-
-
-
-
 
 
 MODES = ["random", "stratified", "per_source"]
@@ -929,15 +938,7 @@ def test_close_and_context_manager(ds_a, ds_b):
     assert isinstance(loader, MixedLoader)
 
 
-
 # ruff: noqa: E402  (the imports follow the importorskip checks)
-
-
-
-
-
-
-
 
 
 TAR0, PQ0, LANCE0 = 1000, 2000, 3000

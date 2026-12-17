@@ -7,6 +7,7 @@ dataset schema (default column, modality match, the one data column for a bare c
 import numpy as np
 import pytest
 
+pytestmark = pytest.mark.unit
 
 torch = pytest.importorskip("torch")
 pytest.importorskip("torchvision")

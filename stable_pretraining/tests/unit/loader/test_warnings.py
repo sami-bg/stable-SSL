@@ -13,14 +13,31 @@ import pytest
 import torch
 from PIL import Image
 from stable_datasets import load_dataset
-from stable_pretraining.data.pipeline._fallbacks import PerformanceWarning, active_fallbacks, reset_fallbacks, warn_once
-from stable_datasets.codecs import ImagePrep, image_prep_stats, jpeg_restart, reset_image_prep_stats, video_decode
+from stable_pretraining.data.pipeline._fallbacks import (
+    PerformanceWarning,
+    active_fallbacks,
+    reset_fallbacks,
+    warn_once,
+)
+from stable_datasets.codecs import (
+    ImagePrep,
+    image_prep_stats,
+    jpeg_restart,
+    reset_image_prep_stats,
+    video_decode,
+)
 from stable_datasets.codecs import volume as volume_codec
 from stable_datasets.core import _native
 from stable_datasets.core._native import HelperUnavailableError
 from stable_pretraining.data.loader import EpochSampler, PlanLoader, Planner
 from stable_datasets.storage.sources import LocalSource, preads
-from stable_pretraining.tests.support.quarantine_jpeg_fixtures import Scrape, baseline, progressive, restart_coded, rotated
+from stable_pretraining.tests.support.quarantine_jpeg_fixtures import (
+    Scrape,
+    baseline,
+    progressive,
+    restart_coded,
+    rotated,
+)
 from stable_pretraining.data.pipeline import Compose, Normalize, RandomCrop
 from stable_pretraining.data.pipeline import CompileFallbackWarning
 from stable_pretraining.data.pipeline.kernels import registry, trailing
@@ -29,12 +46,9 @@ import sys
 import stable_pretraining.data.pipeline as T
 from stable_datasets.core.schema import ClassLabel, Features, Image
 from stable_pretraining.data.loader import PlanLoader
-from stable_pretraining.tests.unit.loader.test_plan_loader_unified import _make_lance_dataset
-
-
-
-
-
+from stable_pretraining.tests.unit.loader.test_plan_loader_unified import (
+    _make_lance_dataset,
+)
 
 
 def _perf_warning_types() -> tuple[type[Warning], ...]:
@@ -596,10 +610,6 @@ def test_loader_batches_are_identical_with_the_pread_fallback(records, no_compil
     for k in want:
         if isinstance(want[k], torch.Tensor):
             torch.testing.assert_close(got[k], want[k], rtol=0, atol=0)
-
-
-
-
 
 
 @pytest.fixture

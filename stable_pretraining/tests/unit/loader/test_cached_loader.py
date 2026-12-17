@@ -16,9 +16,11 @@ pytest.importorskip("numba")
 torch = pytest.importorskip("torch")
 
 import stable_pretraining.data.pipeline as T
-from stable_datasets import PerformanceWarning
 from stable_datasets.codecs import RestartJpeg
-from stable_datasets.core.fallbacks import active_fallbacks
+from stable_pretraining.data.pipeline._fallbacks import (
+    PerformanceWarning,
+    active_fallbacks,
+)
 from stable_pretraining.data.loader import EpochSampler, PlanLoader, Planner
 from stable_pretraining.data.loader.locality import layout_from_records
 from stable_datasets.storage.sources import CachedSource, CacheStats, LocalSource
@@ -475,7 +477,7 @@ def test_shuffle_true_over_a_small_cache_warns_once_through_the_loader_and_shows
     )
     assert warned(lambda: build(True)) == [], "once per process"
     assert "shuffle:uniform-exceeds-cache" in active_fallbacks()
-    from stable_datasets.core.fallbacks import reset_fallbacks
+    from stable_pretraining.data.pipeline._fallbacks import reset_fallbacks
 
     reset_fallbacks()
     assert warned(lambda: build("uniform")) == []
