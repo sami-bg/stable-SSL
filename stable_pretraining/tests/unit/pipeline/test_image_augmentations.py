@@ -5,26 +5,37 @@ CUDA loader path is exercised in ``test_augmentation_loaders``) and natively on 
 float handling, agreement with ``torchvision.transforms.v2.functional`` for the same drawn parameters, JAX vs torch,
 and the validation / determinism contract.
 """
-
 from __future__ import annotations
-
-pytest_plugins = ["stable_pretraining.tests.unit.loader.test_cuda_stages"]
 
 import numpy as np
 import pytest
 import torch
-
 import stable_pretraining.data.pipeline as T
 from stable_pretraining.tests.unit.kernels import _image_triton_checks as triton_checks
-from stable_pretraining.tests.unit.loader.test_cuda_stages import REAL_CUDA  # noqa: F401
+from stable_pretraining.tests.unit.loader.test_cuda_stages import REAL_CUDA
 from stable_pretraining.data.pipeline.kernels import image_triton
 from stable_pretraining.data.pipeline.ops import _pixel
 from stable_pretraining.data.pipeline.ops.randaugment import _OPS
+from torchvision.transforms import InterpolationMode
+pytestmark = pytest.mark.unit
+from stable_pretraining.data.pipeline.ops import _UnmarkedCallable
+from stable_pretraining.data.loader import PlanLoader
+from stable_pretraining.tests.unit.loader.test_cuda_stages import _image_ds
+import os
+import subprocess
+import sys
+pytest.importorskip('triton')
+pytest.importorskip('torchvision')
+
+
+
+pytest_plugins = ["stable_pretraining.tests.unit.loader.test_cuda_stages"]
+
+
 
 
 tvF = pytest.importorskip("torchvision.transforms.v2.functional")
 v2 = pytest.importorskip("torchvision.transforms.v2")
-from torchvision.transforms import InterpolationMode  # noqa: E402
 
 
 H, W, N = 24, 20, 6
@@ -721,3 +732,650 @@ def test_batch_input_must_be_four_dimensional_with_the_pixel_dtype():
         o.apply_batch_tensor(torch.zeros(2, 3, H, W, dtype=torch.int32), drawn(o, n=2))
     with pytest.raises(ValueError, match=r"\(B, C, H, W\)"):
         o.apply_batch_tensor(torch.zeros(3, H, W, dtype=torch.uint8), drawn(o, n=3))
+
+
+
+
+
+
+
+LEVELS = torch.arange(256, dtype=torch.uint8)
+THRESHOLDS = [0.0, 1 / 255, 0.25, 0.5, 100 / 255, 128 / 255, 200 / 255, 254 / 255, 1.0]
+
+
+def _image(dtype):
+    x = LEVELS.repeat(3, 1).reshape(3, 16, 16)
+    return x if dtype == torch.uint8 else x.to(dtype) / 255
+
+
+@pytest.mark.parametrize("threshold", THRESHOLDS)
+def test_uint8_and_float_inputs_invert_the_same_pixels(threshold):
+    op = T.Solarize(threshold, p=1.0)
+    params = op.draw(np.random.default_rng(0), np.array([[16, 16]]))
+    u8 = op.apply(_image(torch.uint8), params, 0)
+    fl = op.apply(_image(torch.float32), params, 0)
+    assert u8.dtype == torch.uint8 and fl.dtype == torch.float32
+    assert torch.equal((fl * 255).round().to(torch.uint8), u8)
+    assert (u8 != _image(torch.uint8)).any()
+
+
+@pytest.mark.parametrize("threshold", THRESHOLDS)
+@pytest.mark.parametrize("dtype", [torch.uint8, torch.float32])
+def test_batched_matches_per_sample(threshold, dtype):
+    op = T.Solarize(threshold, p=0.6)
+    params = op.draw(np.random.default_rng(3), np.full((6, 2), 16))
+    xs = torch.stack([_image(dtype)] * 6)
+    got = op.apply_batch_tensor(xs, params)
+    want = torch.stack([op.apply(xs[i], params, i) for i in range(6)])
+    assert torch.equal(got, want)
+
+
+def test_a_uint8_level_is_threshold_over_255_on_every_dtype():
+    op = T.Solarize(128 / 255, p=1.0)
+    params = op.draw(np.random.default_rng(0), np.array([[16, 16]]))
+    out = op.apply(_image(torch.uint8), params, 0)
+    flipped = LEVELS.repeat(3, 1).reshape(3, 16, 16)
+    assert torch.equal(out, torch.where(flipped >= 128, 255 - flipped, flipped))
+
+
+@pytest.mark.parametrize("threshold", [-0.1, 1.5, 128, 128.0, float("nan")])
+def test_a_threshold_outside_the_unit_range_is_an_error(threshold):
+    with pytest.raises(ValueError, match="fraction of the full range"):
+        T.Solarize(threshold)
+
+
+@pytest.mark.parametrize("threshold", [0.5, 128 / 255, 200 / 255])
+@pytest.mark.parametrize("layout", ["NCHW", "NHWC"])
+def test_jax_matches_the_reference_on_uint8_and_float(threshold, layout):
+    pytest.importorskip("jax")
+    from stable_pretraining.data.pipeline.kernels.jax import to_jax_array
+    from stable_pretraining.data.pipeline.kernels.jax.img2d import run_trailing_ops_jax
+
+    op = T.Solarize(threshold, p=0.7)
+    params = op.draw(np.random.default_rng(1), np.full((5, 2), 16))
+    for dtype in (torch.uint8, torch.float32):
+        xs = torch.stack([_image(dtype)] * 5)
+        want = op.apply_batch_tensor(xs, params)
+        arr = xs if layout == "NCHW" else xs.permute(0, 2, 3, 1)
+        got = np.asarray(
+            run_trailing_ops_jax(
+                [op], [params], to_jax_array(arr.contiguous()), layout=layout
+            )
+        )
+        if layout == "NHWC":
+            got = got.transpose(0, 3, 1, 2)
+        assert got.dtype == want.numpy().dtype
+        np.testing.assert_array_equal(got, want.numpy())
+
+
+
+
+
+
+
+def _image(dtype):
+    x = torch.arange(256, dtype=torch.uint8).repeat(3, 1).reshape(3, 16, 16)
+    return x if dtype == torch.uint8 else x.to(dtype)
+
+
+def _apply(op, x):
+    params = op.draw(np.random.default_rng(0), np.array([x.shape[-2:]]))
+    return op.apply(x, params, 0)
+
+
+def test_uint8_is_scaled_to_the_unit_range_before_normalizing():
+    out = _apply(T.Normalize(mean=0.5, std=0.5), _image(torch.uint8))
+    assert out.dtype == torch.float32 and out.min() == -1.0 and out.max() == 1.0
+
+
+def test_uint8_and_its_float_scaling_normalize_identically():
+    op = T.Normalize(mean=(0.485, 0.456, 0.406), std=(0.229, 0.224, 0.225))
+    u8 = _apply(op, _image(torch.uint8))
+    fl = _apply(op, _image(torch.float32) / 255)
+    torch.testing.assert_close(u8, fl, atol=1e-6, rtol=0)
+
+
+def test_float_and_other_integer_dtypes_are_not_rescaled():
+    op = T.Normalize(mean=10.0, std=2.0)
+    for dtype in (torch.float32, torch.int16, torch.int32):
+        torch.testing.assert_close(
+            _apply(op, _image(dtype)), (_image(torch.float32) - 10.0) / 2.0
+        )
+
+
+def test_batched_matches_per_sample_normalize_uint8():
+    op = T.Normalize(mean=(0.5, 0.4, 0.3), std=(0.2, 0.3, 0.4))
+    params = op.draw(np.random.default_rng(0), np.full((4, 2), 16))
+    xs = torch.stack([_image(torch.uint8)] * 4)
+    want = torch.stack([op.apply(xs[i], params, i) for i in range(4)])
+    torch.testing.assert_close(op.apply_batch_tensor(xs, params), want)
+
+
+@pytest.mark.parametrize("layout", ["NCHW", "NHWC"])
+def test_jax_trailing_matches_the_reference(layout):
+    pytest.importorskip("jax")
+    from stable_pretraining.data.pipeline.kernels.jax import to_jax_array
+    from stable_pretraining.data.pipeline.kernels.jax.img2d import run_trailing_ops_jax
+
+    op = T.Normalize(mean=(0.5, 0.4, 0.3), std=(0.2, 0.3, 0.4))
+    params = op.draw(np.random.default_rng(0), np.full((3, 2), 16))
+    xs = torch.stack([_image(torch.uint8)] * 3)
+    want = op.apply_batch_tensor(xs, params).numpy()
+    arr = xs if layout == "NCHW" else xs.permute(0, 2, 3, 1)
+    got = np.asarray(
+        run_trailing_ops_jax(
+            [op], [params], to_jax_array(arr.contiguous()), layout=layout
+        )
+    )
+    if layout == "NHWC":
+        got = got.transpose(0, 3, 1, 2)
+    np.testing.assert_allclose(got, want, atol=1e-5)
+
+
+
+
+
+
+SHAPES = [(480, 640), (640, 480), (300, 300), (100, 333), (333, 100), (257, 1023)]
+
+
+def _image(h, w, dtype=torch.float32):
+    x = torch.rand(3, h, w)
+    return x if dtype == torch.float32 else (x * 255).to(dtype)
+
+
+def _shorter_edge(size, h, w):
+    """Torchvision's rule: the shorter edge becomes ``size``, the longer is ``int(size * long / short)``."""
+    return (size, int(size * w / h)) if h <= w else (int(size * h / w), size)
+
+
+@pytest.mark.parametrize("mode", ["bilinear", "nearest", "bicubic"])
+@pytest.mark.parametrize(("h", "w"), SHAPES)
+def test_an_int_size_sets_the_shorter_edge(h, w, mode):
+    op = T.Resize(64, interpolation=mode)
+    out = T.Compose(op)({"image": _image(h, w)})["image"]
+    assert tuple(out.shape[-2:]) == _shorter_edge(64, h, w)
+
+
+def test_a_tuple_size_is_exact_and_a_one_element_tuple_is_an_int():
+    assert tuple(T.Resize((40, 90))({"image": _image(480, 640)})["image"].shape) == (
+        3,
+        40,
+        90,
+    )
+    assert T.Resize((64,)) == T.Resize(64)
+    assert tuple(T.Resize([64])({"image": _image(100, 300)})["image"].shape[-2:]) == (
+        64,
+        192,
+    )
+
+
+@pytest.mark.parametrize("size", [0, -4, (0, 4), (4, -1), (1, 2, 3)])
+def test_a_bad_size_is_an_error(size):
+    with pytest.raises(ValueError, match="Resize size"):
+        T.Resize(size)
+
+
+def test_out_shape_matches_what_apply_produces_per_sample():
+    op = T.Resize(48)
+    shapes = np.array(SHAPES)
+    planned = op.out_shape({}, shapes)
+    for (h, w), want in zip(SHAPES, planned):
+        assert tuple(op.apply(_image(h, w), {}, 0).shape[-2:]) == tuple(want)
+
+
+def test_a_batch_of_one_shape_is_resized_at_once_and_matches_per_sample():
+    xs = torch.rand(4, 3, 120, 200)
+    op = T.Resize(32)
+    out = T.Compose(op).apply_batch({"image": xs}, rng=np.random.default_rng(0))[
+        "image"
+    ]
+    assert tuple(out.shape) == (4, 3, 32, 53)
+    for i in range(4):
+        torch.testing.assert_close(out[i], op.apply(xs[i], {}, i))
+
+
+def test_a_batch_of_mixed_aspect_ratios_returns_a_list_of_exact_outputs():
+    items = [_image(h, w) for h, w in SHAPES]
+    out = T.Compose(T.Resize(32)).apply_batch(
+        {"image": items}, rng=np.random.default_rng(0)
+    )["image"]
+    assert isinstance(out, list)
+    assert [tuple(t.shape[-2:]) for t in out] == [
+        _shorter_edge(32, h, w) for h, w in SHAPES
+    ]
+
+
+def test_a_video_clip_keeps_its_frames_and_resizes_each_to_the_shorter_edge():
+    clip = torch.rand(5, 3, 90, 160)
+    out = T.Compose(T.Resize(45, source="video"))({"video": clip})["video"]
+    assert tuple(out.shape) == (5, 3, 45, 80)
+
+
+def test_an_image_and_its_mask_resize_to_the_same_shape():
+    tf = T.Compose(
+        T.Resize(
+            32,
+            source=["image", "mask"],
+            interpolation={"image": "bilinear", "mask": "nearest"},
+        )
+    )
+    sample = {
+        "image": _image(100, 300),
+        "mask": torch.randint(0, 3, (1, 100, 300), dtype=torch.uint8),
+    }
+    out = tf(sample)
+    assert out["image"].shape[-2:] == out["mask"].shape[-2:] == (32, 96)
+    assert out["mask"].dtype == torch.uint8
+
+
+def test_the_signature_tells_a_shorter_edge_from_a_square():
+    assert T.Resize(32).signature() != T.Resize((32, 32)).signature()
+
+
+# -- the fused paired spatial path -------------------------------------------------------------------------------------
+
+
+def test_compiled_and_reference_pipelines_agree_on_a_shorter_edge_resize():
+    tf = T.Compose(T.Resize(24), T.Normalize())
+    xs = torch.randint(0, 256, (3, 3, 60, 90), dtype=torch.uint8)
+    ref = tf.apply_batch({"image": xs}, rng=np.random.default_rng(0))["image"]
+    one = torch.stack([tf({"image": xs[i]})["image"] for i in range(3)])
+    assert tuple(ref.shape) == (3, 3, 24, 36)
+    torch.testing.assert_close(ref, one, rtol=0, atol=1e-5)
+
+
+def test_the_dct_downscale_follows_the_shorter_edge():
+    from stable_pretraining.data.pipeline.dct import select_dct_scales
+
+    scales = select_dct_scales(
+        T.Compose(T.Resize(100)), [{}], np.array([[800, 1600], [200, 4000], [450, 450]])
+    )
+    assert scales.tolist() == [8, 2, 4]
+
+
+def test_dct_denominators_follow_crops_choices_and_opaque_ops():
+    from stable_pretraining.data.pipeline.dct import select_dct_scales
+
+    shapes = np.array([[256.0, 256.0], [64.0, 64.0]])
+    assert select_dct_scales(None, None, shapes).tolist() == [1, 1]
+    compiled = T.compile_pipeline(T.Resize((32, 32)))
+    inner = compiled.transform
+    compiled_params = [{}] if isinstance(inner, T.Compose) else {}
+    assert select_dct_scales(compiled, compiled_params, shapes).tolist() == [8, 2]
+    crop = select_dct_scales(
+        T.RandomResizedCrop((16, 16)),
+        {"box": np.array([[0, 0, 128, 128], [0, 0, 16, 16]], np.float64)},
+        shapes,
+    )
+    assert crop.tolist() == [8, 1]
+    views = select_dct_scales(
+        T.MultiView([T.Resize((32, 32)), T.Resize((64, 64))]),
+        {"branches": [[{}], [{}]]},
+        shapes,
+    )
+    assert views.tolist() == [4, 1]
+    applied = select_dct_scales(
+        T.RandomApply(T.Resize((32, 32)), p=1),
+        {"apply": np.array([True, False]), "inner": {}},
+        shapes,
+    )
+    assert applied.tolist() == [8, 1]
+    chosen = select_dct_scales(
+        T.RandomChoice([T.Resize((32, 32)), T.Resize((128, 128))]),
+        {"choice": np.array([0, 1]), "inner": [{}, {}]},
+        shapes,
+    )
+    assert chosen.tolist() == [8, 1]
+    flipped = select_dct_scales(
+        T.Compose(T.Flip(p=0), T.Resize((32, 32))), [{}, {}], shapes
+    )
+    assert flipped.tolist() == [8, 2]
+    blocked = select_dct_scales(
+        T.Compose(T.RandomCrop((16, 16)), T.Resize((8, 8))), [{}, {}], shapes
+    )
+    assert blocked.tolist() == [1, 1]
+
+
+
+
+
+
+RNG = np.random.default_rng(0)
+
+
+def _hwc(h=6, w=8, c=3):
+    return RNG.integers(0, 256, size=(h, w, c), dtype=np.uint8)
+
+
+def _run(op, x):
+    return T.Compose(op)({"image": x}, rng=np.random.default_rng(0))["image"]
+
+
+# -- ToImage ---------------------------------------------------------------------------------------------------------
+
+
+def test_a_pil_image_becomes_a_float_chw_tensor_in_the_unit_range():
+    pil = pytest.importorskip("PIL.Image")
+    arr = _hwc()
+    out = _run(T.ToImage(), pil.fromarray(arr))
+    assert out.dtype == torch.float32 and tuple(out.shape) == (3, 6, 8)
+    torch.testing.assert_close(
+        out, torch.from_numpy(arr).permute(2, 0, 1).float() / 255
+    )
+
+
+def test_hwc_and_hw_arrays_gain_a_channel_first_layout():
+    arr = _hwc(c=4)
+    assert tuple(_run(T.ToImage(), arr).shape) == (4, 6, 8)
+    assert tuple(_run(T.ToImage(), arr[:, :, 0]).shape) == (1, 6, 8)
+
+
+def test_uint8_tensors_are_scaled_and_float_tensors_only_cast():
+    u8 = torch.arange(256, dtype=torch.uint8).repeat(3, 1).reshape(3, 16, 16)
+    out = _run(T.ToImage(), u8)
+    assert out.dtype == torch.float32 and out.min() == 0 and out.max() == 1
+    f64 = torch.rand(3, 4, 4, dtype=torch.float64)
+    got = _run(T.ToImage(), f64)
+    assert got.dtype == torch.float32
+    torch.testing.assert_close(got, f64.float())
+
+
+def test_other_dtypes_are_an_error_rather_than_a_guess():
+    with pytest.raises(TypeError, match="uint8 or floating-point"):
+        _run(T.ToImage(), torch.zeros(3, 4, 4, dtype=torch.int16))
+
+
+def test_a_batched_tensor_is_converted_at_once_and_matches_per_sample():
+    xs = torch.randint(0, 256, (5, 3, 6, 8), dtype=torch.uint8)
+    out = T.Compose(T.ToImage()).apply_batch(
+        {"image": xs}, rng=np.random.default_rng(0)
+    )["image"]
+    assert out.dtype == torch.float32 and out.shape == xs.shape
+    for i in range(5):
+        torch.testing.assert_close(out[i], _run(T.ToImage(), xs[i]))
+
+
+def test_a_ragged_batch_of_arrays_stays_a_list_of_tensors():
+    items = [_hwc(6, 8), _hwc(10, 4), _hwc(6, 8)]
+    out = T.Compose(T.ToImage()).apply_batch(
+        {"image": items}, rng=np.random.default_rng(0)
+    )["image"]
+    assert [tuple(t.shape) for t in out] == [(3, 6, 8), (3, 10, 4), (3, 6, 8)]
+
+
+def test_to_image_then_normalize_gives_the_usual_standardized_tensor():
+    arr = _hwc()
+    out = _run(T.Compose(T.ToImage(), T.Normalize(mean=0.5, std=0.5)), arr)
+    torch.testing.assert_close(
+        out, (torch.from_numpy(arr).permute(2, 0, 1).float() / 255 - 0.5) / 0.5
+    )
+
+
+# -- RGB -------------------------------------------------------------------------------------------------------------
+
+
+def test_rgb_repeats_gray_drops_alpha_and_passes_rgb_through():
+    gray, rgb, rgba = torch.rand(1, 5, 7), torch.rand(3, 5, 7), torch.rand(4, 5, 7)
+    assert torch.equal(_run(T.RGB(), gray), gray.expand(3, 5, 7))
+    assert _run(T.RGB(), rgb) is rgb
+    assert torch.equal(_run(T.RGB(), rgba), rgba[:3])
+    with pytest.raises(ValueError, match="1, 3 or 4 channels"):
+        _run(T.RGB(), torch.rand(2, 5, 7))
+
+
+def test_rgb_converts_a_pil_image_and_keeps_it_a_pil_image():
+    pil = pytest.importorskip("PIL.Image")
+    out = _run(T.RGB(), pil.fromarray(_hwc(c=4), "RGBA"))
+    assert out.mode == "RGB" and out.size == (8, 6)
+    assert _run(T.RGB(), pil.fromarray(_hwc(c=1)[:, :, 0], "L")).mode == "RGB"
+
+
+def test_rgb_on_video_and_batches_acts_on_the_channel_axis():
+    video = torch.rand(4, 1, 5, 7)
+    assert tuple(_run(T.RGB(), video).shape) == (4, 3, 5, 7)
+    batch = torch.rand(2, 4, 5, 7)
+    out = T.Compose(T.RGB()).apply_batch(
+        {"image": batch}, rng=np.random.default_rng(0)
+    )["image"]
+    assert torch.equal(out, batch[:, :3])
+
+
+def test_mixed_channel_batches_of_a_list_are_converted_per_sample():
+    items = [torch.rand(1, 5, 7), torch.rand(4, 5, 7), torch.rand(3, 9, 7)]
+    out = T.Compose(T.RGB()).apply_batch(
+        {"image": items}, rng=np.random.default_rng(0)
+    )["image"]
+    assert [tuple(t.shape) for t in out] == [(3, 5, 7), (3, 5, 7), (3, 9, 7)]
+
+
+def test_rgb_then_to_image_on_pil_inputs_is_a_standard_decode_pipeline():
+    pil = pytest.importorskip("PIL.Image")
+    arr = _hwc(c=4)
+    out = _run(T.Compose(T.RGB(), T.ToImage()), pil.fromarray(arr, "RGBA"))
+    torch.testing.assert_close(
+        out, torch.from_numpy(arr[:, :, :3]).permute(2, 0, 1).float() / 255
+    )
+
+
+# -- JAX -------------------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("layout", ["NCHW", "NHWC"])
+def test_jax_trailing_matches_the_reference_convert(layout):
+    pytest.importorskip("jax")
+    from stable_pretraining.data.pipeline.kernels.jax import to_jax_array
+    from stable_pretraining.data.pipeline.kernels.jax.img2d import run_trailing_ops_jax
+
+    for op, channels in ((T.ToImage(), 3), (T.RGB(), 1), (T.RGB(), 4)):
+        xs = torch.randint(0, 256, (3, channels, 6, 8), dtype=torch.uint8)
+        want = op.apply_batch_tensor(xs, {}).numpy()
+        arr = xs if layout == "NCHW" else xs.permute(0, 2, 3, 1)
+        got = np.asarray(
+            run_trailing_ops_jax(
+                [op], [{}], to_jax_array(arr.contiguous()), layout=layout
+            )
+        )
+        if layout == "NHWC":
+            got = got.transpose(0, 3, 1, 2)
+        assert got.dtype == want.dtype
+        np.testing.assert_allclose(got, want, atol=1e-6)
+
+
+# -- external library ops (no auto-translation) ----------------------------------------------------------------------
+
+
+@pytest.fixture(params=["v1", "v2"])
+def tv(request):
+    pytest.importorskip("torchvision")
+    if request.param == "v1":
+        import torchvision.transforms as tvt
+    else:
+        import torchvision.transforms.v2 as tvt
+    return tvt
+
+
+def _lowered(fn):
+    (op,) = T.Compose(fn).ops
+    return op
+
+
+def test_torchvision_ops_stay_external_callables(tv):
+    op = _lowered(tv.ToTensor() if hasattr(tv, "ToTensor") else tv.ToImage())
+    assert isinstance(op, _UnmarkedCallable) and op.external
+    if tv.__name__.endswith("v2"):
+        import torchvision.transforms.v2 as v2
+        from torchvision import tv_tensors
+
+        for fn in (
+            v2.ToImage(),
+            v2.ToDtype(torch.float32, scale=True),
+            v2.ToDtype({tv_tensors.Image: torch.float32, "others": None}, scale=True),
+            v2.RGB(),
+            v2.ToDtype(torch.float32),
+            v2.ToDtype(torch.uint8, scale=True),
+            v2.ToDtype(torch.float16, scale=True),
+        ):
+            ext = _lowered(fn)
+            assert isinstance(ext, _UnmarkedCallable) and ext.external
+
+
+def test_native_pipeline_matches_torchvision_functional_decode():
+    pytest.importorskip("torchvision")
+    pil = pytest.importorskip("PIL.Image")
+    import torchvision.transforms.v2 as v2
+
+    ext = v2.Compose(
+        [
+            v2.RGB(),
+            v2.ToImage(),
+            v2.ToDtype(torch.float32, scale=True),
+            v2.Normalize([0.5] * 3, [0.25] * 3),
+        ]
+    )
+    image = pil.fromarray(_hwc(c=4), "RGBA")
+    got = T.Compose(
+        T.RGB(),
+        T.ToImage(),
+        T.Normalize([0.5] * 3, [0.25] * 3),
+    )({"image": image}, rng=np.random.default_rng(0))["image"]
+    torch.testing.assert_close(got, ext(image), rtol=0, atol=1e-6)
+
+
+
+
+
+
+def _load(ds, tf, **kw):
+    return list(
+        PlanLoader.from_dataset(
+            ds, 4, transforms=tf, shuffle=True, seed=7, warn_fusion_breaks=False, **kw
+        )
+    )
+
+
+def _close(a, b, *, atol, frac=0.0):
+    a, b = np.asarray(a, dtype=np.float32), np.asarray(b, dtype=np.float32)
+    assert a.shape == b.shape and (np.abs(a - b) > atol).mean() <= frac
+
+
+def test_to_image_after_the_crop_stays_fused(tmp_path):
+    tf = T.Compose(T.RandomResizedCrop(24), T.ToImage(), T.Normalize())
+    text = str(tf.explain())
+    assert "view=view_frames" in text and "trailing" not in text
+    ds = _image_ds(tmp_path, n=12)
+    fast, ref = _load(ds, tf, workers=0), _load(ds, tf, reference=True)
+    for a, b in zip(fast, ref):
+        _close(a["image"], b["image"], atol=2e-4)
+
+
+def test_to_image_after_the_crop_stays_fused_for_sparse_patches(tmp_path):
+    tf = T.Compose(
+        T.RandomResizedCrop(24),
+        T.ToImage(),
+        T.Normalize(),
+        T.PatchMask(8, keep_ratio=0.5, mask_target="keep_idx"),
+    )
+    assert "view=view_patches" in str(tf.explain())
+    ds = _image_ds(tmp_path, n=12)
+    fast, ref = _load(ds, tf, workers=0), _load(ds, tf, reference=True)
+    assert len(fast) == len(ref) == 3
+    for a, b in zip(fast, ref):
+        assert torch.equal(a["keep_idx"], b["keep_idx"])
+        _close(a["image"], b["image"], atol=2e-4)
+
+
+def test_to_image_after_the_crop_matches_the_reference_on_cuda(tmp_path, cuda_runtime):  # noqa: F811
+    tf = T.Compose(T.RandomResizedCrop(24), T.ToImage(), T.Normalize())
+    ds = _image_ds(tmp_path, n=12)
+    staged, ref = (
+        _load(ds, tf, device="cuda", workers=0, pin_memory=False),
+        _load(ds, tf, reference=True),
+    )
+    assert len(staged) == len(ref) == 3
+    for a, b in zip(staged, ref):
+        _close(
+            a["image"].cpu(),
+            b["image"],
+            atol=2e-4,
+            frac=0.0 if cuda_runtime == "fake" else 0.001,
+        )
+
+
+def test_to_image_after_the_crop_matches_the_reference_for_sparse_patches_on_cuda(
+    tmp_path, cuda_runtime
+):  # noqa: F811
+    tf = T.Compose(
+        T.RandomResizedCrop(24),
+        T.ToImage(),
+        T.Normalize(),
+        T.PatchMask(8, keep_ratio=0.5, mask_target="keep_idx"),
+    )
+    ds = _image_ds(tmp_path, n=12)
+    staged, ref = (
+        _load(ds, tf, device="cuda", workers=0, pin_memory=False),
+        _load(ds, tf, reference=True),
+    )
+    assert len(staged) == len(ref) == 3
+    for a, b in zip(staged, ref):
+        assert torch.equal(a["keep_idx"].cpu(), b["keep_idx"])
+        _close(
+            a["image"].cpu(),
+            b["image"],
+            atol=2e-4,
+            frac=0.0 if cuda_runtime == "fake" else 0.001,
+        )
+
+
+def test_to_image_with_flip_and_color_jitter_still_plans_one_fused_view():
+    tf = T.Compose(
+        T.RandomResizedCrop(24),
+        T.ToImage(),
+        T.Flip(),
+        T.ToImage(),
+        T.ColorJitter(0.2, 0.2, 0.2),
+        T.Normalize(),
+    )
+    assert "trailing" not in str(tf.explain())
+
+
+def test_an_op_after_to_image_still_trails_the_fused_view():
+    tf = T.Compose(
+        T.RandomResizedCrop(24), T.ToImage(), T.RandomRotation(10), T.Normalize()
+    )
+    assert "view=view_frames + trailing" in str(tf.explain())
+
+
+
+
+
+
+
+def test_the_kernels_agree_with_torch_in_the_triton_interpreter():
+    code = "from stable_pretraining.tests.unit.kernels import _image_triton_checks as c; c.run_all('cpu')"
+    p = subprocess.run(
+        [sys.executable, "-c", code],
+        env={**os.environ, "TRITON_INTERPRET": "1"},
+        capture_output=True,
+        text=True,
+    )
+    assert p.returncode == 0, p.stdout + p.stderr
+
+
+@pytest.mark.gpu
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="needs a GPU")
+def test_the_kernels_agree_with_torch_on_cuda():
+    from stable_pretraining.tests.unit.kernels import _image_triton_checks as checks
+
+    checks.run_all("cuda")
+
+
+def test_the_kernels_take_only_what_triton_runs(monkeypatch):
+    monkeypatch.delenv("TRITON_INTERPRET", raising=False)
+    assert not image_triton.usable(torch.zeros(2, 3))
+    monkeypatch.setenv("TRITON_INTERPRET", "1")
+    assert image_triton.usable(torch.zeros(2, 3)) and image_triton.usable(
+        torch.zeros(2, 3, dtype=torch.uint8)
+    )
+    assert not image_triton.usable(torch.zeros(2, 3, dtype=torch.float16))
+    assert image_triton.usable(torch.zeros(2, 3, dtype=torch.bfloat16), ("bfloat16",))

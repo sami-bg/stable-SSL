@@ -1,52 +1,41 @@
 """Tests for unified PlanLoader.from_dataset(Storage, ) / PlanLoader.from_dataset(StableDataset, ) -> PlanLoader across all modalities."""
-
 from __future__ import annotations
-
 
 from stable_pretraining.data.loader import PlanLoader
 import gc
 import tracemalloc
-
 import numpy as np
 import pytest
 import torch
-
 from stable_datasets.codecs import RestartJpeg
 from stable_datasets.core.cache import open_cache
 from stable_datasets.core.dataset import StableDataset
-from stable_datasets.core.schema import (
-    Array3D,
-    Audio,
-    ClassLabel,
-    DatasetInfo,
-    Features,
-    Image,
-    Mask,
-    Series,
-    Value,
-    Video,
-    VideoStorage,
-)
-from stable_pretraining.data.loader import (
-    EpochSampler,
-    Planner,
-    Records,
-    Uniform,
-)
+from stable_datasets.core.schema import Array3D, Audio, ClassLabel, DatasetInfo, Features, Image, Mask, Series, Value, Video, VideoStorage
+from stable_pretraining.data.loader import EpochSampler, Planner, Records, Uniform
 from stable_datasets.storage import RowStorage, VideoFramesStorage
 from stable_datasets.storage.rows import write_lance_cache
 from stable_datasets.storage.sources import LocalSource
-from stable_pretraining.data.pipeline import (
-    ColorJitter,
-    Compose,
-    Flip,
-    MultiView,
-    Normalize,
-    RandomCrop,
-    RandomResizedCrop,
-    Resize,
-    ZScoreScaler,
-)
+from stable_pretraining.data.pipeline import ColorJitter, Compose, Flip, MultiView, Normalize, RandomCrop, RandomResizedCrop, Resize, ZScoreScaler
+torch = pytest.importorskip('torch')
+pytest.importorskip('numba')
+from stable_pretraining.data.loader import Planner, SamplingIndex, build_batch
+from stable_pretraining.data.loader._rng import SampleRngs
+from stable_pretraining.data.pipeline import Compose, Flip, MultiView, Normalize, RandomResizedCrop
+pytest.importorskip('torchvision')
+from stable_datasets.codecs import Chunks, RestartJpeg
+from stable_datasets.codecs.chunks import encode
+from stable_pretraining.data.loader import Planner, Records, SamplingIndex, Uniform, fetch_and_decode
+from stable_pretraining.data.loader.plan import COALESCE_GAP
+from stable_pretraining.data.pipeline import Compose, Flip, Normalize, RandomCrop, RandomResizedCrop
+from stable_pretraining.data.loader import ClassBalanced, ClipWindows, SamplingIndex, Uniform, Weighted
+import pickle
+from stable_pretraining.data.loader import ClassBalanced, EpochSampler, SamplingIndex, Uniform, Weighted, coerce_sampler
+
+
+
+
+
+
 
 
 def _make_lance_dataset(
@@ -499,5 +488,588 @@ def test_flat_memory_across_epochs_in_plan_loader(tmp_path):
         gc.collect()
         end_cur, _ = tracemalloc.get_traced_memory()
         assert (end_cur - base_cur) < 1_000_000
+    finally:
+        tracemalloc.stop()
+
+
+
+
+
+
+def _planner(records):
+    index = SamplingIndex(np.arange(len(records)), label=np.arange(len(records)) * 10)
+    return Planner(RestartJpeg(), records, Compose(RandomResizedCrop(32, scale=(0.1, 0.5)), Flip(), Normalize()),
+                   index=index, gap=64)  # fmt: skip
+
+
+def test_batches_carry_labels_and_follow_their_plan(jpeg_store):  # noqa: F811
+    records, full = jpeg_store
+    planner = _planner(records)
+    batches = list(
+        PlanLoader(planner, LocalSource(records.files), 8, seed=3, batches=3)
+    )
+    assert [b["batch"] for b in batches] == [0, 1, 2]
+    for b in batches:
+        assert b["image"].shape == (8, 3, 32, 32) and b["image"].dtype == torch.float32
+        assert torch.equal(b["label"], b["sample_idx"] * 10)
+    rngs = SampleRngs(
+        3, 0, 8 + np.arange(8)
+    )  # a sampler that draws per batch keys sample i of batch b on b * 8 + i
+    plan = planner.plan(np.random.default_rng([3, 1]), 8, draw_rngs=rngs)
+    want = torch.stack(
+        [
+            planner.chain.apply(full[r], plan.params, i)
+            for i, r in enumerate(plan.record)
+        ]
+    )
+    assert torch.allclose(
+        batches[1]["image"], want, rtol=0, atol=5e-4
+    )  # roi_align from a region: float rounding
+
+
+def _view_chain(named, **kw):
+    branch = lambda size: Compose(
+        RandomResizedCrop(size, scale=(0.1, 0.5)), Flip(), Normalize()
+    )  # noqa: E731
+    return MultiView(
+        {"a": branch(32), "b": branch(16)} if named else [branch(32), branch(16)], **kw
+    )
+
+
+@pytest.mark.parametrize("reference", [False, True], ids=["fast", "reference"])
+@pytest.mark.parametrize("named", [False, True], ids=["list", "named"])
+def test_multiview_batches_hold_view_dicts_that_carry_the_row_columns(
+    jpeg_store, named, reference
+):  # noqa: F811
+    records, _ = jpeg_store
+    index = SamplingIndex(np.arange(len(records)), label=np.arange(len(records)) * 10)
+    planner = Planner(RestartJpeg(), records, _view_chain(named), index=index, gap=64)
+    batch = next(
+        iter(
+            PlanLoader(
+                planner,
+                LocalSource(records.files),
+                4,
+                seed=2,
+                batches=1,
+                reference=reference,
+            )
+        )
+    )
+    assert set(batch) == ({"a", "b", "batch"} if named else {"views", "batch"})
+    views = [batch["a"], batch["b"]] if named else batch["views"]
+    for v, size in zip(views, (32, 16)):
+        assert set(v) == {"image", "sample_idx", "label"} and v["image"].shape == (
+            4,
+            3,
+            size,
+            size,
+        )
+        assert torch.equal(v["sample_idx"], views[0]["sample_idx"]) and torch.equal(
+            v["label"], v["sample_idx"] * 10
+        )
+
+
+def test_multiview_without_unused_keys_keeps_the_row_columns_at_the_top_level(
+    jpeg_store,
+):  # noqa: F811
+    records, _ = jpeg_store
+    planner = Planner(
+        RestartJpeg(), records, _view_chain(False, keep_unused=False), gap=64
+    )
+    batch = next(
+        iter(PlanLoader(planner, LocalSource(records.files), 4, seed=2, batches=1))
+    )
+    assert set(batch) == {"views", "sample_idx", "batch"} and all(
+        set(v) == {"image"} for v in batch["views"]
+    )
+
+
+def test_batches_do_not_depend_on_workers(jpeg_store):  # noqa: F811
+    records, _ = jpeg_store
+    planner = _planner(records)
+    source = LocalSource(records.files)
+    inline = list(PlanLoader(planner, source, 4, seed=1, batches=5))
+    spawned = list(PlanLoader(planner, source, 4, seed=1, batches=5, workers=2))
+    assert [b["batch"] for b in spawned] == list(range(5))
+    for a, b in zip(inline, spawned):
+        assert torch.equal(a["image"], b["image"]) and torch.equal(
+            a["sample_idx"], b["sample_idx"]
+        )
+
+
+def test_resume_from_a_batch(jpeg_store):  # noqa: F811
+    records, _ = jpeg_store
+    planner = _planner(records)
+    source = LocalSource(records.files)
+    later = next(iter(PlanLoader(planner, source, 4, seed=1, start=3, batches=1)))
+    assert later["batch"] == 3
+    assert torch.equal(later["image"], build_batch(planner, source, 4, 1, 3)["image"])
+    with pytest.raises(TypeError):
+        len(PlanLoader(planner, source, 4))
+
+
+
+
+
+def same(a, b, chain):
+    """Equal, to float rounding where roi_align resamples a region (see RandomResizedCrop)."""
+    if any(isinstance(op, RandomResizedCrop) for op in chain.ops):
+        return torch.allclose(a, b, rtol=0, atol=5e-4)
+    return torch.equal(a, b)
+
+
+class CountingSource(LocalSource):
+    def read_into(self, fid, offset, size, buf, dst):
+        self.reads = getattr(self, "reads", 0) + len(fid)
+        self.bytes = getattr(self, "bytes", 0) + int(np.sum(size))
+        return super().read_into(fid, offset, size, buf, dst)
+
+
+@pytest.fixture(scope="module")
+def jpeg_store(tmp_path_factory):
+    from stable_datasets.codecs import jpeg_restart as fcodec
+    from stable_pretraining.tests.support.jpeg_fixtures import frames, restart_coded
+
+    imgs = frames(n=3, h=136, w=200) + frames(n=2, h=77, w=133, seed=4)
+    coded = restart_coded(imgs[:3], quality=90, subsampling=2) + restart_coded(
+        imgs[3:], quality=80, subsampling=0
+    )
+    path = tmp_path_factory.mktemp("jpegs") / "frames.bin"
+    pad = 1000  # bytes between records, as in a real file
+    blob = b"".join(b"\0" * pad + j.tobytes() for j, _ in coded)
+    path.write_bytes(blob)
+    sizes = [len(j) for j, _ in coded]
+    pos = np.cumsum([pad] + [s + pad for s in sizes[:-1]])
+    buf = np.concatenate([j for j, _ in coded])
+    off = np.concatenate(([0], np.cumsum(sizes)))
+    info = fcodec.probe(buf, off)
+    seg, seg_off, ok = fcodec.segment_lengths(buf, off, info)
+    assert ok.all()
+    meta = {k: info[k] for k in ("h", "w", "mcu_h", "mcu_w")}
+    meta["sos_end"] = info["sos_end"] - off[:-1]
+    records = Records(
+        [str(path)], np.zeros(len(coded), np.int64), pos, meta, seg, seg_off, {}
+    )
+    full = [
+        torch.from_numpy(RestartJpeg.decode_region(j, s, (0, 0, 10**6, 10**6))).permute(
+            2, 0, 1
+        )
+        for j, s in coded
+    ]
+    return records, full
+
+
+CHAINS = [
+    Compose(RandomResizedCrop(48, scale=(0.05, 0.3)), Flip(), Normalize()),
+    Compose(RandomCrop((40, 64))),
+    Compose(Flip(p=1.0)),
+]
+
+
+@pytest.mark.parametrize("chain", CHAINS, ids=["rrc", "crop", "whole"])
+def test_plan_execution_equals_the_chain_on_whole_images(jpeg_store, chain):
+    records, full = jpeg_store
+    planner = Planner(RestartJpeg(), records, chain)
+    plan = planner.plan(np.random.default_rng(0), 12)
+    got = fetch_and_decode(plan, planner, LocalSource(records.files))
+    for i, r in enumerate(plan.record):
+        want = chain.apply(full[r], plan.params, i)
+        assert same(got[i], want, chain), i
+
+
+def test_small_crops_read_a_fraction_of_the_bytes(jpeg_store):
+    records, _ = jpeg_store
+    planner = Planner(
+        RestartJpeg(),
+        records,
+        Compose(RandomResizedCrop(32, scale=(0.01, 0.03))),
+        gap=16,
+    )
+    plan = planner.plan(np.random.default_rng(1), 64)
+    source = CountingSource(records.files)
+    fetch_and_decode(plan, planner, source)
+    whole = sum(int(records.meta["sos_end"][r] + records.ragged[records.ragged_off[r] : records.ragged_off[r + 1]].sum())
+                for r in plan.record)  # fmt: skip
+    assert source.bytes < 0.5 * whole
+    assert source.reads < len(plan.piece_unit)
+
+
+def _gaps_between_reads(plan):
+    """Bytes between each read and the next one in the same file."""
+    r = plan.reads
+    same_file = r.fid[1:] == r.fid[:-1]
+    return (r.offset[1:] - (r.offset[:-1] + r.size[:-1]))[same_file]
+
+
+def test_the_default_gap_merges_restart_markers(jpeg_store):
+    """Units of a restart-coded JPEG are 2 bytes apart (the marker between them): a default of 0 reads each alone."""
+    records, _ = jpeg_store
+    chain = Compose(RandomResizedCrop(32, scale=(0.05, 0.2)))
+    assert Planner(RestartJpeg(), records, chain).gap == COALESCE_GAP == 16
+    default = Planner(RestartJpeg(), records, chain).plan(np.random.default_rng(2), 32)
+    explicit = Planner(RestartJpeg(), records, chain, gap=16).plan(
+        np.random.default_rng(2), 32
+    )
+    off = Planner(RestartJpeg(), records, chain, gap=0).plan(
+        np.random.default_rng(2), 32
+    )
+    for a in ("fid", "offset", "size"):
+        assert np.array_equal(getattr(default.reads, a), getattr(explicit.reads, a))
+    assert len(default.reads.fid) * 4 < len(off.reads.fid)
+    assert (_gaps_between_reads(default) > COALESCE_GAP).all()
+    assert (_gaps_between_reads(off) == 2).any()
+    wide = Planner(RestartJpeg(), records, chain, gap=1 << 20).plan(
+        np.random.default_rng(2), 32
+    )
+    assert len(wide.reads.fid) == 1 and np.array_equal(wide.boxes, off.boxes)
+
+
+def test_an_explicit_gap_of_zero_turns_coalescing_off(jpeg_store):
+    records, full = jpeg_store
+    chain = Compose(RandomResizedCrop(32, scale=(0.05, 0.2)))
+    reads, got = {}, {}
+    for gap in (None, 0):
+        planner = Planner(
+            RestartJpeg(), records, chain, **({} if gap is None else {"gap": gap})
+        )
+        plan = planner.plan(np.random.default_rng(5), 24)
+        source = CountingSource(records.files)
+        got[gap] = fetch_and_decode(plan, planner, source)
+        reads[gap] = source.reads
+    assert reads[0] > 4 * reads[None]
+    assert all(torch.equal(a, b) for a, b in zip(got[None], got[0]))
+
+
+def test_sampling_boxes_confine_the_chain(jpeg_store):
+    records, full = jpeg_store
+    index = SamplingIndex(
+        np.array([0, 1, 3]),
+        box=np.array([[8, 16, 72, 96], [0, 0, 40, 40], [20, 30, 77, 133]]),
+    )
+    chain = Compose(RandomCrop((24, 24)))
+    planner = Planner(RestartJpeg(), records, chain, index=index, sampler=Uniform())
+    plan = planner.plan(np.random.default_rng(3), 20)
+    got = fetch_and_decode(plan, planner, LocalSource(records.files))
+    for i in range(len(plan)):
+        r, (y0, x0, y1, x1) = plan.record[i], index.box[plan.rows[i]]
+        assert (plan.boxes[i, :2] >= [y0, x0]).all() and (
+            plan.boxes[i, 2:] <= [y1, x1]
+        ).all()
+        assert torch.equal(
+            got[i], chain.apply(full[r][:, y0:y1, x0:x1], plan.params, i)
+        )
+
+
+def test_chunked_volumes(tmp_path):
+    rng = np.random.default_rng(0)
+    vols = [
+        rng.integers(-1000, 1000, s).astype(np.int16)
+        for s in [(40, 50, 30), (33, 64, 64), (20, 20, 20)]
+    ]
+    path = tmp_path / "vols.bin"
+    blobs, sizes, shapes, pos, at = [], [], [], [], 0
+    for v in vols:
+        bl, meta = encode(v, (16, 16, 16), compression="zlib")
+        pos.append(at)
+        at += sum(len(b) for b in bl)
+        blobs += bl
+        sizes.append([len(b) for b in bl])
+        shapes.append(meta["shape"])
+    path.write_bytes(b"".join(blobs))
+    ragged = np.concatenate([np.array(s) for s in sizes])
+    off = np.concatenate(([0], np.cumsum([len(s) for s in sizes])))
+    m = {"shape": np.array(shapes), "chunk": np.full((3, 3), 16)}
+    records = Records([str(path)], np.zeros(3, np.int64), np.array(pos), m, ragged, off,
+                      {"dtype": "<i2", "compression": "zlib"})  # fmt: skip
+    chain = Compose(RandomCrop((16, 24, 16)))
+    planner = Planner(Chunks(), records, chain)
+    plan = planner.plan(np.random.default_rng(1), 10)
+    got = fetch_and_decode(plan, planner, LocalSource(records.files))
+    for i, r in enumerate(plan.record):
+        assert torch.equal(
+            got[i], chain.apply(torch.from_numpy(vols[r])[None], plan.params, i)
+        )
+
+
+
+def test_weighted_follows_weights_and_uniform_is_seeded():
+    index = SamplingIndex(np.arange(4), weight=np.array([0.0, 1.0, 3.0, 0.0]))
+    rows = Weighted().draw(np.random.default_rng(0), index, 40_000)
+    counts = np.bincount(rows, minlength=4) / len(rows)
+    assert counts[0] == 0 and counts[3] == 0 and abs(counts[2] - 0.75) < 0.01
+    whole = SamplingIndex.whole(10)
+    a = Uniform().draw(np.random.default_rng(5), whole, 50)
+    assert (
+        np.array_equal(a, Uniform().draw(np.random.default_rng(5), whole, 50))
+        and a.max() < 10
+    )
+
+
+def test_class_balanced_draws_each_label_equally():
+    label = np.array([0] * 90 + [1] * 9 + [2])
+    rows = ClassBalanced().draw(
+        np.random.default_rng(0), SamplingIndex(np.arange(100), label=label), 30_000
+    )
+    freq = np.bincount(label[rows]) / len(rows)
+    assert np.allclose(freq, 1 / 3, atol=0.015)
+
+
+def test_clip_windows_strided_every_start():
+    index = ClipWindows(frames=4, stride=2, mode="strided", hop=1).index(
+        [10, 3, 7]
+    )  # a window spans 7 frames
+    assert np.bincount(index.record, minlength=3).tolist() == [4, 0, 1]
+    assert index.box.tolist() == [[0, 7], [1, 8], [2, 9], [3, 10], [0, 7]]
+
+
+def test_clip_windows_modes():
+    lengths = [20, 5, 9]
+    strided = ClipWindows(frames=4, mode="strided").index(
+        lengths
+    )  # back to back: 5 windows, 1, 2
+    assert strided.record.tolist() == [0] * 5 + [1] + [2] * 2
+    assert strided.box[:, 0].tolist() == [0, 4, 8, 12, 16, 0, 0, 4]
+    uniform = ClipWindows(frames=4, stride=2, mode="uniform", clips=3).index(
+        lengths
+    )  # span 7: video 1 is too short
+    assert uniform.record.tolist() == [0] * 3 + [2] * 3 and uniform.box[
+        :, 0
+    ].tolist() == [0, 6, 13, 0, 1, 2]
+    centre = ClipWindows(frames=4, mode="uniform").index([10])
+    assert centre.box.tolist() == [[3, 7]]
+    rand = ClipWindows(frames=4, stride=2).index(lengths)
+    assert rand.box is None and rand.record.tolist() == [0, 2]
+
+
+def test_clip_windows_start_is_seeded_and_fits():
+    w = ClipWindows(frames=4, stride=2)
+    lo, hi = np.zeros(200, np.int64), np.full(200, 10, np.int64)
+    start = w.start(np.random.default_rng(1), lo, hi)
+    assert np.array_equal(start, w.start(np.random.default_rng(1), lo, hi))
+    assert (
+        start.min() == 0 and start.max() == 3 and w.frame_ids(start[:2]).shape == (2, 4)
+    )
+    assert w.start(
+        np.random.default_rng(1), np.array([5]), np.array([12])
+    ).tolist() == [5]  # exactly one window
+
+
+def test_aligned_clip_windows_start_on_the_grid():
+    w = ClipWindows(frames=4, stride=2, align=8)  # a window spans 7 frames
+    lo, hi = np.zeros(300, np.int64), np.full(300, 30, np.int64)
+    start = w.start(np.random.default_rng(1), lo, hi)
+    assert set(start.tolist()) == {
+        0,
+        8,
+        16,
+    }  # the multiples of 8 that leave room for 7 frames before 30
+    assert np.array_equal(start, w.start(np.random.default_rng(1), lo, hi))
+    box = w.start(np.random.default_rng(1), np.array([5, 9]), np.array([12, 16]))
+    assert box.tolist() == [
+        5,
+        9,
+    ]  # a box that is exactly one window keeps its start, aligned or not
+    off = w.start(np.random.default_rng(2), np.full(200, 3), np.full(200, 40))
+    assert (
+        set(off.tolist()) == {8, 16, 24, 32} and (off % 8 == 0).all()
+    )  # from the first multiple at or after lo
+
+
+def test_aligned_windows_leave_unaligned_ones_alone_and_fix_the_fixed_modes():
+    plain = ClipWindows(frames=4, stride=2)
+    assert plain.grid == 1 and plain.resolve(16) is plain
+    lo, hi = np.zeros(50, np.int64), np.full(50, 40, np.int64)
+    assert np.array_equal(
+        plain.start(np.random.default_rng(3), lo, hi),
+        ClipWindows(4, 2, align=1).start(np.random.default_rng(3), lo, hi),
+    )
+    uniform = ClipWindows(frames=4, stride=2, mode="uniform", clips=3, align=8).index(
+        [40]
+    )  # span 7, room 33
+    assert (
+        uniform.box[:, 0].tolist() == [0, 16, 32]
+        and (uniform.box[:, 1] - uniform.box[:, 0] == 7).all()
+    )
+    strided = ClipWindows(frames=4, mode="strided", hop=3, align=4).index([20])
+    assert (strided.box[:, 0] % 4 == 0).all() and strided.box[:, 0].tolist() == [
+        0,
+        0,
+        4,
+        8,
+        12,
+        12,
+    ]  # 0, 3, ..., 15 floored
+
+
+def test_keyframe_alignment_needs_the_stores_keyint():
+    w = ClipWindows(frames=4, align="keyframe")
+    assert (
+        w.resolve(16).align == 16
+        and w.resolve(1).align is None
+        and w.resolve(16).grid == 16
+    )
+    with pytest.raises(ValueError, match="keyframe interval"):
+        w.start(np.random.default_rng(0), np.zeros(1, np.int64), np.full(1, 40))
+    with pytest.raises(ValueError, match="keyframe interval"):
+        w.index([40])
+    for bad in (0, -4, "gop", 2.5):
+        with pytest.raises(ValueError, match="align"):
+            ClipWindows(frames=4, align=bad)
+
+
+def test_bad_windows_indexes_and_samplers():
+    with pytest.raises(ValueError, match="no video has"):
+        ClipWindows(frames=8).index([3, 4])
+    with pytest.raises(ValueError, match="mode"):
+        ClipWindows(frames=2, mode="all")
+    with pytest.raises(ValueError, match="rows"):
+        SamplingIndex(np.arange(3), label=np.arange(2))
+    with pytest.raises(ValueError, match=">= 0"):
+        SamplingIndex(np.arange(2), weight=np.array([1.0, -1.0]))
+    with pytest.raises(ValueError, match="weight column"):
+        Weighted().draw(np.random.default_rng(0), SamplingIndex.whole(3), 1)
+
+
+
+
+
+
+def test_epoch_sampler_without_replacement_and_epoch_change():
+    s = EpochSampler(50, shuffle=True, seed=42, epoch=0)
+    assert len(s) == 50
+
+    ep0_a = list(s)
+    ep0_b = list(s)
+    assert ep0_a == ep0_b
+    assert sorted(ep0_a) == list(range(50))
+    assert ep0_a != list(range(50))
+
+    s.set_epoch(1)
+    ep1 = list(s)
+    assert sorted(ep1) == list(range(50))
+    assert ep1 != ep0_a
+
+    s2 = EpochSampler(50, shuffle=True, seed=42, epoch=1)
+    assert list(s2) == ep1
+
+    seq = EpochSampler(12, shuffle=False, seed=99, epoch=5)
+    assert list(seq) == list(range(12))
+
+
+@pytest.mark.parametrize("world_size,n", [(2, 40), (4, 37), (4, 3)])
+def test_ddp_exact_once_per_epoch_coverage(world_size, n):
+    for epoch in (0, 1, 2):
+        per_rank = []
+        for rank in range(world_size):
+            s = EpochSampler(
+                n,
+                shuffle=True,
+                seed=7,
+                epoch=epoch,
+                rank=rank,
+                world_size=world_size,
+                drop_last=False,
+            )
+            rows = list(s)
+            assert len(rows) == len(s) == s.shard_size(n)
+            per_rank.append(rows)
+
+        all_seen = [idx for rows in per_rank for idx in rows]
+        assert len(all_seen) == n
+        assert set(all_seen) == set(range(n))
+        lengths = [len(rows) for rows in per_rank]
+        assert max(lengths) - min(lengths) <= 1
+
+
+def test_ddp_drop_last_keeps_equal_batch_counts_across_ranks():
+    n, world_size = 39, 4
+    batch_size = 4
+    samplers = [
+        EpochSampler(
+            n,
+            shuffle=True,
+            seed=11,
+            epoch=0,
+            rank=r,
+            world_size=world_size,
+            drop_last=True,
+        )
+        for r in range(world_size)
+    ]
+    batch_counts = [s.num_batches(n, batch_size) for s in samplers]
+    assert len(set(batch_counts)) == 1
+    seen = []
+    for s in samplers:
+        nb = s.num_batches(n, batch_size)
+        for b in range(nb):
+            rows = s.batch_rows(n, batch_size, b)
+            assert len(rows) == batch_size
+            seen.extend(rows.tolist())
+    assert len(seen) == len(set(seen))
+    assert len(seen) == world_size * batch_counts[0] * batch_size
+
+
+def test_epoch_sampler_unbound_len_and_pickle_freezes_rank():
+    unbound = EpochSampler(shuffle=True, seed=5, rank=1, world_size=4)
+    with pytest.raises(TypeError):
+        len(unbound)
+    with pytest.raises(TypeError):
+        list(unbound)
+
+    assert unbound.shard_size(20) == 5
+    rows_before = unbound.epoch_rows(20).copy()
+    restored = pickle.loads(pickle.dumps(unbound))
+    assert restored.rank == 1
+    assert restored.world_size == 4
+    assert restored._cache_rows is None
+    np.testing.assert_array_equal(restored.epoch_rows(20), rows_before)
+
+
+def test_coerce_sampler_variants():
+    assert isinstance(coerce_sampler(None, num_samples=10), EpochSampler)
+    assert coerce_sampler("epoch", num_samples=10).shuffle is True
+    assert coerce_sampler("sequential", num_samples=10).shuffle is False
+    assert [
+        type(coerce_sampler(k)) for k in ("uniform", "weighted", "class_balanced")
+    ] == [
+        Uniform,
+        Weighted,
+        ClassBalanced,
+    ]
+    custom = Uniform()
+    assert coerce_sampler(custom) is custom
+    with pytest.raises(ValueError, match="Unknown sampler"):
+        coerce_sampler("not_a_sampler")
+    with pytest.raises(TypeError):
+        coerce_sampler(123)  # type: ignore[arg-type]
+
+
+def test_epoch_sampler_draw_interface():
+    idx = SamplingIndex.whole(10)
+    s = EpochSampler(10, shuffle=True, seed=3)
+    got = s.draw(np.random.default_rng(0), idx, 6)
+    assert len(got) == 6
+    assert len(set(got.tolist())) == 6
+    np.testing.assert_array_equal(got, s.epoch_rows(10)[:6])
+
+
+def test_epoch_sampler_flat_memory_across_epochs():
+    n = 50_000
+    s = EpochSampler(n, shuffle=True, seed=0)
+    s.epoch_rows(n)  # warm up
+    gc.collect()
+    tracemalloc.start()
+    try:
+        base_cur, _ = tracemalloc.get_traced_memory()
+        for ep in range(1, 30):
+            s.set_epoch(ep)
+            rows = s.epoch_rows(n)
+            assert len(rows) == n
+            del rows
+        gc.collect()
+        end_cur, _ = tracemalloc.get_traced_memory()
+        # 50k int64 is ~400 KB; 30 epochs must NOT retain ~12 MB.
+        assert (end_cur - base_cur) < 1_500_000
     finally:
         tracemalloc.stop()
