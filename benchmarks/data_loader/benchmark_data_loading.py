@@ -33,7 +33,11 @@ import stable_pretraining.data.pipeline as T
 from stable_pretraining.data import transforms
 from stable_pretraining.data.loader import PlanLoader
 from stable_pretraining.data.sampler import RepeatedRandomSampler
-from benchmarks.bench_helpers import batch_image_counts, build_data, transfer_batch_tensors
+from benchmarks.bench_helpers import (
+    batch_image_counts,
+    build_data,
+    transfer_batch_tensors,
+)
 from benchmarks.utils import get_data_dir
 
 
