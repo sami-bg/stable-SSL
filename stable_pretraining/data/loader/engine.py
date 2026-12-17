@@ -409,6 +409,8 @@ class LoaderExplainReport:
     """The share of batches decoding on the CPU workers: the fixed ``cpu_decode_fraction``, or what ``"auto"`` asks for now."""
     decoded: DecodeCounts | None = None
     """Batches the loader has decoded on each device so far (the split actually taken), once it has yielded any."""
+    decode_note: str | None = None
+    """Set when this loader full-decodes plain JPEG rows (``decode=none``) and a restart-JPEG store would not."""
 
     def __str__(self) -> str:
         lines = [
@@ -476,6 +478,8 @@ class LoaderExplainReport:
                 lines.append(f"    decoded so far: {self.decoded}")
         elif self.decode_fast is not None:
             lines.append(f"  decode stage: {self.decode_fast.summary()}")
+        elif self.decode_note is not None:
+            lines.append(f"  decode stage: {self.decode_note}")
         if self.view_fast is not None:
             lines.append(f"  view stage: {self.view_fast.summary()}")
         if len(self.branch_view_fast) > 1:
@@ -2436,6 +2440,16 @@ def _attach_loader_plan(
     return loader
 
 
+def _finish_materialize(loader: Any, materialize: bool | str) -> Any:
+    """Apply ``materialize``, or warn when this loader will full-decode plain JPEG rows."""
+    if materialize:
+        return loader.materialize(materialize)
+    from .auto import note_row_jpeg_cliff
+
+    note_row_jpeg_cliff(getattr(loader, "_plan", None), lazy=False)
+    return loader
+
+
 def _materialize_hint(loader: Any) -> str | None:
     from .auto import hint
 
@@ -2770,7 +2784,8 @@ class PlanLoader:
         That path uses the session's sampling index (clip windows included) unless ``index=`` names a subset. Any other
         store is formatted by its storage. ``cpu_decode_fraction`` other than ``0.0`` on a row store raises.
 
-        ``materialize`` is ``False``, ``"separate"`` or ``"in_place"`` (see :meth:`materialize`).
+        ``materialize`` is ``False``, ``"separate"``, ``"in_place"``, or ``"lazy"`` (the separate store, written on the
+        first iteration; see :meth:`materialize`).
 
         ``backend="jax"`` yields ``jax.Array`` batches (``layout`` defaults to ``"NHWC"``); ``"torch"`` yields
         ``torch.Tensor`` batches (``layout`` defaults to ``"NCHW"``). ``jax`` is optional: requesting it without
@@ -2885,9 +2900,7 @@ class PlanLoader:
                 cpu_decode_fraction=cpu_decode_fraction,
             )
             loader = _attach_loader_plan(loader, origin, batch_size, plan_kwargs)
-            if materialize:
-                return loader.materialize(materialize)
-            return loader
+            return _finish_materialize(loader, materialize)
 
         dataset = _with_video_clip_options(dataset, frames=frames, stride=stride)
         if check_cpu_decode_fraction(cpu_decode_fraction) != 0.0:
@@ -3019,9 +3032,7 @@ class PlanLoader:
             _dataset_spec=spec,
         )
         loader = _attach_loader_plan(loader, origin, batch_size, plan_kwargs)
-        if materialize:
-            return loader.materialize(materialize)
-        return loader
+        return _finish_materialize(loader, materialize)
 
     @classmethod
     def _from_decode_session(
@@ -3701,7 +3712,7 @@ class PlanLoader:
 
     def materialize(
         self,
-        mode: Literal["separate", "in_place"],
+        mode: Literal["separate", "in_place", "lazy"],
         *,
         into=None,
         storage=None,
@@ -3710,15 +3721,21 @@ class PlanLoader:
         """Write the layout this pipeline asks for and return a loader over the new store.
 
         ``mode="separate"`` writes another store (``path=into`` when ``into`` is set) and leaves the current dataset
-        in place. ``mode="in_place"`` replaces the store the dataset reads. The layout is ``storage`` when given,
-        otherwise the one :func:`stable_pretraining.data.loader.auto.infer_storage` reads off this pipeline.
-        ``overrides`` replace fields of that layout. Returns this loader when there is nothing to write.
+        in place. ``mode="in_place"`` replaces the store the dataset reads. ``mode="lazy"`` is ``"separate"`` on the
+        first iteration: a second copy (about twice the disk until the original is deleted) and the re-encode is part
+        of that iteration. The layout is ``storage`` when given, otherwise the one
+        :func:`stable_pretraining.data.loader.auto.infer_storage` reads off this pipeline. ``overrides`` replace fields
+        of that layout. Returns this loader when there is nothing to write.
         """
         plan = self._plan
         if plan is None:
             raise TypeError(
                 "materialize writes a dataset store; this loader was not built from a dataset"
             )
+        if mode == "lazy":
+            from .auto import LazyMaterializingLoader
+
+            return LazyMaterializingLoader(self)
         made = plan.materialize(mode, into=into, storage=storage, **overrides)
         if made is plan:
             return self
@@ -3992,6 +4009,16 @@ class PlanLoader:
                 dct_scale = stats.effective_dct_scale
 
         worker_stages, main_stages, stage_note = self._stage_summary()
+        decode_note = None
+        if self._plan is not None:
+            from .auto import ROW_JPEG_DECODE_NOTE, note_row_jpeg_cliff, row_jpeg_cliff
+
+            try:
+                note_row_jpeg_cliff(self._plan, lazy=False)
+                if row_jpeg_cliff(self._plan):
+                    decode_note = ROW_JPEG_DECODE_NOTE
+            except Exception:
+                decode_note = None
         return LoaderExplainReport(
             mode=mode,
             backend=backend,
@@ -4030,6 +4057,7 @@ class PlanLoader:
             gpu_decode_fast=None if self.decode_split is None else self._cuda_decode,
             offload_share=self.offload_share(),
             decoded=None if self.decode_split is None else self.decode_stats(),
+            decode_note=decode_note,
         )
 
     def video_decoder(self) -> str:
