@@ -121,8 +121,10 @@ def batch_image_counts(
     if expected_views > 1 and isinstance(batch, list):
         batch_size = int(batch[0]["image"].shape[0])
         return batch_size, batch_size * len(batch)
-    if expected_views > 1 and isinstance(batch, dict) and isinstance(
-        batch.get("image"), list
+    if (
+        expected_views > 1
+        and isinstance(batch, dict)
+        and isinstance(batch.get("image"), list)
     ):
         batch_size = int(batch["image"][0].shape[0])
         return batch_size, batch_size * len(batch["image"])
@@ -161,8 +163,10 @@ def transfer_batch_tensors(
         for view in batch:
             view["image"] = _maybe_to(view["image"])
         return
-    if expected_views > 1 and isinstance(batch, dict) and isinstance(
-        batch.get("image"), list
+    if (
+        expected_views > 1
+        and isinstance(batch, dict)
+        and isinstance(batch.get("image"), list)
     ):
         batch["image"] = [_maybe_to(img) for img in batch["image"]]
         return

@@ -55,7 +55,9 @@ def _open_row_store(store_dir: Path) -> StableDataset:
     )
 
 
-def _write_split_row_store(split: SplitName, extracted_root: Path, store_dir: Path) -> None:
+def _write_split_row_store(
+    split: SplitName, extracted_root: Path, store_dir: Path
+) -> None:
     marker = store_dir / "DONE"
     if marker.exists():
         return
@@ -64,18 +66,23 @@ def _write_split_row_store(split: SplitName, extracted_root: Path, store_dir: Pa
 
     def rows():
         for idx, (path, label) in enumerate(image_folder.samples):
-            yield idx, {
-                "image": Path(path).read_bytes(),
-                "label": int(label),
-                "id": int(idx),
-            }
+            yield (
+                idx,
+                {
+                    "image": Path(path).read_bytes(),
+                    "label": int(label),
+                    "id": int(idx),
+                },
+            )
 
     store_dir.parent.mkdir(parents=True, exist_ok=True)
     RowStorage().write(rows(), FEATURES, str(store_dir))
     marker.write_text(str(len(image_folder)))
 
 
-def open_imagenette_stable(split: SplitName, data_root: Path | None = None) -> StableDataset:
+def open_imagenette_stable(
+    split: SplitName, data_root: Path | None = None
+) -> StableDataset:
     """Materialized ``StableDataset`` row store for one Imagenette split."""
     cache = imagenette_cache_root(data_root)
     extracted = ensure_imagenette_extracted(cache)

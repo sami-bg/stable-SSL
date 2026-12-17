@@ -155,7 +155,9 @@ def benchmark_planloader_multiview_approach(
         drop_last=True,
         persistent_workers=num_workers > 0,
     )
-    return benchmark_dataloader(loader, num_iterations, device, n_views, verbose=verbose)
+    return benchmark_dataloader(
+        loader, num_iterations, device, n_views, verbose=verbose
+    )
 
 
 def benchmark_multiview_approach(
@@ -175,9 +177,7 @@ def benchmark_multiview_approach(
         print(f"  - Applies {n_views} transforms to create views")
         print("=" * 60)
 
-    dataset = torch_training_dataset(
-        dataset_name, create_multiview_transform(n_views)
-    )
+    dataset = torch_training_dataset(dataset_name, create_multiview_transform(n_views))
 
     # Standard DataLoader with shuffle
     dataloader = torch.utils.data.DataLoader(
@@ -212,9 +212,7 @@ def benchmark_roundrobin_approach(
         print("  - RoundRobinMultiViewTransform cycles through transforms")
         print("=" * 60)
 
-    dataset = torch_training_dataset(
-        dataset_name, create_roundrobin_transform(n_views)
-    )
+    dataset = torch_training_dataset(dataset_name, create_roundrobin_transform(n_views))
 
     # Use RepeatedRandomSampler
     sampler = RepeatedRandomSampler(dataset, n_views=n_views)
@@ -485,7 +483,9 @@ def main():
             )
         speedup = mv["unique_images_per_second"] / rr["unique_images_per_second"]
         winner = "MultiView" if speedup > 1 else "RoundRobin"
-        print(f"{'':10} {f'→ {winner} is {abs(speedup - 1) * 100:.1f}% faster vs RoundRobin':<20}")
+        print(
+            f"{'':10} {f'→ {winner} is {abs(speedup - 1) * 100:.1f}% faster vs RoundRobin':<20}"
+        )
         print("-" * 80)
 
     print("\n" + "=" * 70)
