@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import pytest
@@ -9,8 +10,12 @@ import torch
 
 pytestmark = pytest.mark.unit
 
-from benchmarks.bench_helpers import batch_image_counts, transfer_batch_tensors
-from benchmarks.imagenette import _write_split_row_store, open_imagenette_stable
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+from benchmarks.bench_helpers import batch_image_counts, transfer_batch_tensors  # noqa: E402
+from benchmarks.imagenette import _write_split_row_store, open_imagenette_stable  # noqa: E402
 
 
 def _fake_imagenette_tree(root: Path) -> Path:
