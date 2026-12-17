@@ -829,7 +829,7 @@ def fused_batch(
     """
     import torch
 
-    from stable_pretraining.data.sds import (
+    from stable_datasets.codecs import (
         MODE_COPY,
         MODE_F32_NORM,
         MODE_LUT,
@@ -926,7 +926,7 @@ def gpu_gather_ok(planner, device, workers: int = 0) -> bool:
     (dense) of the workers' throughput. With no workers the main process reads the bytes itself, so raw is gathered on
     the GPU as well.
     """
-    from stable_pretraining.data.sds import _NVCOMP_ALGORITHMS, nvcomp_available
+    from stable_datasets.codecs import _NVCOMP_ALGORITHMS, nvcomp_available
     from .volume_triton import triton_usable
 
     if getattr(planner.codec, "name", None) != "volume-chunks" or not triton_usable(
@@ -1039,7 +1039,7 @@ def _nvcomp_arena(host, dev_buf, tables, st, dev):
     """
     import torch
 
-    from stable_pretraining.data.sds import (
+    from stable_datasets.codecs import (
         _NVCOMP_ALGORITHMS,
         nvcomp_alignment,
         nvcomp_available,
@@ -1122,7 +1122,7 @@ def _python_decompress(
     item,
 ):
     """Decompress every present chunk of one array with a Python codec into one arena: ``(arena, offsets into it, decoded byte lengths)``."""
-    from stable_pretraining.data.sds import decompressor
+    from stable_datasets.codecs import decompressor
 
     decompress = decompressor(comp)
     cells = np.flatnonzero(off >= 0)

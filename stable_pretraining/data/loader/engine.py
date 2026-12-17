@@ -32,7 +32,7 @@ from typing import Any, Literal
 import numpy as np
 from loguru import logger as logging
 
-from stable_pretraining.data.sds import CacheStats, SourceStats
+from stable_datasets.storage.sources import CacheStats, SourceStats
 from ..pipeline._fallbacks import active_fallbacks, warn_once
 
 
@@ -269,8 +269,7 @@ def _infer_loader_modality(
             return "video"
         return None
     if dataset is not None and transform is not None and hasattr(dataset, "features"):
-        from stable_pretraining.data.sds import Image
-        from stable_pretraining.data.sds import Video
+        from stable_datasets import Image, Video
 
         raw = (
             transform.transform
@@ -778,7 +777,7 @@ def _map_volume_bytes(
     """The batch's chunks left in memory maps of their files (no read, no copy) when the native gather can take them from
     there: raw chunks, or zstd chunks with libzstd available, from a source that maps its files.
     """
-    from stable_pretraining.data.sds import native, zstd_native
+    from stable_datasets.codecs import native, zstd_native
 
     if (
         getattr(planner.codec, "name", None) != "volume-chunks"
@@ -809,7 +808,7 @@ def prepare_site2(plan: Plan, planner: Planner, prepared: Any, view_plan: Any) -
     Safe in a CPU worker: it needs the canvas geometry (not pixels) and the drawn parameters rescaled for the batch's
     DCT scales, exactly what :func:`decode_batch_bytes` derives from the decoded canvas.
     """
-    from stable_pretraining.data.sds import DecodedCanvas
+    from stable_datasets.codecs import DecodedCanvas
     from ..pipeline.kernels.views import prepare_view_launches
 
     if view_plan is None or prepared is None or not hasattr(prepared, "scales"):
@@ -1266,7 +1265,7 @@ def _uint8_columns(
     """The ``Image`` columns the fused views of ``transform`` read, which the loader decodes to ``uint8``: a view crops and
     resamples straight from the decoded pixels, so a float32 copy of every whole image is wasted work.
     """
-    from stable_pretraining.data.sds import Image
+    from stable_datasets import Image
 
     if (
         reference
@@ -1790,9 +1789,7 @@ def finish_dataset_staged(
 
 
 def _detect_ragged_keys(features, columns: Sequence[str] | None) -> tuple[str, ...]:
-    from stable_pretraining.data.sds import Audio
-    from stable_pretraining.data.sds import Series
-    from stable_pretraining.data.sds import Tokens
+    from stable_datasets import Audio, Series, Tokens
 
     active = list(features.keys()) if columns is None else list(columns)
     return tuple(
@@ -1805,7 +1802,7 @@ def _resolve_pad_value(
     columns: Sequence[str] | None,
     pad_value: float | int | Mapping[str, float | int] | None,
 ) -> float | int | dict[str, float | int]:
-    from stable_pretraining.data.sds import Tokens
+    from stable_datasets import Tokens
 
     if pad_value is not None:
         return dict(pad_value) if isinstance(pad_value, Mapping) else pad_value
@@ -2053,7 +2050,7 @@ def _pack_canvas(
     """
     import torch
 
-    from stable_pretraining.data.sds import DecodedCanvas
+    from stable_datasets.codecs import DecodedCanvas
 
     if not xs or not all(isinstance(x, torch.Tensor) and x.ndim == 3 for x in xs):
         return None
@@ -2217,7 +2214,7 @@ def finish_codec_hybrid(
     from ..pipeline.ops.temporal import bind_plan_temporal_keep
 
     with bind_plan_temporal_keep(staged.plan):
-        from stable_pretraining.data.sds import DecodedCanvas
+        from stable_datasets.codecs import DecodedCanvas
 
         meta = staged.params["meta"]
         canvas = DecodedCanvas(canvas=to_device(staged.src["canvas"], device), **meta)
@@ -3617,7 +3614,7 @@ class PlanLoader:
             batches = pin_ahead(batches, device)
 
         def check_deferred() -> None:
-            from stable_pretraining.data.sds import finish_deferred_h264
+            from stable_datasets.codecs import finish_deferred_h264
 
             finish_deferred_h264(device)
 
@@ -3672,7 +3669,7 @@ class PlanLoader:
         iterator = None if loader is None else getattr(loader, "_iterator", None)
         if iterator is not None and hasattr(iterator, "_shutdown_workers"):
             iterator._shutdown_workers()
-        from stable_pretraining.data.sds import close_pools
+        from stable_datasets.codecs import close_pools
 
         close_pools()
 

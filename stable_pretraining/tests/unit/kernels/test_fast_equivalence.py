@@ -32,7 +32,8 @@ from stable_pretraining.data.pipeline import (
     Resize,
 )
 from stable_pretraining.data.pipeline.kernels import list_fast
-from stable_pretraining.data.sds import DecodedCanvas, decode_canvas, decode_canvas_np
+from stable_datasets.codecs import DecodedCanvas
+from stable_datasets.codecs.gpu_jpeg import decode_canvas, decode_canvas_np
 
 
 def _psnr_torch(a: torch.Tensor, b: torch.Tensor, peak: float = 1.0) -> float:

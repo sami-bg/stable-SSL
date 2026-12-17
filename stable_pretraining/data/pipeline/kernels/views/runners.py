@@ -307,7 +307,7 @@ def subsample_frames(source: Any, plan: BranchViewPlan) -> Any:
     """
     if plan.temporal_idx is None:
         return source
-    from stable_pretraining.data.sds import is_decoded_canvas
+    from ...canvas import is_decoded_canvas
 
     op = plan.ops[plan.temporal_idx]
     canvas = is_decoded_canvas(source)
@@ -324,7 +324,7 @@ def _unpack_source_for_canvas(
     source: Any, base_boxes: np.ndarray | None = None, *, geometry: bool = True
 ):
     """Normalize ``DecodedCanvas`` or 4D/5D tensor into ``(tensor, ly0, lx0, vh, vw, T, is_video, origins)``."""
-    from stable_pretraining.data.sds import is_decoded_canvas
+    from ...canvas import is_decoded_canvas
 
     if is_decoded_canvas(source):
         raw = source.canvas
@@ -1055,7 +1055,7 @@ def _execute_single_stream_branch(
     launch inputs when a worker already built them (:func:`prepare_view_launches`); without it the launch inputs
     are extracted and packed here, in one host-to-device copy.
     """
-    from stable_pretraining.data.sds import is_decoded_canvas
+    from ...canvas import is_decoded_canvas
 
     source = subsample_frames(source, plan)
     if is_decoded_canvas(source):

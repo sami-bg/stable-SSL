@@ -154,9 +154,8 @@ def test_series_ops_and_regions():
 
 def test_source_binding_uses_the_schema():
     pytest.importorskip("stable_datasets")
-    from stable_pretraining.data.sds import (
+    from stable_datasets import (
         Array3D,
-        Array4D,
         Audio,
         ClassLabel,
         Image,
@@ -166,9 +165,9 @@ def test_source_binding_uses_the_schema():
         Tokens,
         Value,
         Video,
-        Volume,
+        Sequence as SequenceFeature,
     )
-    from stable_pretraining.data.sds import Sequence as SequenceFeature
+    from stable_datasets.core.features import Array4D, Volume
 
     photo = {"photo": Image(), "label": ClassLabel(names=["a", "b"])}
     bound = resolve_sources(Compose(Resize(8)), features=photo)

@@ -17,22 +17,19 @@ from typing import Any
 
 import numpy as np
 
-from stable_pretraining.data.sds import (
-    Coalesced,
+from stable_datasets.codecs import Units
+from stable_datasets.codecs.registry import codec_signature, select_decode
+from stable_datasets.loading import (
     DecodeBinding,
     Records,
-    Units,
-    codec_signature,
     decode_batch,
     decode_plan,
     fetch,
-    is_decoded_canvas,
-    select_decode,
 )
-
-# Re-exported for the loader. Importing them here keeps ``from .plan import MappedBytes, fetch_mapped`` working.
-from stable_pretraining.data.sds import MappedBytes as MappedBytes
-from stable_pretraining.data.sds import fetch_mapped as fetch_mapped
+from stable_datasets.loading import MappedBytes as MappedBytes
+from stable_datasets.loading import fetch_mapped as fetch_mapped
+from stable_datasets.storage.sources import Coalesced
+from ..pipeline.canvas import is_decoded_canvas
 from ..pipeline import Compose, MultiView, Op, RandomApply, RandomChoice, Regions
 from ..pipeline.compiler import CompiledPipeline
 from ..pipeline.node import Combinator

@@ -68,24 +68,24 @@ from typing import Any, Literal
 import numpy as np
 
 from ..pipeline._fallbacks import warn_once
-from stable_pretraining.data.sds import Formatter
-from stable_pretraining.data.sds import FAILED, ErrorPolicy
-from stable_pretraining.data.sds import report as quarantine_report
-from stable_pretraining.data.sds import Features
-from stable_pretraining.data.sds import (
+from stable_datasets import Features
+from stable_datasets.storage import (
+    FAILED,
+    ErrorPolicy,
+    Formatter,
     MiB,
     ShardFile,
     ShardResolver,
-    check_digest,
-    detect_format,
-)
-from stable_pretraining.data.sds import SourceStats
-from stable_pretraining.data.sds import (
     TarFormatError,
     TarSample,
+    check_digest,
+    compression_of,
+    detect_format,
     iter_tar_samples,
     open_tar,
+    report as quarantine_report,
 )
+from stable_datasets.storage.sources import SourceStats
 from . import engine
 from ._rng import SampleRngs
 from .engine import AnalyzeStats as _AnalyzeStats
@@ -236,7 +236,7 @@ def _split_exts(spec) -> tuple[str, ...]:
 
 
 def _infer_member_feature(ext: str):
-    from stable_pretraining.data.sds import Image, Value
+    from stable_datasets import Image, Value
 
     if ext in IMAGE_EXTS:
         return Image()
@@ -251,7 +251,7 @@ def _coerce_member(feature, data: bytes):
     """The stored value of a tar member's bytes for a column of ``feature``: numbers, labels and text are parsed from
     their text form, everything else (images, audio, ``npy``) stays bytes for the feature's own decoder.
     """
-    from stable_pretraining.data.sds import ClassLabel, Value
+    from stable_datasets import ClassLabel, Value
 
     if isinstance(feature, ClassLabel):
         text = data.decode("utf-8").strip()
@@ -954,7 +954,7 @@ class TarShardStream(ShardStream):
         self._want = frozenset(
             e for exts in self._fields.values() for e in exts if not e.startswith("__")
         )
-        from stable_pretraining.data.sds import Value
+        from stable_datasets import Value
 
         stored = Features()
         for col, exts in self._fields.items():
@@ -1115,7 +1115,6 @@ class TarShardStream(ShardStream):
 
 
 def _compressed(shard: ShardFile) -> bool:
-    from stable_pretraining.data.sds import compression_of
 
     return compression_of(shard.uri) is not None
 
@@ -1146,7 +1145,7 @@ class ParquetShardStream(ShardStream):
         )
 
     def _probe(self, features, columns, fields) -> Features:
-        from stable_pretraining.data.sds import parquet_shards as pq
+        from stable_datasets.storage import parquet_shards as pq
 
         if fields is not None:
             raise ValueError(

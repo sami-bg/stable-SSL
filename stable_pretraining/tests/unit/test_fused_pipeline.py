@@ -165,37 +165,36 @@ def test_public_loader_symbols_resolve():
     import inspect
 
     from stable_datasets import StableDataset
-
-    from stable_pretraining.data.sds import (
+    from stable_datasets.codecs import (
         MODE_COPY,
         MODE_F32_NORM,
         MODE_LUT,
         NVCOMP_ALGORITHMS,
         CanvasPlan,
         DecodedCanvas,
-        ErrorPolicy,
-        FAILED,
-        Formatter,
-        GatherSpec,
-        ReadStats,
-        SeriesPack,
-        ShardFile,
-        ShardResolver,
-        check_digest,
         chunk_boxes,
         close_pools,
         decompressor,
-        default_processed_cache_dir,
-        detect_format,
         finish_deferred_h264,
         gather,
         native,
         nvcomp_available,
-        parquet_shards,
-        report,
-        series_pack,
         zstd_native,
     )
+    from stable_datasets.codecs import GatherSpec
+    from stable_datasets.core.cache import default_processed_cache_dir
+    from stable_datasets.storage import (
+        FAILED,
+        ErrorPolicy,
+        Formatter,
+        ShardFile,
+        ShardResolver,
+        check_digest,
+        detect_format,
+        report,
+    )
+    from stable_datasets.storage import parquet_shards
+    from stable_datasets.storage.series_pack import ReadStats, SeriesPack, series_pack
     import stable_pretraining.data.loader.series as series_mod
     import stable_pretraining.data.loader.shards as shards
     import stable_pretraining.data.pipeline.kernels.volume as volume

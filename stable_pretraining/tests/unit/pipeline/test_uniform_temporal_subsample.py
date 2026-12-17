@@ -442,7 +442,7 @@ def test_compiled_clip_pipeline_on_jax_matches_the_torch_reference():
 def test_decoded_canvas_is_subsampled_by_the_view_runner():
     pytest.importorskip("stable_datasets")
     from stable_pretraining.data.pipeline.kernels.views.runners import subsample_frames
-    from stable_pretraining.data.sds import DecodedCanvas
+    from stable_datasets.codecs import DecodedCanvas
 
     pipe = T.Compose(_video_ops())
     (bp,) = match_view_plan(pipe, modality="video").branches

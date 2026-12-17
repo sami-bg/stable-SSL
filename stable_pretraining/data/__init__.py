@@ -63,7 +63,6 @@ __all__ = [
     "explain",
     "FusionBreakWarning",
     "DataLoader",
-    "auto_tune",
     "DatasetMixer",
     # Legacy compatibility
     "noise",
@@ -147,7 +146,6 @@ _ATTRS = {
     "fold_views": ("stable_pretraining.data.utils", "fold_views"),
     "random_split": ("stable_pretraining.data.utils", "random_split"),
     "DataLoader": ("stable_pretraining.data.loader.engine", "PlanLoader"),
-    "auto_tune": ("stable_pretraining.data.loader.tuning", "auto_tune"),
     "DatasetMixer": ("stable_pretraining.data.loader.mixing", "DatasetMixer"),
 }
 

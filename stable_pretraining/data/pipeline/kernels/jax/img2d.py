@@ -1148,7 +1148,7 @@ def _apply_standalone_photometry_jax(x, op, p, *, layout: LayoutType = "NHWC"):
 # ===============================================================================================================
 def _unpack_source_jax(source: Any, base_boxes: np.ndarray | None = None):
     """Unpack ``DecodedCanvas`` or 4D/5D array/tensor into JAX array + canvas bounds."""
-    from stable_pretraining.data.sds import is_decoded_canvas
+    from ...canvas import is_decoded_canvas
 
     if is_decoded_canvas(source):
         raw = to_numpy(source.canvas)
@@ -1223,7 +1223,7 @@ def _execute_single_stream_branch_jax(
 ):
     """Execute a matched ``img2d``/``video`` view-stage branch in pure ``jax.jit`` + ``jax.vmap``."""
     _, jnp = require_jax()
-    from stable_pretraining.data.sds import is_decoded_canvas
+    from ...canvas import is_decoded_canvas
     from ..views.runners import extract_branch_arrays, subsample_frames
 
     source = subsample_frames(source, plan)

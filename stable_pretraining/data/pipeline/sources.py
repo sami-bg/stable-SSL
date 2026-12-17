@@ -47,9 +47,8 @@ def feature_modality(feature: Any) -> str | None:
     """The modality of a dataset feature (``image``, ``video``, ``volume``, ``audio``, ``series``, ``text``,
     ``tokens``), or ``None`` for labels and scalars that no transform consumes as data.
     """
-    from stable_pretraining.data.sds import (
+    from stable_datasets import (
         Array3D,
-        Array4D,
         Audio,
         ClassLabel,
         Image,
@@ -59,9 +58,9 @@ def feature_modality(feature: Any) -> str | None:
         Tokens,
         Value,
         Video,
-        Volume,
     )
-    from stable_pretraining.data.sds import Sequence as SequenceFeature
+    from stable_datasets import Sequence as SequenceFeature
+    from stable_datasets.core.features import Array4D, Volume
 
     if isinstance(feature, (Image, Mask)):
         return "image"

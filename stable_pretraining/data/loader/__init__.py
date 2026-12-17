@@ -1,5 +1,5 @@
 """Batch loading: samplers, the planner (``Plan`` / ``Planner``), ``PlanLoader``, collation, locality-aware shuffle, raw
-shard streaming, dataset mixing and auto-tuning.
+shard streaming, and dataset mixing.
 
 A batch goes sampler -> transform draws -> regions -> codec units -> byte ranges -> coalesced reads -> decode ->
 apply -> collate. Each step's output is arrays, decided before any byte is read, so reads can be merged, planned

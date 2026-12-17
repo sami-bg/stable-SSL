@@ -76,7 +76,7 @@ def plan_series_site1(
     ``Storage`` as usual (not a leading ``RandomCrop1D`` over a ``Series`` column of a local Lance store, a chain
     with another source or a reference run, or a rest of the chain that no fused view matches).
     """
-    from stable_pretraining.data.sds import Series
+    from stable_datasets import Series
     from .engine import _cuda_stage_for
 
     if reference or backend != "torch" or compiled is None or transform is None:
@@ -111,7 +111,7 @@ def plan_series_site1(
         return None
 
     try:
-        from stable_pretraining.data.sds import series_pack
+        from stable_datasets.storage.series_pack import series_pack
 
         pack = series_pack(dataset, column)
     except (ValueError, OSError) as e:

@@ -1009,7 +1009,7 @@ def video_cuda_decoder_is_cpu(monkeypatch, fake_cuda):  # noqa: F811
     """
     calls = []
     from stable_pretraining.data.pipeline.kernels import registry as fast_registry
-    from stable_pretraining.data.sds import ensure_decode_paths
+    from stable_datasets.codecs.registry import ensure_decode_paths
 
     import stable_datasets.codecs.registry as sds_registry
 

@@ -96,7 +96,7 @@ _BUILTINS_LOADED = False
 
 def _mirror_decode_registry() -> None:
     """Copy stable_datasets decode entries into this ``FAST`` table under stage ``decode``."""
-    from stable_pretraining.data.sds import list_decode
+    from stable_datasets.codecs.registry import list_decode
 
     for dec in list_decode():
         key: FastKey = ("decode", dec.codec, dec.signature, dec.device)
@@ -128,7 +128,7 @@ def ensure_builtin_fast_paths() -> None:
     # Decode-stage paths live in stable_datasets. View paths do not, so a missing dataset package still
     # registers crops, clips and the other view kernels.
     try:
-        from stable_pretraining.data.sds import ensure_decode_paths
+        from stable_datasets.codecs.registry import ensure_decode_paths
     except (ImportError, AttributeError):
         ensure_decode_paths = None
     if ensure_decode_paths is not None:

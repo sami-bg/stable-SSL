@@ -336,7 +336,7 @@ def directory_bytes(path: str) -> int:
 
 
 def _cache_of(source: Any):
-    from stable_pretraining.data.sds import CachedSource
+    from stable_datasets.storage.sources import CachedSource
 
     return source if isinstance(source, CachedSource) else None
 
