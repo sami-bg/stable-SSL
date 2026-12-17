@@ -6,6 +6,8 @@ from pathlib import Path
 import pytest
 import torch
 
+pytest_plugins = ["stable_pretraining.tests.unit.loader.test_cuda_stages"]
+
 
 def pytest_configure(config):
     """Configure pytest with custom markers."""
@@ -83,6 +85,28 @@ def mock_batch(device):
 def temp_dir(tmp_path_factory):
     """Create a temporary directory for test outputs."""
     return tmp_path_factory.mktemp("test_outputs")
+
+
+@pytest.fixture(autouse=True)
+def _reset_performance_fallback_tracking():
+    """Isolate warn_once / active_fallbacks between tests (shared process state)."""
+    from stable_pretraining.data.pipeline._fallbacks import reset_fallbacks
+
+    reset_fallbacks()
+    try:
+        from stable_datasets.core.fallbacks import reset_fallbacks as _sds_reset
+
+        _sds_reset()
+    except ImportError:
+        pass
+    yield
+    reset_fallbacks()
+    try:
+        from stable_datasets.core.fallbacks import reset_fallbacks as _sds_reset
+
+        _sds_reset()
+    except ImportError:
+        pass
 
 
 @pytest.fixture(autouse=True)
