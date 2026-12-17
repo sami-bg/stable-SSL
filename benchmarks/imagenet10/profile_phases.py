@@ -29,6 +29,7 @@ Run::
 
     srun --gpus=1 python benchmarks/imagenet10/profile_phases.py --mode cpu --steps 30
     srun --gpus=1 python benchmarks/imagenet10/profile_phases.py --mode gpu --steps 30
+    srun --gpus=1 python benchmarks/imagenet10/profile_phases.py --mode sds --steps 30
 """
 
 import argparse
@@ -39,6 +40,9 @@ from pathlib import Path
 
 import torch
 
+_ROOT = Path(__file__).resolve().parents[2]
+if str(_ROOT) not in sys.path:
+    sys.path.insert(0, str(_ROOT))
 sys.path.insert(0, str(Path(__file__).parent))
 
 
@@ -56,12 +60,21 @@ def build(mode, batch_size, num_workers, compile_flag):
 
         data = make_imagenette_data(batch_size=batch_size, num_workers=num_workers)
         return data, model, None
-    else:
+    if mode == "gpu":
         from two_view_gpu import gpu_two_view_transform, make_imagenette_data_gpu
 
         data = make_imagenette_data_gpu(batch_size=batch_size, num_workers=num_workers)
         gpu_transform = gpu_two_view_transform(compile=compile_flag).cuda()
         return data, model, gpu_transform
+
+    from benchmarks.imagenette_sds import make_imagenette_plan_datamodule
+
+    data = make_imagenette_plan_datamodule(
+        batch_size=batch_size,
+        num_workers=num_workers,
+        device="cuda",
+    )
+    return data, model, None
 
 
 def cuda_event_pair():
@@ -90,18 +103,20 @@ def run(mode, batch_size, num_workers, steps, warmup, compile_flag):
         # --- h2d ---
         h2d_a, h2d_b = cuda_event_pair()
         h2d_a.record()
-        if mode == "cpu":
-            # batch is a dict whose "views" is a list of view dicts (CPU)
-            for v in batch["views"]:
-                v["image"] = v["image"].to("cuda", non_blocking=True)
-                if "label" in v and isinstance(v["label"], torch.Tensor):
-                    v["label"] = v["label"].to("cuda", non_blocking=True)
-            if "label" in batch and isinstance(batch.get("label"), torch.Tensor):
-                batch["label"] = batch["label"].to("cuda", non_blocking=True)
-        else:
+        if mode == "gpu":
             batch["image"] = batch["image"].to("cuda", non_blocking=True)
             if "label" in batch and isinstance(batch["label"], torch.Tensor):
                 batch["label"] = batch["label"].to("cuda", non_blocking=True)
+        else:
+            for v in batch["views"]:
+                if not v["image"].is_cuda:
+                    v["image"] = v["image"].to("cuda", non_blocking=True)
+                if "label" in v and isinstance(v["label"], torch.Tensor):
+                    if not v["label"].is_cuda:
+                        v["label"] = v["label"].to("cuda", non_blocking=True)
+            if "label" in batch and isinstance(batch.get("label"), torch.Tensor):
+                if not batch["label"].is_cuda:
+                    batch["label"] = batch["label"].to("cuda", non_blocking=True)
         h2d_b.record()
 
         # --- aug (gpu mode only) ---
@@ -147,7 +162,7 @@ def fmt(ts):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--mode", choices=["cpu", "gpu"], required=True)
+    p.add_argument("--mode", choices=["cpu", "gpu", "sds"], required=True)
     p.add_argument("--batch-size", type=int, default=256)
     p.add_argument("--num-workers", type=int, default=8)
     p.add_argument("--steps", type=int, default=30)
