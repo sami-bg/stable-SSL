@@ -1115,7 +1115,6 @@ class TarShardStream(ShardStream):
 
 
 def _compressed(shard: ShardFile) -> bool:
-
     return compression_of(shard.uri) is not None
 
 
