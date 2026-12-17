@@ -212,7 +212,10 @@ def inferred_storage(
 
 def _storage_classes() -> tuple[type, type]:
     try:
-        from stable_datasets import ResizedImageStorage as image_cls, VideoStorage as video_cls
+        from stable_datasets import (
+            ResizedImageStorage as image_cls,
+            VideoStorage as video_cls,
+        )
     except (ImportError, AttributeError):
         return VideoStorage, ResizedImageStorage
     return video_cls, image_cls
