@@ -9,7 +9,14 @@ from typing import Any
 import lightning as pl
 import numpy as np
 import torch
-from stable_datasets import DatasetInfo, Features, Image, ResizedImageStorage, StableDataset, Value
+from stable_datasets import (
+    DatasetInfo,
+    Features,
+    Image,
+    ResizedImageStorage,
+    StableDataset,
+    Value,
+)
 from stable_datasets.core.cache import open_cache
 from stable_datasets.storage import RowStorage
 
