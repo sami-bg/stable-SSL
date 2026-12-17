@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import pytest
 
-pytest_plugins = ["stable_pretraining.tests.unit.loader.test_cuda_stages"]
-
 
 def pytest_collection_modifyitems(items):
     prefix = "/tests/unit/loader/"

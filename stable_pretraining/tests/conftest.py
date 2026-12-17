@@ -6,6 +6,8 @@ from pathlib import Path
 import pytest
 import torch
 
+pytest_plugins = ["stable_pretraining.tests.unit.loader.test_cuda_stages"]
+
 
 def pytest_configure(config):
     """Configure pytest with custom markers."""
