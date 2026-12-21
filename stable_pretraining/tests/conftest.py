@@ -29,25 +29,17 @@ def pytest_configure(config):
 
 
 def _cuda_usable() -> bool:
-    """Return True iff CUDA is reported available and an allocation succeeds.
-
-    Plain ``torch.cuda.is_available()`` is True even when the GPU is
-    over-subscribed (returns ``cudaErrorDevicesUnavailable`` on the first
-    allocation), which makes ``skipif(not is_available())`` produce flaky
-    failures on contended nodes — this helper avoids that.
-    """
     if not torch.cuda.is_available():
         return False
     try:
         torch.empty(1, device="cuda")
         torch.cuda.synchronize()
         return True
-    except Exception:  # noqa: BLE001 — any CUDA-side error means unusable
+    except Exception:
         return False
 
 
 def pytest_collection_modifyitems(config, items):
-    """Auto-skip tests based on markers."""
     skip_gpu = pytest.mark.skip(reason="GPU not usable (unavailable or busy)")
     skip_ddp = pytest.mark.skip(reason="DDP requires >=2 GPUs (use srun --gpus=N)")
     cuda_ok = _cuda_usable()
@@ -60,7 +52,6 @@ def pytest_collection_modifyitems(config, items):
 
 @pytest.fixture
 def device():
-    """Fixture to get appropriate device for tests."""
     import os
 
     if torch.cuda.is_available() and not os.environ.get("FORCE_CPU"):
@@ -70,7 +61,6 @@ def device():
 
 @pytest.fixture
 def mock_batch(device):
-    """Create a mock batch of data."""
     batch_size = 4
     return {
         "image": torch.randn(batch_size, 3, 224, 224, device=device),
@@ -81,19 +71,32 @@ def mock_batch(device):
 
 @pytest.fixture(scope="session")
 def temp_dir(tmp_path_factory):
-    """Create a temporary directory for test outputs."""
     return tmp_path_factory.mktemp("test_outputs")
 
 
 @pytest.fixture(autouse=True)
-def _isolate_spt_config(tmp_path):
-    """Point spt ``cache_dir`` at a fresh tmp folder for every test.
+def _reset_performance_fallback_tracking():
+    from stable_pretraining.data.pipeline._fallbacks import reset_fallbacks
 
-    No more server lifecycle to manage — the registry is purely
-    filesystem-backed, so isolation just means pointing the cache at
-    a scratch dir.  The ``_scanner``'s in-process TTL is invalidated
-    too so successive tests never see each other's scans.
-    """
+    reset_fallbacks()
+    try:
+        from stable_datasets.core.fallbacks import reset_fallbacks as _sds_reset
+
+        _sds_reset()
+    except ImportError:
+        pass
+    yield
+    reset_fallbacks()
+    try:
+        from stable_datasets.core.fallbacks import reset_fallbacks as _sds_reset
+
+        _sds_reset()
+    except ImportError:
+        pass
+
+
+@pytest.fixture(autouse=True)
+def _isolate_spt_config(tmp_path):
     from stable_pretraining._config import get_config
     from stable_pretraining.registry import _scanner
 
@@ -106,7 +109,6 @@ def _isolate_spt_config(tmp_path):
 
     _scanner.invalidate_ttl()
     cfg._cache_dir = original
-    # Clean up empty outputs/ dir that Hydra creates when cache_dir is None
     outputs = Path("outputs")
     if outputs.is_dir():
         shutil.rmtree(outputs, ignore_errors=True)
