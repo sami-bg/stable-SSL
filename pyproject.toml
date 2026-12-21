@@ -172,8 +172,6 @@ omit = [
     "stable_pretraining/data/pipeline/kernels/*",
     "stable_pretraining/data/pipeline/kernels/*/*",
     "stable_pretraining/data/pipeline/kernels/*/*/*",
-    "stable_pretraining/data/pipeline/*",
-    "stable_pretraining/data/pipeline/*/*",
     "stable_pretraining/data/pipeline/compose.py",
     "stable_pretraining/data/pipeline/sources.py",
     "stable_pretraining/data/pipeline/text.py",
