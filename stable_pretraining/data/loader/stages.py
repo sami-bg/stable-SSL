@@ -12,7 +12,11 @@ A CUDA loader splits every batch across two kinds of process so no worker ever c
 
 from __future__ import annotations
 
+import ctypes
 import dataclasses
+import itertools
+import time
+import weakref
 from collections import deque
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
@@ -309,8 +313,307 @@ def empty_bytes(n: int, *, pinned: bool) -> Any:
 
 
 def unpack_staged(batch: Any) -> Any:
-    """``batch`` as a :class:`StagedBatch` (a no-op unless it is still a :class:`PackedStaged`)."""
-    return batch.unpack() if isinstance(batch, PackedStaged) else batch
+    """``batch`` as a :class:`StagedBatch` (a no-op unless it is still a :class:`PackedStaged` or :class:`RingStaged`)."""
+    if isinstance(batch, (PackedStaged, RingStaged)):
+        return batch.unpack()
+    return batch
+
+
+_RING_IDS = itertools.count(1)
+_MAIN_RINGS: weakref.WeakValueDictionary[int, ShmRing] = weakref.WeakValueDictionary()
+_CUDART_LIB: Any = None
+
+
+def _cudart():
+    """Load libcudart once in the main process for ``cudaHostRegister`` / ``cudaHostUnregister``."""
+    global _CUDART_LIB
+    if _CUDART_LIB is not None:
+        return _CUDART_LIB
+    for name in ("libcudart.so", "libcudart.so.13", "libcudart.so.12", "libcudart.so.11.0"):
+        try:
+            lib = ctypes.CDLL(name)
+            lib.cudaHostRegister.argtypes = [
+                ctypes.c_void_p,
+                ctypes.c_size_t,
+                ctypes.c_uint,
+            ]
+            lib.cudaHostRegister.restype = ctypes.c_int
+            lib.cudaHostUnregister.argtypes = [ctypes.c_void_p]
+            lib.cudaHostUnregister.restype = ctypes.c_int
+            _CUDART_LIB = lib
+            return lib
+        except OSError:
+            continue
+    return None
+
+
+class ShmRing:
+    """Pre-allocated per-worker shared-memory ring buffer, CUDA-registered once in the main process.
+
+    Eliminates per-batch ``/dev/shm`` file creation, worker-to-main file-descriptor passing, and main-process
+    ``pin_memory`` copies across multi-worker CUDA loaders. Each worker ``w`` owns ``slots`` contiguous byte slices
+    ``buf[w, s]`` guarded by a shared ``busy[w, s]`` flag: workers acquire a free slot, write tensors directly into it,
+    and send a tiny tensor-free :class:`RingStaged` descriptor over the queue. The main process unpacks zero-copy
+    CUDA-pinned views from its local mapping and releases ``busy[w, s]`` once the CUDA stream event completes.
+    """
+
+    def __init__(self, workers: int, slots: int, slot_bytes: int) -> None:
+        import torch
+
+        self.ring_id = next(_RING_IDS)
+        self.workers = int(workers)
+        self.slots = int(slots)
+        self.slot_bytes = -(-int(slot_bytes) // 4096) * 4096
+        total = self.workers * self.slots * self.slot_bytes
+        storage = torch.UntypedStorage._new_shared(total)
+        self.buf = torch.empty(0, dtype=torch.uint8).set_(
+            storage, 0, (self.workers, self.slots, self.slot_bytes)
+        )
+        self.busy = torch.zeros((self.workers, self.slots), dtype=torch.uint8).share_memory_()
+        self.closed = torch.zeros(1, dtype=torch.uint8).share_memory_()
+        self.registered = False
+        self._reg_ptr = 0
+        self._reg_size = 0
+        _MAIN_RINGS[self.ring_id] = self
+
+    def __getstate__(self):
+        return (
+            self.ring_id,
+            self.workers,
+            self.slots,
+            self.slot_bytes,
+            self.buf,
+            self.busy,
+            self.closed,
+        )
+
+    def __setstate__(self, state):
+        (
+            self.ring_id,
+            self.workers,
+            self.slots,
+            self.slot_bytes,
+            self.buf,
+            self.busy,
+            self.closed,
+        ) = state
+        self.registered = False
+        self._reg_ptr = 0
+        self._reg_size = 0
+
+    def register_cuda(self, device: Any) -> bool:
+        """Page-lock and CUDA-register ``self.buf`` in the main process (never called in workers)."""
+        import torch
+
+        if self.registered:
+            return True
+        if not torch.cuda.is_available():
+            return False
+        lib = _cudart()
+        if lib is None:
+            return False
+        dev = torch.device(device)
+        if dev.type == "cuda":
+            torch.cuda.set_device(dev)
+        torch.cuda.init()
+        # Fault pages into the main process before registration
+        self.buf.zero_()
+        ptr = int(self.buf.data_ptr())
+        nbytes = int(self.buf.numel())
+        rc = int(lib.cudaHostRegister(ctypes.c_void_p(ptr), ctypes.c_size_t(nbytes), ctypes.c_uint(0)))
+        if rc != 0:
+            return False
+        self.registered = True
+        self._reg_ptr = ptr
+        self._reg_size = nbytes
+        return True
+
+    def acquire(self, wid: int, seq: int) -> tuple[int, Any] | None:
+        """Acquire slot ``seq % self.slots`` for worker ``wid``, spinning briefly while in flight on CUDA."""
+        slot = seq % self.slots
+        spins = 0
+        while int(self.busy[wid, slot].item()) != 0:
+            if int(self.closed[0].item()) != 0:
+                return None
+            spins += 1
+            if spins < 64:
+                time.sleep(0.0001)
+            elif spins < 512:
+                time.sleep(0.0005)
+            else:
+                time.sleep(0.002)
+        if int(self.closed[0].item()) != 0:
+            return None
+        self.busy[wid, slot] = 1
+        return slot, self.buf[wid, slot]
+
+    def release(self, wid: int, slot: int) -> None:
+        self.busy[wid, slot] = 0
+
+    def mark_closed(self) -> None:
+        self.closed[0] = 1
+
+    def close(self) -> None:
+        self.mark_closed()
+        if self.registered and self._reg_ptr:
+            lib = _cudart()
+            if lib is not None:
+                lib.cudaHostUnregister(ctypes.c_void_p(self._reg_ptr))
+            self.registered = False
+            self._reg_ptr = 0
+            self._reg_size = 0
+        _MAIN_RINGS.pop(self.ring_id, None)
+
+    def __del__(self) -> None:
+        try:
+            self.close()
+        except Exception:
+            pass
+
+
+class RingStaged:
+    """Tensor-free IPC descriptor referencing a packed :class:`StagedBatch` inside a :class:`ShmRing` slot."""
+
+    __slots__ = ("staged", "ring_id", "wid", "slot", "used", "_released")
+
+    def __init__(
+        self, staged: StagedBatch, ring_id: int, wid: int, slot: int, used: int
+    ) -> None:
+        self.staged = staged
+        self.ring_id = ring_id
+        self.wid = wid
+        self.slot = slot
+        self.used = used
+        self._released = False
+
+    def __getstate__(self):
+        return (self.staged, self.ring_id, self.wid, self.slot, self.used)
+
+    def __setstate__(self, state):
+        self.staged, self.ring_id, self.wid, self.slot, self.used = state
+        self._released = False
+
+    def release(self) -> None:
+        if self._released:
+            return
+        self._released = True
+        ring = _MAIN_RINGS.get(self.ring_id)
+        if ring is not None:
+            ring.release(self.wid, self.slot)
+
+    def __del__(self) -> None:
+        if not getattr(self, "_released", True):
+            ring = _MAIN_RINGS.get(self.ring_id)
+            if ring is not None:
+                ring.release(self.wid, self.slot)
+
+    def _views(self, buf: Any) -> StagedBatch:
+        import torch
+
+        def _view(slot: _Slot) -> Any:
+            n = _numel(slot.shape) * torch.empty((), dtype=slot.dtype).element_size()
+            return buf[slot.offset : slot.offset + n].view(slot.dtype).view(slot.shape)
+
+        return _map_leaves(self.staged, lambda x: isinstance(x, _Slot), _view)
+
+    def unpack(self, ring: ShmRing | None = None) -> StagedBatch:
+        import torch
+
+        r = ring if ring is not None else _MAIN_RINGS.get(self.ring_id)
+        if r is None:
+            raise RuntimeError(f"ShmRing {self.ring_id} is closed or unavailable")
+        src = r.buf[self.wid, self.slot]
+        if r.registered:
+            return self._views(src)
+        copy = torch.empty(
+            self.used, dtype=torch.uint8, pin_memory=torch.cuda.is_available()
+        )
+        if self.used:
+            copy.copy_(src[: self.used])
+        self.release()
+        return self._views(copy)
+
+    def pin_memory(self) -> StagedBatch:
+        return self.unpack()
+
+
+def pack_into_ring(
+    staged: StagedBatch,
+    ring: ShmRing,
+    wid: int,
+    slot: int,
+    slot_buf: Any,
+    *,
+    pre_used: int = 0,
+) -> RingStaged | PackedStaged | StagedBatch:
+    """Pack every CPU tensor of ``staged`` into ``slot_buf`` (reusing any tensor already written into ``slot_buf`` in
+    place). On overflow beyond ``len(slot_buf)``, detaches any aliased tensors, releases the slot, and falls back to
+    :func:`pack_staged`.
+    """
+    import torch
+
+    cap = len(slot_buf)
+    slot_ptr = slot_buf.data_ptr()
+    slot_end = slot_ptr + cap
+    end = -(-pre_used // _ALIGN) * _ALIGN
+
+    def _scan_aliased(t: Any) -> Any:
+        nonlocal end
+        if (
+            not t.is_cuda
+            and not t.requires_grad
+            and t.layout == torch.strided
+            and t.is_contiguous()
+        ):
+            nbytes = t.numel() * t.element_size()
+            t_ptr = t.data_ptr()
+            if nbytes and slot_ptr <= t_ptr and t_ptr + nbytes <= slot_end:
+                end = max(end, -(-(t_ptr - slot_ptr + nbytes) // _ALIGN) * _ALIGN)
+        return t
+
+    map_tensors(staged, _scan_aliased)
+    chunks: list[tuple[int, Any]] = []
+    overflow = False
+
+    def _slot(t: Any) -> Any:
+        nonlocal end, overflow
+        if t.is_cuda or t.requires_grad or t.layout != torch.strided:
+            return t
+        nbytes = t.numel() * t.element_size()
+        if nbytes == 0:
+            return _Slot(0, t.dtype, tuple(t.shape))
+        t_ptr = t.data_ptr()
+        if t.is_contiguous() and slot_ptr <= t_ptr and t_ptr + nbytes <= slot_end:
+            off = t_ptr - slot_ptr
+            end = max(end, -(-(off + nbytes) // _ALIGN) * _ALIGN)
+            return _Slot(off, t.dtype, tuple(t.shape))
+        t_c = t.contiguous()
+        off = -(-end // _ALIGN) * _ALIGN
+        if off + nbytes > cap:
+            overflow = True
+            return t
+        end = off + nbytes
+        chunks.append((off, t_c))
+        return _Slot(off, t_c.dtype, tuple(t_c.shape))
+
+    skeleton = map_tensors(staged, _slot)
+    if overflow:
+
+        def _detach(t: Any) -> Any:
+            nbytes = t.numel() * t.element_size()
+            if nbytes and slot_ptr <= t.data_ptr() < slot_end:
+                return t.clone()
+            return t
+
+        detached = map_tensors(staged, _detach)
+        ring.release(wid, slot)
+        return pack_staged(detached)
+
+    for off, t_c in chunks:
+        slot_buf[off : off + t_c.numel() * t_c.element_size()] = t_c.reshape(-1).view(
+            torch.uint8
+        )
+    return RingStaged(skeleton, ring.ring_id, wid, slot, end)
 
 
 class _TorchCuda:
@@ -465,17 +768,26 @@ def prefetch_cuda(
         stream = rt.Stream(device)
         if streams is not None:
             streams[key] = stream
-    in_flight: deque[tuple[Any, StagedBatch]] = deque()
+    in_flight: deque[tuple[Any, Any]] = deque()
+
+    def _release_one(item: Any) -> None:
+        if isinstance(item, RingStaged):
+            item.release()
 
     def _stage() -> Any:
-        staged = next(source, None)
-        if staged is None:
+        raw = next(source, None)
+        if raw is None:
             return None
-        with rt.stream(stream):
-            out = finish(staged)
-            done = rt.Event()
-            done.record(stream)
-        in_flight.append((done, staged))
+        staged = unpack_staged(raw) if isinstance(raw, (PackedStaged, RingStaged)) else raw
+        try:
+            with rt.stream(stream):
+                out = finish(staged)
+                done = rt.Event()
+                done.record(stream)
+        except BaseException:
+            _release_one(raw)
+            raise
+        in_flight.append((done, raw))
         return out
 
     try:
@@ -486,11 +798,14 @@ def prefetch_cuda(
             _record_stream(pending, current)
             upcoming = _stage()
             while in_flight and in_flight[0][0].query():
-                in_flight.popleft()
+                _, finished = in_flight.popleft()
+                _release_one(finished)
             yield pending
             pending = upcoming
         if on_done is not None:
             on_done()
     finally:
         stream.synchronize()
-        in_flight.clear()
+        while in_flight:
+            _, finished = in_flight.popleft()
+            _release_one(finished)

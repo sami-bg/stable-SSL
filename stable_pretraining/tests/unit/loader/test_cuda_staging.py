@@ -1351,3 +1351,112 @@ def test_every_img2d_site2_entry_reaches_the_cuda_launch_with_packed_arrays(
             assert (
                 out["mask"].dtype == batch["mask"].dtype and out["mask"].shape[0] == 4
             )
+
+
+def test_shm_ring_pack_unpack_alias_overflow_and_release():
+    from stable_pretraining.data.loader.stages import (
+        PackedStaged,
+        RingStaged,
+        ShmRing,
+        pack_into_ring,
+        unpack_staged,
+    )
+
+    ring = ShmRing(workers=2, slots=3, slot_bytes=4096)
+    try:
+        idx0, slot0 = ring.acquire(0, 0)
+        assert idx0 == 0 and slot0 is not None
+        view = slot0[:128]
+        view.copy_(torch.arange(128, dtype=torch.uint8))
+        extra = torch.tensor([1, 2, 3, 4], dtype=torch.int64)
+        staged = StagedBatch(
+            kind="ready", batch={"raw": view, "idx": extra}, buf=view
+        )
+        packed = pack_into_ring(staged, ring, 0, idx0, slot0)
+        assert isinstance(packed, RingStaged)
+        assert int(ring.busy[0, 0].item()) == 1
+        assert packed.staged.buf.offset == 0 and packed.staged.batch["raw"].offset == 0
+        assert packed.used < 256
+        unpacked = unpack_staged(packed)
+        assert torch.equal(unpacked.buf, torch.arange(128, dtype=torch.uint8))
+        assert torch.equal(unpacked.batch["idx"], extra)
+        packed.release()
+        assert int(ring.busy[0, 0].item()) == 0
+
+        for seq in range(5):
+            slot_idx, slot = ring.acquire(1, seq)
+            assert slot is not None
+            rs = pack_into_ring(
+                StagedBatch(kind="ready", batch={"x": torch.ones(16)}),
+                ring,
+                1,
+                slot_idx,
+                slot,
+            )
+            assert isinstance(rs, RingStaged)
+            rs.release()
+        assert (ring.busy[1] == 0).all()
+
+        idx_ov, slot_ov = ring.acquire(0, 1)
+        assert idx_ov == 1 and slot_ov is not None
+        huge = torch.zeros(8192, dtype=torch.uint8)
+        ov = pack_into_ring(
+            StagedBatch(kind="ready", batch={"big": huge}), ring, 0, idx_ov, slot_ov
+        )
+        assert isinstance(ov, PackedStaged)
+        assert int(ring.busy[0, 1].item()) == 0
+        assert unpack_staged(ov).batch["big"].numel() == 8192
+    finally:
+        ring.close()
+
+
+def test_prepare_decode_finds_cuda_prepare_hooks_without_cuda():
+    from types import SimpleNamespace
+
+    from stable_datasets.codecs import JpegFrames
+    from stable_datasets.codecs.registry import (
+        codec_signature,
+        ensure_decode_paths,
+        lookup_decode,
+    )
+    from stable_datasets.codecs.video_decode import _prepare_jpeg_frames
+    from stable_pretraining.data.loader.plan import prepare_decode
+
+    codec = JpegFrames()
+    planner = SimpleNamespace(
+        codec=codec,
+        signature=codec_signature(codec),
+        records=SimpleNamespace(shapes=np.zeros((1, 2), np.int64)),
+    )
+    ensure_decode_paths()
+    entry = lookup_decode(planner.codec.name, planner.signature, "cuda")
+    assert entry is not None and entry.prepare is _prepare_jpeg_frames
+    assert callable(prepare_decode)
+
+
+def test_gather_kept_out_buffer_matches_fresh_including_nan_and_inf():
+    from stable_pretraining.data.pipeline.kernels.timeseries import gather_kept
+
+    rng = np.random.default_rng(7)
+    x = torch.from_numpy(rng.standard_normal((4, 128, 6)).astype(np.float32))
+    x[0, 3, 1] = float("nan")
+    x[1, 10, 2] = float("inf")
+    x[2, 20, 3] = float("-inf")
+    ops = [
+        T.NanFill(0.0),
+        T.InstanceNorm1D(),
+        T.PatchMask1D(patch_size=16, keep_ratio=0.5),
+    ]
+    keep = np.array([[0, 2, 5, 7], [1, 3, 4, 6], [0, 1, 2, 3], [4, 5, 6, 7]], np.int64)
+    params = [{}, {}, {"patch_idx": keep}]
+    want, params_w = gather_kept(x, ops, params)
+    out = torch.empty_like(want)
+    got, params_g = gather_kept(x, ops, params, out=out)
+    assert got is out
+    torch.testing.assert_close(got, want, rtol=1e-6, atol=1e-6, equal_nan=True)
+    np.testing.assert_allclose(
+        params_g[-1]["mean"], params_w[-1]["mean"], rtol=1e-6, atol=1e-6
+    )
+    np.testing.assert_allclose(
+        params_g[-1]["rstd"], params_w[-1]["rstd"], rtol=1e-6, atol=1e-6
+    )
