@@ -160,6 +160,7 @@ from .sampling import EpochSampler, Sampler, SamplingIndex, coerce_sampler
 from .scaling import ShmEstimate, batch_nbytes, check_shm, estimate_shm, shm_free
 from .stages import (
     PIN_AHEAD_MIN_BYTES,
+    ShmRing,
     StagedBatch,
     check_prefix_cuda_free,
     check_worker_stage_cpu,
@@ -811,7 +812,7 @@ def prepare_site2(plan: Plan, planner: Planner, prepared: Any, view_plan: Any) -
     from stable_datasets.codecs import DecodedCanvas
     from ..pipeline.kernels.views import prepare_view_launches
 
-    if view_plan is None or prepared is None or not hasattr(prepared, "scales"):
+    if view_plan is None or prepared is None or getattr(prepared, "scales", None) is None:
         return None
     geometry = DecodedCanvas(
         canvas=None,
@@ -822,9 +823,15 @@ def prepare_site2(plan: Plan, planner: Planner, prepared: Any, view_plan: Any) -
         full_shapes=prepared.full_shapes,
     )
     params = rescale_params_for_dct(
-        planner.chain, plan.params, prepared.scales, prepared.full_shapes, plan.base
+        planner.chain,
+        plan.params,
+        prepared.scales,
+        prepared.full_shapes,
+        plan.spatial_base,
     )
-    return prepare_view_launches(geometry, view_plan, params, base_boxes=plan.base)
+    return prepare_view_launches(
+        geometry, view_plan, params, base_boxes=plan.spatial_base
+    )
 
 
 def decode_batch_bytes(
@@ -1715,7 +1722,9 @@ def _stage_dataset_samples(
     return StagedBatch("view", src=src_batch, params=params, extras=extras)
 
 
-def build_dataset_batch_staged(spec: _DatasetBatchSpec, b: int) -> StagedBatch:
+def build_dataset_batch_staged(
+    spec: _DatasetBatchSpec, b: int, *, ring_slot: Any = None
+) -> StagedBatch:
     """CPU-worker stage of a CUDA dataset loader for batch ``b``: a :class:`StagedBatch` of CPU tensors.
 
     With a ``cuda`` split, the CPU-only prefix runs here and the GPU suffix is left for the main-process CUDA stream;
@@ -1724,7 +1733,12 @@ def build_dataset_batch_staged(spec: _DatasetBatchSpec, b: int) -> StagedBatch:
     if spec.series is not None:
         from .series import read_series_batch, stage_series
 
-        return stage_series(spec, read_series_batch(spec, b), b)
+        return stage_series(
+            spec,
+            read_series_batch(spec, b, ring_slot=ring_slot),
+            b,
+            ring_slot=ring_slot,
+        )
     samples, rng = _read_dataset_samples(spec, b)
     return stage_samples_batch(samples, spec, rng, b)
 
@@ -2533,6 +2547,7 @@ class PlanLoader:
         self._dataset_spec = _dataset_spec
         self._data_loader: Any = None
         self._ctrl: Any = None
+        self._shm_ring: ShmRing | None = None
         self._batch_bytes: dict[str, int] = {}
         self._cuda_streams: dict[str, Any] = {}
         self._decoded = {"cpu": 0, "gpu": 0}
@@ -3364,12 +3379,12 @@ class PlanLoader:
             return "dual"
         return self.codec_stage if self.cuda else "all"
 
-    def _batch_data(self, ctrl, stage: str | None = None):
+    def _batch_data(self, ctrl, stage: str | None = None, ring: ShmRing | None = None):
         from ._batches import DatasetPlanBatches, PlanBatches
 
         stage = stage or self._worker_stage()
         if self._dataset_spec is not None:
-            return DatasetPlanBatches(self._dataset_spec, ctrl, stage)
+            return DatasetPlanBatches(self._dataset_spec, ctrl, stage, ring=ring)
         return PlanBatches(
             self.planner,
             self.source,
@@ -3386,6 +3401,7 @@ class PlanLoader:
             self._split_hybrid or self._hybrid,
             self.fused_views,
             self.decode_split if stage == "dual" else None,
+            ring=ring,
         )
 
     def _probe_batch_bytes(self, stage: str | None = None) -> int | None:
@@ -3440,12 +3456,51 @@ class PlanLoader:
             else estimate_shm(self.workers, self.prefetch, nbytes)
         )
 
+    def _build_shm_ring(self, est: ShmEstimate | None) -> ShmRing | None:
+        """Allocate and CUDA-register a per-worker shared-memory ring buffer for multi-worker CUDA loaders."""
+        import torch
+
+        if not (
+            self.cuda
+            and self.workers > 0
+            and self.pin_memory
+            and torch.cuda.is_available()
+        ):
+            return None
+        shipped = self._shipped_batch_bytes()
+        if shipped > 0:
+            slot_bytes = shipped + (64 << 10)
+        else:
+            probe = (
+                max(est.batch_bytes, est.cpu_batch_bytes or 0)
+                if est is not None
+                else (self._probe_batch_bytes() or 0)
+            )
+            if probe <= 0:
+                return None
+            slot_bytes = max(int(probe * 1.5), probe + (256 << 10))
+        slots = self.prefetch + 3
+        total = self.workers * slots * slot_bytes
+        free = shm_free()
+        if total > (4 << 30) or (free is not None and total > int(free * 0.5)):
+            return None
+        ring = ShmRing(self.workers, slots, slot_bytes)
+        if not ring.register_cuda(self.device):
+            ring.close()
+            return None
+        return ring
+
     def _build_data_loader(self):
         import torch
 
         from ._batches import make_control, worker_init
 
-        check_shm(self.shm_estimate(), stacklevel=3)
+        est = self.shm_estimate()
+        check_shm(est, stacklevel=3)
+        if self._shm_ring is not None:
+            self._shm_ring.close()
+            self._shm_ring = None
+        self._shm_ring = self._build_shm_ring(est)
         self._ctrl = make_control(
             self.epoch,
             self._start_batch,
@@ -3453,7 +3508,7 @@ class PlanLoader:
             shared=self.workers > 0,
             cursor=self._cursor,
         )
-        data = self._batch_data(self._ctrl)
+        data = self._batch_data(self._ctrl, ring=self._shm_ring)
         kw: dict[str, Any] = {}
         if self.workers > 0:
             kw = {
@@ -3462,9 +3517,13 @@ class PlanLoader:
                 "persistent_workers": self.persistent_workers,
                 "worker_init_fn": worker_init,
             }
+        ring_pinned = self._shm_ring is not None and self._shm_ring.registered
         if self.cuda:
             pin = (
-                self.pin_memory and not self._pin_ahead() and torch.cuda.is_available()
+                self.pin_memory
+                and not ring_pinned
+                and not self._pin_ahead()
+                and torch.cuda.is_available()
             )
         else:
             pin = self.pin_memory
@@ -3503,11 +3562,12 @@ class PlanLoader:
     def _pin_ahead(self) -> bool:
         """Whether this CUDA loader page-locks its batches with :func:`pin_ahead` (threads, in the main process) instead of
         ``DataLoader(pin_memory=True)``: only for batches of at least :data:`PIN_AHEAD_MIN_BYTES`, where the DataLoader's
-        single pin thread is the bottleneck.
+        single pin thread is the bottleneck (skipped when a CUDA-registered :class:`ShmRing` already pins every slot).
         """
         return (
             self.cuda
             and self.pin_memory
+            and not (self._shm_ring is not None and self._shm_ring.registered)
             and self._shipped_batch_bytes() >= PIN_AHEAD_MIN_BYTES
         )
 
@@ -3535,7 +3595,7 @@ class PlanLoader:
             batch = decode_batch_bytes(
                 self.planner,
                 staged.plan,
-                staged.buf.numpy(),
+                staged.buf if staged.canvas is not None else staged.buf.numpy(),
                 staged.piece_start.numpy(),
                 staged.index,
                 self.key,
@@ -3663,12 +3723,17 @@ class PlanLoader:
 
     def close(self) -> None:
         """Stop the DataLoader workers now (persistent workers otherwise live until the loader is collected)."""
+        ring, self._shm_ring = self._shm_ring, None
+        if ring is not None:
+            ring.mark_closed()
         for stream in self._cuda_streams.values():
             stream.synchronize()
         loader, self._data_loader = self._data_loader, None
         iterator = None if loader is None else getattr(loader, "_iterator", None)
         if iterator is not None and hasattr(iterator, "_shutdown_workers"):
             iterator._shutdown_workers()
+        if ring is not None:
+            ring.close()
         from stable_datasets.codecs import close_pools
 
         close_pools()

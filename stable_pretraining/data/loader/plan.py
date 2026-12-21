@@ -18,7 +18,11 @@ from typing import Any
 import numpy as np
 
 from stable_datasets.codecs import Units
-from stable_datasets.codecs.registry import codec_signature, select_decode
+from stable_datasets.codecs.registry import (
+    codec_signature,
+    ensure_decode_paths,
+    lookup_decode,
+)
 from stable_datasets.loading import (
     DecodeBinding,
     Records,
@@ -613,8 +617,11 @@ def prepare_decode(
     if reference:
         return None
     codec = planner.codec
-    chosen = select_decode(codec.name, codec_signature(codec), "cpu", reference=False)
-    entry = chosen.entry
+    ensure_decode_paths()
+    sig = codec_signature(codec)
+    entry = lookup_decode(codec.name, sig, "cuda")
+    if entry is None or entry.prepare is None:
+        entry = lookup_decode(codec.name, sig, "cpu")
     if entry is None or entry.prepare is None:
         return None
     return entry.prepare(plan, DecodeBinding(codec, planner.records), buf, piece_start)

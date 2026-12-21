@@ -148,11 +148,25 @@ def plan_series_site1(
     return SeriesSite1(column, pack, crop, stage, others)
 
 
+_SERIES_SCRATCH: dict[tuple[tuple[int, ...], Any], Any] = {}
+
+
+def _series_scratch(shape: tuple[int, ...], dtype: Any):
+    """Per-worker reusable contiguous scratch tensor for transient masked windows."""
+    key = (shape, dtype)
+    buf = _SERIES_SCRATCH.get(key)
+    if buf is None:
+        buf = torch.empty(shape, dtype=dtype)
+        _SERIES_SCRATCH.clear()
+        _SERIES_SCRATCH[key] = buf
+    return buf
+
+
 def _in_main_process_with_cuda() -> bool:
     return torch.utils.data.get_worker_info() is None and torch.cuda.is_available()
 
 
-def read_series_batch(spec, b: int) -> SeriesBatch:
+def read_series_batch(spec, b: int, *, ring_slot: Any = None) -> SeriesBatch:
     """Batch ``b`` of a dataset loader with a :class:`SeriesSite1`: rows, parameters, byte ranges, window."""
     from ..pipeline.kernels.timeseries import gathers_kept
     from .engine import _dataset_rows_and_rngs, _estimate_columns_bytes
@@ -179,6 +193,15 @@ def read_series_batch(spec, b: int) -> SeriesBatch:
         and s.stage is not None
         and gathers_kept(s.stage.suffix.ops)
     )
+    win_shape = (len(physical), int(s.crop.length), *s.pack.trailing)
+    win_dtype = torch.from_numpy(np.empty(0, s.pack.dtype)).dtype
+    out_buf = None
+    if transient and ring_slot is not None:
+        out_buf = _series_scratch(win_shape, win_dtype)
+    elif ring_slot is not None and spec.cuda is not None:
+        win_nbytes = int(np.prod(win_shape, dtype=np.int64)) * s.pack.dtype.itemsize
+        if win_nbytes <= len(ring_slot):
+            out_buf = ring_slot[:win_nbytes].view(win_dtype).view(win_shape)
     window, stats = s.pack.read(
         physical,
         params[0]["start"],
@@ -187,6 +210,7 @@ def read_series_batch(spec, b: int) -> SeriesBatch:
         pad_value=s.crop._pad_value_for(s.column),
         pin=spec.cuda is not None and _in_main_process_with_cuda() and not transient,
         share=spec.cuda is not None and boxes is None and not transient,
+        out=out_buf,
     )
     other_bytes = 0
     samples: list[dict[str, Any]] = [{} for _ in rows]
@@ -243,13 +267,15 @@ def finish_series_cpu(spec, sb: SeriesBatch) -> dict[str, Any]:
     )
 
 
-def stage_series(spec, sb: SeriesBatch, b: int) -> StagedBatch:
+def stage_series(
+    spec, sb: SeriesBatch, b: int, *, ring_slot: Any = None
+) -> StagedBatch:
     """CPU-worker stage of a CUDA loader: the window and view-stage parameters for the main-process CUDA stream (or, for
     a chain that is only the crop, the finished batch). A chain that ends in a ``PatchMask`` sends only the kept
     patches (:func:`stable_datasets.transforms.kernels.timeseries.gather_kept`): the window's statistics are computed here, where the
     whole window already is, so a quarter of the bytes are handed over and copied to the device.
     """
-    from ..pipeline.kernels.timeseries import gather_kept
+    from ..pipeline.kernels.timeseries import gather_kept, gathers_kept
     from .engine import _collate_site2_extras, torch_default_convert
 
     s: SeriesSite1 = spec.series
@@ -262,8 +288,23 @@ def stage_series(spec, sb: SeriesBatch, b: int) -> StagedBatch:
         extras = _collate_site2_extras(
             sb.samples, s.stage.suffix, src, spec.ragged_keys, spec.pad_value
         )
+        kept_out = None
+        if ring_slot is not None and gathers_kept(s.stage.suffix.ops, sb.window):
+            pm, pm_p = s.stage.suffix.ops[-1], params[-1]
+            ps = pm._patch_shape()[0]
+            s_keep = int(np.asarray(pm_p["patch_idx"]).shape[1])
+            b_n, _, c_n = sb.window.shape
+            k_dtype = sb.window.dtype if sb.window.is_floating_point() else torch.float32
+            k_shape = (b_n, s_keep * ps, c_n)
+            k_nbytes = b_n * s_keep * ps * c_n * torch.empty((), dtype=k_dtype).element_size()
+            if k_nbytes <= len(ring_slot):
+                kept_out = ring_slot[:k_nbytes].view(k_dtype).view(k_shape)
         kept = gather_kept(
-            sb.window, s.stage.suffix.ops, params, pin=_in_main_process_with_cuda()
+            sb.window,
+            s.stage.suffix.ops,
+            params,
+            pin=_in_main_process_with_cuda(),
+            out=kept_out,
         )
         if kept is not None:
             src[s.column], params = kept

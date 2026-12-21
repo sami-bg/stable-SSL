@@ -23,7 +23,13 @@ from .engine import (
     torch_default_convert,
 )
 from .plan import prepare_decode
-from .stages import StagedBatch, check_worker_stage_cpu, empty_bytes, pack_staged
+from .stages import (
+    StagedBatch,
+    check_worker_stage_cpu,
+    empty_bytes,
+    pack_into_ring,
+    pack_staged,
+)
 
 
 _CPU_DECODE_WARM = False  # this process has run the CPU decode path once (see ``PlanBatches._warm_cpu_decode``)
@@ -197,12 +203,14 @@ class PlanBatches(torch.utils.data.IterableDataset):
         hybrid=None,
         fused_views=True,
         split=None,
+        ring=None,
     ):
         self.planner, self.source, self.batch_size = planner, source, batch_size
         self.seed, self.ctrl, self.key = seed, ctrl, key
         self.reference, self.drop_last, self.pad_value = reference, drop_last, pad_value
         self.backend, self.layout, self.stage = backend, layout, stage
         self.hybrid, self.fused_views, self.split = hybrid, fused_views, split
+        self.ring = ring
 
     def _route(self, b, epoch, cursor):
         """What a worker makes of batch ``b``: the stage, or for ``"dual"`` the one the split picks."""
@@ -286,31 +294,50 @@ class PlanBatches(torch.utils.data.IterableDataset):
         if self.stage == "dual" and info is not None and (stop is None or b < stop):
             self._warm_cpu_decode(b, epoch, cursor, hybrid_decode)
         lookahead = _Lookahead(self, epoch, cursor, nw, stop)
+        ring = self.ring if info is not None else None
+        seq = 0
         while stop is None or b < stop:
             plan = lookahead.plan(b)
             kind = self._route(b, epoch, cursor)
+            slot_info = None
+            if ring is not None and kind in ("hybrid", "bytes", "ready"):
+                slot_info = ring.acquire(wid, seq)
+                if slot_info is None:
+                    break
+                seq += 1
             if kind == "hybrid":
-                staged = _handoff(
-                    stage_codec_hybrid(
-                        self.planner,
-                        self.source,
-                        self.hybrid,
-                        self.batch_size,
-                        self.seed,
-                        b,
-                        self.key,
-                        epoch=epoch,
-                        cursor=cursor,
-                        drop_last=self.drop_last,
-                        pad_value=self.pad_value,
-                        decode_fast=hybrid_decode,
-                        plan=plan,
-                    )
+                raw = stage_codec_hybrid(
+                    self.planner,
+                    self.source,
+                    self.hybrid,
+                    self.batch_size,
+                    self.seed,
+                    b,
+                    self.key,
+                    epoch=epoch,
+                    cursor=cursor,
+                    drop_last=self.drop_last,
+                    pad_value=self.pad_value,
+                    decode_fast=hybrid_decode,
+                    plan=plan,
+                )
+                staged = (
+                    pack_into_ring(raw, ring, wid, slot_info[0], slot_info[1])
+                    if slot_info is not None and isinstance(raw, StagedBatch)
+                    else _handoff(raw)
                 )
             elif kind == "bytes":
                 volume = getattr(self.planner.codec, "name", None) == "volume-chunks"
                 held = None
-                if volume:
+                pre_used = 0
+                if slot_info is not None:
+                    if plan is None:
+                        plan = lookahead._make(b)
+                    n_read = int(plan.reads.size.sum())
+                    if n_read <= len(slot_info[1]):
+                        held = slot_info[1][:n_read]
+                        pre_used = n_read
+                elif volume:
                     if plan is None:
                         plan = lookahead._make(b)
                     held = empty_bytes(int(plan.reads.size.sum()), pinned=info is None)
@@ -351,7 +378,13 @@ class PlanBatches(torch.utils.data.IterableDataset):
                         views=prepare_site2(plan, self.planner, prepared, bytes_views),
                     )
                 check_worker_stage_cpu(staged, stage="fetch")
-                staged = _handoff(staged)
+                staged = (
+                    pack_into_ring(
+                        staged, ring, wid, slot_info[0], slot_info[1], pre_used=pre_used
+                    )
+                    if slot_info is not None
+                    else _handoff(staged)
+                )
             else:
                 batch = build_batch(
                     self.planner,
@@ -378,7 +411,11 @@ class PlanBatches(torch.utils.data.IterableDataset):
                         "ready", index=b, batch=torch_default_convert(batch)
                     )
                     check_worker_stage_cpu(staged, stage="codec batch")
-                    staged = _handoff(staged)
+                    staged = (
+                        pack_into_ring(staged, ring, wid, slot_info[0], slot_info[1])
+                        if slot_info is not None
+                        else _handoff(staged)
+                    )
                 else:
                     staged = _for_worker_ipc(batch, self.backend)
             yield staged
@@ -391,10 +428,11 @@ class DatasetPlanBatches(torch.utils.data.IterableDataset):
     ``stage="cuda"`` yields :class:`~stable_datasets.loading.stages.StagedBatch` for the main-process CUDA stage.
     """
 
-    def __init__(self, spec, ctrl, stage="all"):
+    def __init__(self, spec, ctrl, stage="all", *, ring=None):
         self.spec = spec
         self.ctrl = ctrl
         self.stage = stage
+        self.ring = ring
 
     def __iter__(self):
         from dataclasses import replace
@@ -406,10 +444,22 @@ class DatasetPlanBatches(torch.utils.data.IterableDataset):
             spec = self.spec
         info = torch.utils.data.get_worker_info()
         wid, nw = (0, 1) if info is None else (info.id, info.num_workers)
+        ring = self.ring if (info is not None and self.stage == "cuda") else None
+        seq = 0
         b = start + wid
         while stop is None or b < stop:
             if self.stage == "cuda":
-                yield _handoff(build_dataset_batch_staged(spec, b))
+                if ring is not None:
+                    slot_info = ring.acquire(wid, seq)
+                    if slot_info is None:
+                        break
+                    seq += 1
+                    staged = build_dataset_batch_staged(
+                        spec, b, ring_slot=slot_info[1]
+                    )
+                    yield pack_into_ring(staged, ring, wid, slot_info[0], slot_info[1])
+                else:
+                    yield _handoff(build_dataset_batch_staged(spec, b))
             else:
                 yield _for_worker_ipc(build_dataset_batch(spec, b), spec.backend)
             b += nw
