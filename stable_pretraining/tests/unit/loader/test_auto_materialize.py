@@ -11,6 +11,7 @@ import json
 import shutil
 import subprocess
 import threading
+import time
 import warnings
 from pathlib import Path
 
@@ -40,8 +41,13 @@ from stable_datasets.codecs import ImagePrep
 from stable_datasets.codecs.jpeg_header import jpeg_header
 from stable_pretraining.data.loader.auto import (
     DeferredLoader,
+    LazyMaterializingLoader,
     LoaderPlan,
     infer_storage,
+)
+from stable_pretraining.data.pipeline._fallbacks import (
+    PerformanceWarning,
+    reset_fallbacks,
 )
 from stable_datasets.core.lazy import LazyStableDataset
 from stable_datasets.core.materialize import read_provenance
@@ -169,6 +175,15 @@ def stores(kw) -> list[str]:
 
 def chain():
     return T.Compose(T.RandomResizedCrop(16), T.Flip())
+
+
+def patch_chain():
+    return T.Compose(T.RandomResizedCrop(16), T.PatchMask(8, keep_ratio=0.25))
+
+
+def _tree_bytes(path) -> int:
+    root = Path(path)
+    return sum(p.stat().st_size for p in root.rglob("*") if p.is_file())
 
 
 def canonical(kw) -> object:
@@ -982,3 +997,138 @@ def test_a_video_store_that_cannot_serve_the_pipeline_says_how_to_rebuild_it(
         PlanLoader.from_dataset(
             ds, 2, frames=4, stride=2, transforms=T.Compose(T.Resize(48))
         ).materialize("separate")
+
+
+def _cliff_warnings(caught) -> list:
+    return [
+        w
+        for w in caught
+        if issubclass(w.category, PerformanceWarning)
+        and "decode=none" in str(w.message)
+    ]
+
+
+def test_plain_row_jpeg_patchmask_warns_once_and_explain_names_the_fix(kw):
+    reset_fallbacks()
+    ds = canonical(kw)
+    with pytest.warns(PerformanceWarning, match="decode=none") as first:
+        loader = PlanLoader.from_dataset(ds, 4, transforms=patch_chain())
+    assert any('loader.materialize("separate")' in str(w.message) for w in first)
+    assert any("about 2x disk" in str(w.message) for w in first)
+    text = str(loader.explain())
+    assert "decode stage: none (full JPEG; plain rows have no restart markers)" in text
+    assert 'loader.materialize("separate")' in text
+    assert 'loader.materialize("in_place")' in text
+    assert 'loader.materialize("lazy")' in text
+    assert "about 2x disk" in text
+    assert any(key == "row-jpeg-full-decode" for key, _ in loader.explain().fallbacks)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        again = PlanLoader.from_dataset(ds, 4, transforms=patch_chain())
+        again.explain()
+    assert _cliff_warnings(caught) == []
+    reset_fallbacks()
+    with pytest.warns(PerformanceWarning, match="decode=none"):
+        text = str(loader.explain())
+    assert "decode stage: none" in text
+
+
+def test_plain_row_jpeg_on_cuda_warns_without_a_patch_mask(kw):
+    reset_fallbacks()
+    ds = canonical(kw)
+    with pytest.warns(PerformanceWarning, match="decode=none"):
+        loader = PlanLoader.from_dataset(ds, 4, transforms=chain(), device="cuda")
+    assert loader.explain().decode_note is not None
+    assert "decode stage: none" in str(loader.explain())
+
+
+def test_cpu_row_jpeg_without_patchmask_keeps_the_generic_tip(kw):
+    reset_fallbacks()
+    ds = canonical(kw)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        loader = PlanLoader.from_dataset(ds, 4, transforms=chain())
+        report = loader.explain()
+    assert _cliff_warnings(caught) == []
+    assert report.decode_note is None
+    assert report.tip is not None and report.tip.startswith(
+        "tip: call loader.materialize("
+    )
+    assert "restart-coded JPEG" in report.tip
+
+
+def test_restart_jpeg_with_patchmask_or_cuda_does_not_warn(kw):
+    ds = canonical(kw)
+    made = (
+        PlanLoader.from_dataset(ds, 4, transforms=chain())
+        .materialize("separate")
+        ._plan.dataset
+    )
+    reset_fallbacks()
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        loader = PlanLoader.from_dataset(
+            made, 4, transforms=patch_chain(), device="cuda"
+        )
+        report = loader.explain()
+    assert _cliff_warnings(caught) == []
+    assert report.decode_note is None
+    assert report.tip is None
+
+
+def test_lazy_materialize_writes_the_restart_copy_on_first_iteration(kw):
+    reset_fallbacks()
+    ds = canonical(kw)
+    src = Path(ds._cache_dir)
+    src_bytes = _tree_bytes(src)
+    before = set(stores(kw))
+    with pytest.warns(PerformanceWarning, match="first iteration"):
+        loader = PlanLoader.from_dataset(
+            ds, 4, transforms=patch_chain(), materialize="lazy"
+        )
+    assert isinstance(loader, LazyMaterializingLoader)
+    assert set(stores(kw)) == before
+    assert len(loader) > 0
+    assert set(stores(kw)) == before
+    assert "first iteration" in str(loader.explain())
+    assert set(stores(kw)) == before
+    started = time.perf_counter()
+    batch = next(iter(loader))
+    first_s = time.perf_counter() - started
+    assert torch.isfinite(batch["image"].float()).all()
+    new_dirs = set(stores(kw)) - before
+    assert len(new_dirs) == 1
+    dst = src.parent / new_dirs.pop()
+    dst_bytes = _tree_bytes(dst)
+    ratio = (src_bytes + dst_bytes) / src_bytes
+    stamped = {p: p.stat().st_mtime_ns for p in dst.rglob("*") if p.is_file()}
+    reused = time.perf_counter()
+    next(iter(loader))
+    second_s = time.perf_counter() - reused
+    assert {p: p.stat().st_mtime_ns for p in dst.rglob("*") if p.is_file()} == stamped
+    hit = time.perf_counter()
+    PlanLoader.from_dataset(ds, 4, transforms=patch_chain()).materialize("separate")
+    hit_s = time.perf_counter() - hit
+    assert len(stores(kw)) == 2
+    print(
+        f"row-jpeg materialize first_iter={first_s:.4f}s second_iter={second_s:.4f}s "
+        f"reuse={hit_s:.4f}s disk={ratio:.3f}x src={src_bytes} dst={dst_bytes}"
+    )
+    assert 1.05 < ratio < 8.0, (
+        f"disk x{ratio:.3f} first_iter={first_s:.4f}s src={src_bytes} dst={dst_bytes}"
+    )
+    assert first_s >= 0.0 and hit_s < 30.0
+
+
+def test_lazy_on_an_unbuilt_dataset_does_not_write_until_iteration(kw, prep_calls):
+    ds = Pictures(split="train", **kw)
+    loader = PlanLoader.from_dataset(ds, 4, transforms=chain(), materialize="lazy")
+    assert isinstance(loader, LazyMaterializingLoader)
+    assert Pictures.calls == [] and stores(kw) == []
+    text = str(loader.explain())
+    assert "nothing is written until then" in text
+    assert Pictures.calls == [] and stores(kw) == []
+    next(iter(loader))
+    assert Pictures.calls == ["generators", "iterate"]
+    assert len(stores(kw)) == 1 and not ds.is_built
+    assert prep_calls

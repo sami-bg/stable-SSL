@@ -2,6 +2,15 @@
 Unreleased
 ----------
 
+**Data loading**
+
+- Plain JPEG rows warn once when GPU decode or ``PatchMask`` would read the
+  whole image (``decode=none``). ``explain()`` names the fix,
+  ``loader.materialize("separate")``. ``materialize="lazy"`` writes that
+  restart-JPEG copy on the first iteration. Both stores stay on disk (about
+  twice the space) until the original is deleted; the first call re-encodes
+  and later calls reuse the copy.
+
 **New method**
 
 - ``PMSN`` (Prior Matching for Siamese Networks): extends ``MSN`` by replacing

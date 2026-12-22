@@ -4,10 +4,13 @@
     loader = loader.materialize("separate")        # a new store next to ds; ds is untouched; repeat calls are instant
     loader = loader.materialize("in_place")        # ds's own store is replaced (and ds now reads the new one)
     loader = PlanLoader.from_dataset(ds, 256, transforms=..., materialize="separate")      # the same, in one call
+    loader = PlanLoader.from_dataset(ds, 256, transforms=..., materialize="lazy")          # separate, on first iteration
 
 ``mode`` is never defaulted: ``"separate"`` writes another store (``ds.materialize``: provenance and cache lookup, so a
-second call is a no-op) and ``"in_place"`` replaces the store ``ds`` reads. Nothing is written unless one of them is
-asked for. The layout comes from :func:`infer_storage`, which reads the loader's pipeline and the dataset:
+second call is a no-op) and ``"in_place"`` replaces the store ``ds`` reads. ``"lazy"`` is ``"separate"`` deferred to the
+first iteration. Nothing is written unless one of them is asked for. A second store is another full copy (about twice
+the disk until the original is deleted); the first call re-encodes and later calls reuse it. The layout comes from
+:func:`infer_storage`, which reads the loader's pipeline and the dataset:
 
 - image: ``ResizedImageStorage()``, restart-coded JPEG that never downscales; a no-op when the images already are.
 - video: ``VideoStorage(codec, short_edge)``, ``"jpeg"`` when a ``PatchMask`` or a clip ``stride > 1`` needs frames
@@ -110,6 +113,8 @@ class DeferredLoader:
 
     def materialize(self, mode, *, into=None, storage=None, **overrides):
         """See :meth:`PlanLoader.materialize`; here the dataset is written in one pass from the download."""
+        if mode == "lazy":
+            return LazyMaterializingLoader(self)
         if self._loader is not None:
             return self._loader.materialize(
                 mode, into=into, storage=storage, **overrides
@@ -155,15 +160,18 @@ def check_mode(mode) -> None:
 
 
 def check_flag(materialize) -> None:
-    """``ds.loader(materialize=...)``: False (the default), ``"separate"`` or ``"in_place"``; a bool or ``"auto"`` hides
-    which of the two would happen, so it is refused.
+    """``ds.loader(materialize=...)``: False, ``"separate"``, ``"in_place"``, or ``"lazy"``.
+
+    ``True`` and ``"auto"`` are refused: they hide whether the current store is replaced. ``"lazy"`` is ``"separate"``
+    deferred to the first iteration (a second copy on disk; the first iteration pays the re-encode).
     """
-    if materialize is False or materialize in MODES:
+    if materialize is False or materialize in (*MODES, "lazy"):
         return
     raise ValueError(
         f"materialize={materialize!r} does not say whether the dataset is replaced or a new one is written: pass "
-        "materialize='separate' (a separate dataset; ds is untouched) or materialize='in_place' (ds's own store is "
-        "replaced), or leave it False. For a destination, a layout or overrides use "
+        "materialize='separate' (a separate dataset; ds is untouched), materialize='in_place' (ds's own store is "
+        "replaced), or materialize='lazy' (the separate store, written on the first iteration), or leave it False. "
+        "For a destination, a layout or overrides use "
         "ds.loader(...).materialize(mode, into=..., storage=..., **overrides)"
     )
 
@@ -198,10 +206,82 @@ def infer_storage(source, **overrides) -> Storage | None:
     return recommend(plan_of(source), overrides=overrides).storage
 
 
+# Plain row JPEGs have no restart markers, so a codec session is never opened and decode stays ``none``: the whole
+# image is read. Restart-coded JPEG is the layout that lets GPU decode and an overwriting PatchMask keep only the
+# blocks they need. The warning names that fix; it does not write the copy.
+_ROW_JPEG_CLIFF = (
+    "plain JPEG rows decode the whole image (decode=none), so GPU decode and "
+    "PatchMask cannot keep only the blocks they need"
+)
+_ROW_JPEG_FIX = (
+    'loader.materialize("separate") writes a second restart-JPEG store '
+    "(about 2x disk until the original is deleted; the first call re-encodes, "
+    "later calls reuse it). "
+    'loader.materialize("in_place") replaces this store (peak disk about 2x during the build). '
+    'loader.materialize("lazy") writes the separate copy on the first iteration'
+)
+_ROW_JPEG_LAZY_FIX = (
+    "materialize='lazy' writes a second restart-JPEG store on the first iteration "
+    "(about 2x disk while both copies exist; that iteration pays the re-encode, "
+    "later ones reuse the copy)"
+)
+ROW_JPEG_DECODE_NOTE = "none (full JPEG; plain rows have no restart markers)"
+
+
+def row_jpeg_cliff(plan: LoaderPlan) -> bool:
+    """True when this plan will full-decode plain row JPEGs under GPU decode or a sparse ``PatchMask``."""
+    try:
+        return _row_jpeg_cliff(plan)
+    except Exception:
+        return False
+
+
+def _row_jpeg_cliff(plan: LoaderPlan) -> bool:
+    ds = plan.dataset
+    if _is_lazy_unbuilt(ds):
+        return False
+    storage = getattr(ds, "storage", None)
+    if type(storage).__name__ != "RowStorage":
+        return False
+    if _modality(getattr(ds, "features", {}) or {}) != "image":
+        return False
+    names = _columns(ds.features, "Image")
+    columns = plan.kwargs.get("columns")
+    if columns is not None:
+        chosen = set(columns)
+        names = [name for name in names if name in chosen]
+    if not names or len(ds) == 0:
+        return False
+    device = str(plan.kwargs.get("device") or "cpu").strip().lower()
+    if not device.startswith("cuda"):
+        from stable_pretraining.data.pipeline.ops.patch import PatchMask
+
+        if not any(isinstance(node, PatchMask) for node in _nodes(plan.transforms)):
+            return False
+    return _non_jpeg(ds, names) == 0
+
+
+def note_row_jpeg_cliff(plan: LoaderPlan | None, *, lazy: bool) -> None:
+    """Record the plain-row JPEG fallback once per process. ``lazy`` names the cost of the opt-in copy."""
+    if plan is None or not row_jpeg_cliff(plan):
+        return
+    from stable_pretraining.data.pipeline._fallbacks import warn_once
+
+    warn_once(
+        "row-jpeg-full-decode",
+        _ROW_JPEG_CLIFF,
+        fix=_ROW_JPEG_LAZY_FIX if lazy else _ROW_JPEG_FIX,
+        stacklevel=3,
+    )
+
+
 def hint(source) -> str | None:
     """The one-line tip ``explain()`` prints when materializing would speed the loader up, else None."""
     try:
-        found = recommend(plan_of(source))
+        plan = plan_of(source)
+        if row_jpeg_cliff(plan):
+            return f"tip: {_ROW_JPEG_CLIFF}. {_ROW_JPEG_FIX}."
+        found = recommend(plan)
     except Exception:
         return None
     if found.storage is None:
@@ -210,6 +290,112 @@ def hint(source) -> str | None:
         'tip: call loader.materialize("separate") or loader.materialize("in_place") to store '
         f"{found.reason} ({found.storage!r})"
     )
+
+
+@dataclass(frozen=True)
+class _LazyExplain:
+    """``explain()`` before a lazy loader has written anything."""
+
+    tip: str | None
+    fallbacks: tuple = ()
+
+    def __str__(self) -> str:
+        lines = []
+        if self.fallbacks:
+            lines.append(
+                f"fallbacks ({len(self.fallbacks)}): slower paths active in this process (PerformanceWarning)"
+            )
+            for key, message in self.fallbacks:
+                lines.append(
+                    f"  - [{key}] {message.removeprefix('stable_pretraining: ')}"
+                )
+        if self.tip is not None:
+            lines.append(self.tip)
+        return "\n".join(lines)
+
+
+class LazyMaterializingLoader:
+    """``materialize="lazy"``: the separate store is written on the first iteration, then this yields that loader.
+
+    A dataset already on disk keeps both copies (about twice the disk) until the original is deleted, and the first
+    iteration pays the re-encode. A dataset that was never built is written once from the download, with no raw copy.
+    ``explain()`` does not write.
+    """
+
+    def __init__(self, inner):
+        self._inner = inner
+        self._fast = None
+        plan = getattr(inner, "_plan", None)
+        if plan is not None:
+            note_row_jpeg_cliff(plan, lazy=True)
+
+    def _open(self):
+        if self._fast is None:
+            self._fast = self._inner.materialize("separate")
+        return self._fast
+
+    def materialize(self, mode="separate", **kwargs):
+        """Write now (``"separate"`` or ``"in_place"``), or return this loader when ``mode`` is ``"lazy"``."""
+        if mode == "lazy":
+            return self
+        if self._fast is not None:
+            return self._fast.materialize(mode, **kwargs)
+        made = self._inner.materialize(mode, **kwargs)
+        self._fast = made
+        return made
+
+    def explain(self, **kwargs):
+        """The inner plan's report. An unbuilt dataset is not downloaded to produce it."""
+        if self._fast is not None:
+            return self._fast.explain(**kwargs)
+        plan = getattr(self._inner, "_plan", None)
+        if isinstance(self._inner, DeferredLoader) and self._inner._loader is None:
+            if plan is not None:
+                note_row_jpeg_cliff(plan, lazy=True)
+            pending = (
+                "materialize='lazy' writes that store on the first iteration, from the download "
+                "(no raw copy, and nothing is written until then)"
+            )
+            tip = hint(plan) if plan is not None else None
+            tip = f"{tip}. {pending}" if tip else f"tip: {pending}"
+            from stable_pretraining.data.pipeline._fallbacks import active_fallbacks
+
+            return _LazyExplain(tip, tuple(active_fallbacks().items()))
+        if plan is not None:
+            note_row_jpeg_cliff(plan, lazy=True)
+        report = self._inner.explain(**kwargs)
+        if plan is not None and row_jpeg_cliff(plan):
+            return dataclasses.replace(
+                report, tip=f"tip: {_ROW_JPEG_CLIFF}. {_ROW_JPEG_LAZY_FIX}."
+            )
+        return report
+
+    def __iter__(self):
+        return iter(self._open())
+
+    def __len__(self) -> int:
+        # An unbuilt dataset has no length until a store exists. Write the inferred one, not the raw layout.
+        if (
+            self._fast is None
+            and isinstance(self._inner, DeferredLoader)
+            and self._inner._loader is None
+        ):
+            return len(self._open())
+        return len(self._fast if self._fast is not None else self._inner)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        target = self._fast if self._fast is not None else self._inner
+        close = getattr(type(target), "__exit__", None)
+        if close is None:
+            return None
+        return close(target, *exc)
+
+    def __getattr__(self, name):
+        target = self._fast if self._fast is not None else self._inner
+        return getattr(target, name)
 
 
 def recommend(
