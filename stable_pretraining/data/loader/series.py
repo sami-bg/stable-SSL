@@ -299,9 +299,13 @@ def stage_series(
             ps = pm._patch_shape()[0]
             s_keep = int(np.asarray(pm_p["patch_idx"]).shape[1])
             b_n, _, c_n = sb.window.shape
-            k_dtype = sb.window.dtype if sb.window.is_floating_point() else torch.float32
+            k_dtype = (
+                sb.window.dtype if sb.window.is_floating_point() else torch.float32
+            )
             k_shape = (b_n, s_keep * ps, c_n)
-            k_nbytes = b_n * s_keep * ps * c_n * torch.empty((), dtype=k_dtype).element_size()
+            k_nbytes = (
+                b_n * s_keep * ps * c_n * torch.empty((), dtype=k_dtype).element_size()
+            )
             if k_nbytes <= len(ring_slot):
                 kept_out = ring_slot[:k_nbytes].view(k_dtype).view(k_shape)
         kept = gather_kept(

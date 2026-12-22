@@ -812,7 +812,11 @@ def prepare_site2(plan: Plan, planner: Planner, prepared: Any, view_plan: Any) -
     from stable_datasets.codecs import DecodedCanvas
     from ..pipeline.kernels.views import prepare_view_launches
 
-    if view_plan is None or prepared is None or getattr(prepared, "scales", None) is None:
+    if (
+        view_plan is None
+        or prepared is None
+        or getattr(prepared, "scales", None) is None
+    ):
         return None
     geometry = DecodedCanvas(
         canvas=None,

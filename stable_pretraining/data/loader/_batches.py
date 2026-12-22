@@ -454,9 +454,7 @@ class DatasetPlanBatches(torch.utils.data.IterableDataset):
                     if slot_info is None:
                         break
                     seq += 1
-                    staged = build_dataset_batch_staged(
-                        spec, b, ring_slot=slot_info[1]
-                    )
+                    staged = build_dataset_batch_staged(spec, b, ring_slot=slot_info[1])
                     yield pack_into_ring(staged, ring, wid, slot_info[0], slot_info[1])
                 else:
                     yield _handoff(build_dataset_batch_staged(spec, b))

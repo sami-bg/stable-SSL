@@ -329,7 +329,12 @@ def _cudart():
     global _CUDART_LIB
     if _CUDART_LIB is not None:
         return _CUDART_LIB
-    for name in ("libcudart.so", "libcudart.so.13", "libcudart.so.12", "libcudart.so.11.0"):
+    for name in (
+        "libcudart.so",
+        "libcudart.so.13",
+        "libcudart.so.12",
+        "libcudart.so.11.0",
+    ):
         try:
             lib = ctypes.CDLL(name)
             lib.cudaHostRegister.argtypes = [
@@ -369,7 +374,9 @@ class ShmRing:
         self.buf = torch.empty(0, dtype=torch.uint8).set_(
             storage, 0, (self.workers, self.slots, self.slot_bytes)
         )
-        self.busy = torch.zeros((self.workers, self.slots), dtype=torch.uint8).share_memory_()
+        self.busy = torch.zeros(
+            (self.workers, self.slots), dtype=torch.uint8
+        ).share_memory_()
         self.closed = torch.zeros(1, dtype=torch.uint8).share_memory_()
         self.registered = False
         self._reg_ptr = 0
@@ -420,7 +427,11 @@ class ShmRing:
         self.buf.zero_()
         ptr = int(self.buf.data_ptr())
         nbytes = int(self.buf.numel())
-        rc = int(lib.cudaHostRegister(ctypes.c_void_p(ptr), ctypes.c_size_t(nbytes), ctypes.c_uint(0)))
+        rc = int(
+            lib.cudaHostRegister(
+                ctypes.c_void_p(ptr), ctypes.c_size_t(nbytes), ctypes.c_uint(0)
+            )
+        )
         if rc != 0:
             return False
         self.registered = True
@@ -778,7 +789,9 @@ def prefetch_cuda(
         raw = next(source, None)
         if raw is None:
             return None
-        staged = unpack_staged(raw) if isinstance(raw, (PackedStaged, RingStaged)) else raw
+        staged = (
+            unpack_staged(raw) if isinstance(raw, (PackedStaged, RingStaged)) else raw
+        )
         try:
             with rt.stream(stream):
                 out = finish(staged)

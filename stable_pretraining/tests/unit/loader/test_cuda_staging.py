@@ -1369,9 +1369,7 @@ def test_shm_ring_pack_unpack_alias_overflow_and_release():
         view = slot0[:128]
         view.copy_(torch.arange(128, dtype=torch.uint8))
         extra = torch.tensor([1, 2, 3, 4], dtype=torch.int64)
-        staged = StagedBatch(
-            kind="ready", batch={"raw": view, "idx": extra}, buf=view
-        )
+        staged = StagedBatch(kind="ready", batch={"raw": view, "idx": extra}, buf=view)
         packed = pack_into_ring(staged, ring, 0, idx0, slot0)
         assert isinstance(packed, RingStaged)
         assert int(ring.busy[0, 0].item()) == 1
