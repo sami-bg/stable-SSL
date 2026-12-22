@@ -11,6 +11,7 @@ Rows are not read from Lance at all unless the loader selects other columns, and
 
 from __future__ import annotations
 
+import inspect
 import time
 from dataclasses import dataclass
 from typing import Any
@@ -202,15 +203,19 @@ def read_series_batch(spec, b: int, *, ring_slot: Any = None) -> SeriesBatch:
         win_nbytes = int(np.prod(win_shape, dtype=np.int64)) * s.pack.dtype.itemsize
         if win_nbytes <= len(ring_slot):
             out_buf = ring_slot[:win_nbytes].view(win_dtype).view(win_shape)
+    read_kwargs: dict[str, Any] = {
+        "boxes": boxes,
+        "pad_value": s.crop._pad_value_for(s.column),
+        "pin": spec.cuda is not None and _in_main_process_with_cuda() and not transient,
+        "share": spec.cuda is not None and boxes is None and not transient,
+    }
+    if out_buf is not None and "out" in inspect.signature(s.pack.read).parameters:
+        read_kwargs["out"] = out_buf
     window, stats = s.pack.read(
         physical,
         params[0]["start"],
         s.crop.length,
-        boxes=boxes,
-        pad_value=s.crop._pad_value_for(s.column),
-        pin=spec.cuda is not None and _in_main_process_with_cuda() and not transient,
-        share=spec.cuda is not None and boxes is None and not transient,
-        out=out_buf,
+        **read_kwargs,
     )
     other_bytes = 0
     samples: list[dict[str, Any]] = [{} for _ in rows]
