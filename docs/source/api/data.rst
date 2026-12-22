@@ -5,6 +5,9 @@ stable_pretraining.data
 
 The data module provides comprehensive tools for dataset handling, transforms, sampling, and data loading in self-supervised learning contexts.
 
+Fused decode and loading (with ``stable-datasets``) live under ``stable_pretraining.data.pipeline`` and
+``stable_pretraining.data.loader`` (`PlanLoader`). See :doc:`../guides/fused_data_loader`.
+
 Core Components
 ---------------
 

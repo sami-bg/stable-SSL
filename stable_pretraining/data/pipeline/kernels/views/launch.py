@@ -149,7 +149,11 @@ class PackedViews:
         if self.buf.device == device or str(self.buf.device) == str(device):
             return self
         buf = self.buf
-        if torch.device(device).type == "cuda" and not buf.is_pinned():
+        if (
+            torch.device(device).type == "cuda"
+            and not buf.is_pinned()
+            and buf.numel() > 262144
+        ):
             buf = buf.pin_memory()  # a copy from pageable memory is not asynchronous
         return PackedViews(buf.to(device, non_blocking=True), self.metas, self.layouts)
 

@@ -602,15 +602,16 @@ def gathers_kept(ops, x=None) -> bool:
     )
 
 
-def gather_kept(x, ops, params, *, pin=False):
+def gather_kept(x, ops, params, *, pin=False, out=None):
     """The host half of a CUDA split of a chain that is one fused run ending in a 1D ``PatchMask``.
 
     ``x`` is the ``(B, T, C)`` CPU window. Returns ``(kept, params)``: the kept patches ``(B, S * patch, C)`` with the
     ``NanFill`` applied, and ``params`` with the mask's entry carrying the window length and the ``InstanceNorm1D``
     statistics computed over the whole window, which is everything :func:`_fold_run` needs to finish on the device
     from those patches alone: a quarter of the bytes cross the process boundary and the host-to-device copy.
-    ``pin`` allocates the patches page-locked, for a host-to-device copy in this process. Returns ``None`` when the
-    chain is not of that shape.
+    ``pin`` allocates the patches page-locked, for a host-to-device copy in this process. ``out`` is an optional
+    pre-allocated contiguous tensor of shape ``(B, S * patch, C)`` and dtype ``x.dtype`` to write into in place.
+    Returns ``None`` when the chain is not of that shape.
     """
     import torch
 
@@ -624,32 +625,55 @@ def gather_kept(x, ops, params, *, pin=False):
     ps = pm._patch_shape()[0]
     if t % ps:
         raise ValueError(f"Window length {t} not divisible by patch_size {ps}")
+    n_p = t // ps
     patch_idx = torch.as_tensor(pm_p["patch_idx"], dtype=torch.long)
-    use_pin = pin and torch.cuda.is_available()
-    kept = torch.empty(
-        (b, patch_idx.shape[1] * ps, c), dtype=x.dtype, pin_memory=use_pin
-    )
-    if not pin and torch.utils.data.get_worker_info() is not None:
-        kept.share_memory_()
+    s_keep = patch_idx.shape[1]
+    kept_shape = (b, s_keep * ps, c)
+    if out is not None:
+        if (
+            tuple(out.shape) != kept_shape
+            or out.dtype != x.dtype
+            or not out.is_contiguous()
+        ):
+            raise ValueError(
+                f"out must be a contiguous {x.dtype} tensor of shape {kept_shape}, "
+                f"got {tuple(out.shape)} {out.dtype}"
+            )
+        kept = out
+    else:
+        use_pin = pin and torch.cuda.is_available()
+        kept = torch.empty(kept_shape, dtype=x.dtype, pin_memory=use_pin)
+        if not pin and torch.utils.data.get_worker_info() is not None:
+            kept.share_memory_()
     mean = rstd = None
     if inorm is not None:
         mean, rstd = (torch.empty((b, 1, c), dtype=x.dtype) for _ in range(2))
     k = max(1, _BLOCK_BYTES // max(t * c * x.element_size(), 1))
+    kept_p = kept.view(b, s_keep, ps, c)
     for r0 in range(0, b, k):
         r1 = min(r0 + k, b)
         cur = x[r0:r1]
         if nan_fill is not None:
-            nan = torch.isnan(cur)
-            if bool(nan.any()):
-                cur = torch.where(
-                    nan, torch.full((), nan_fill.value, dtype=cur.dtype), cur
-                )
+            # Fast-path NaN check: sum is NaN iff any element is NaN (unless +/-inf cancels, which still triggers isnan)
+            cur_sum = cur.sum()
+            if bool(torch.isnan(cur_sum)):
+                nan = torch.isnan(cur)
+                if bool(nan.any()):
+                    cur = torch.where(
+                        nan, torch.full((), nan_fill.value, dtype=cur.dtype), cur
+                    )
         if inorm is not None:
-            mean[r0:r1], rstd[r0:r1], _ = _norm_stats(cur, inorm.eps)
-        time_idx = (patch_idx[r0:r1].unsqueeze(2) * ps + torch.arange(ps)).reshape(
-            r1 - r0, -1
+            var, mu = torch.var_mean(cur, dim=1, correction=0, keepdim=True)
+            mean[r0:r1] = mu
+            rstd[r0:r1] = torch.rsqrt(var + inorm.eps)
+        cur_p = cur.reshape((r1 - r0) * n_p, ps, c)
+        flat_idx = (
+            patch_idx[r0:r1]
+            + torch.arange(r1 - r0, dtype=torch.long).unsqueeze(1) * n_p
+        ).reshape(-1)
+        torch.index_select(
+            cur_p, 0, flat_idx, out=kept_p[r0:r1].reshape((r1 - r0) * s_keep, ps, c)
         )
-        kept[r0:r1] = cur.gather(1, time_idx.unsqueeze(2).expand(-1, -1, c))
     extra = (
         {"window_len": t}
         if inorm is None
