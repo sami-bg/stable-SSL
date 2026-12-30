@@ -10,6 +10,8 @@ import torch
 from stable_pretraining._config import get_config
 from stable_pretraining.utils.tpu import is_tpu_available
 
+pytest_plugins = ["stable_pretraining.tests.unit.loader.test_cuda_stages"]
+
 # Snapshot of the global spt config before any test module is imported.
 _PRISTINE_SPT_CONFIG = copy.deepcopy(vars(get_config()))
 
@@ -106,6 +108,7 @@ def temp_dir(tmp_path_factory):
 
 @pytest.fixture(autouse=True)
 def _reset_performance_fallback_tracking():
+    """Isolate warn_once / active_fallbacks between tests (shared process state)."""
     from stable_pretraining.data.pipeline._fallbacks import reset_fallbacks
 
     reset_fallbacks()
