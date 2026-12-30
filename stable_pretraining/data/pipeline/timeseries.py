@@ -470,7 +470,20 @@ def window_batch(
     view_shape[t_ax] = length
     expand_shape = list(xs.shape)
     expand_shape[t_ax] = length
-    return torch.gather(xs, dim=t_ax, index=idx.view(*view_shape).expand(*expand_shape))
+    return _gather_along(xs, t_ax, idx.view(*view_shape).expand(*expand_shape))
+
+
+def _gather_along(xs, dim: int, index):
+    """Gather ``xs`` along ``dim``.
+
+    PyTorch 2.13 has no ``gather`` kernel for ``uint16`` or ``uint32``, which
+    token pipelines store, so those dtypes gather through ``int64``.
+    """
+    import torch
+
+    if xs.dtype in (torch.uint16, torch.uint32):
+        return torch.gather(xs.to(torch.int64), dim=dim, index=index).to(dtype=xs.dtype)
+    return torch.gather(xs, dim=dim, index=index)
 
 
 class _Window1D:

@@ -93,6 +93,19 @@ class TestWindowingAndCleaningOps:
                 seed=4,
             )
 
+    @pytest.mark.parametrize("dtype", [torch.uint16, torch.uint32])
+    def test_window_batch_gathers_unsigned_token_dtypes(self, dtype):
+        from stable_pretraining.data.pipeline.timeseries import window_batch
+
+        xs = torch.arange(24, dtype=torch.int64).reshape(3, 8).to(dtype)
+        starts = torch.tensor([0, 2, 1])
+        out = window_batch(xs, starts, 4, 1, "right", "constant", 0)
+        assert out.dtype == dtype
+        expected = torch.stack(
+            [xs[i, int(s) : int(s) + 4] for i, s in enumerate(starts)]
+        )
+        assert torch.equal(out, expected)
+
     def test_random_crop_1d_aligned_per_step_label_slicing(self):
         # Signal (B, T, C) with values encoding time index, and per-step integer labels (B, T).
         b, t_len, c = 5, 100, 4
