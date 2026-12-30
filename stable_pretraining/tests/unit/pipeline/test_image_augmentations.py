@@ -13,7 +13,12 @@ import pytest
 import torch
 import stable_pretraining.data.pipeline as T
 from stable_pretraining.tests.unit.kernels import _image_triton_checks as triton_checks
-from stable_pretraining.tests.unit.loader.test_cuda_stages import REAL_CUDA
+from stable_pretraining.tests.support.cuda_flags import REAL_CUDA
+from stable_pretraining.tests.support.cuda_runtime import (  # noqa: F401
+    cuda_runtime,
+    fake_cuda,
+    tensor_device,
+)
 from stable_pretraining.data.pipeline.kernels import image_triton
 from stable_pretraining.data.pipeline.ops import _pixel
 from stable_pretraining.data.pipeline.ops.randaugment import _OPS
@@ -22,15 +27,16 @@ from torchvision.transforms import InterpolationMode
 pytestmark = pytest.mark.unit
 from stable_pretraining.data.pipeline.ops import _UnmarkedCallable
 from stable_pretraining.data.loader import PlanLoader
-from stable_pretraining.tests.unit.loader.test_cuda_stages import _image_ds
+from stable_datasets.core.cache import open_cache
+from stable_datasets.core.dataset import StableDataset
+from stable_datasets.core.schema import DatasetInfo, Features, Image, Value
+from stable_datasets.storage import RowStorage
+from stable_datasets.storage.rows import write_lance_cache
 import os
 import subprocess
 import sys
 
 pytest.importorskip("torchvision")
-
-
-pytest_plugins = ["stable_pretraining.tests.unit.loader.test_cuda_stages"]
 
 
 tvF = pytest.importorskip("torchvision.transforms.v2.functional")
@@ -1234,6 +1240,35 @@ def test_native_pipeline_matches_torchvision_functional_decode():
         T.Normalize([0.5] * 3, [0.25] * 3),
     )({"image": image}, rng=np.random.default_rng(0))["image"]
     torch.testing.assert_close(got, ext(image), rtol=0, atol=1e-6)
+
+
+def _image_ds(tmp_path, n=12, size=48):
+    rng = np.random.default_rng(10)
+    features = Features(
+        {
+            "image": Image(encode_format="PNG"),
+            "label": Value("int64"),
+            "id": Value("int64"),
+        }
+    )
+    rows = [
+        {
+            "image": rng.integers(0, 256, (size, size, 3), dtype=np.uint8),
+            "label": i % 3,
+            "id": i,
+        }
+        for i in range(n)
+    ]
+    cache_dir = tmp_path / "cache"
+    meta = write_lance_cache(enumerate(rows), features, cache_dir, num_encode_workers=0)
+    opened = open_cache(meta.cache_dir, features)
+    return StableDataset(
+        features=features,
+        info=DatasetInfo(features=features),
+        backend=opened.backend,
+        num_rows=opened.num_rows,
+        storage=RowStorage(),
+    )
 
 
 def _load(ds, tf, **kw):

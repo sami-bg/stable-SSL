@@ -108,7 +108,8 @@ def device_param(name: str | None, arr: Any, *, device: Any, dtype=None):
     """
     import torch
 
-    staged = _STAGED.get()
+    # Torch 2.13 Dynamo cannot trace ContextVar.get inside a fullgraph compile.
+    staged = None if torch.compiler.is_compiling() else _STAGED.get()
     t = None if staged is None or name is None else staged.get(name)
     if t is None or t.device != torch.device(device) or tuple(t.shape) != np.shape(arr):
         return upload_param(arr, device, dtype)
