@@ -7,7 +7,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>stable_pretraining.losses.joint_embedding &#8212; stable-pretraining 0.1.dev1+ge10d4279c documentation</title>
+    <title>stable_pretraining.losses.joint_embedding &#8212; stable-pretraining 0.1.dev1+ga9fc47c8e documentation</title>
   
   
   
@@ -42,7 +42,7 @@
   <link rel="preload" as="script" href="../../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../../../_static/documentation_options.js?v=efe9d119"></script>
+    <script src="../../../../_static/documentation_options.js?v=da827cf7"></script>
     <script src="../../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -176,7 +176,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+ge10d4279c documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+ga9fc47c8e documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -205,19 +205,32 @@
 <li class="toctree-l1"><a class="reference internal" href="../../../../guides/agents/">Use stable-pretraining with a coding agent</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../../cache_dir/">Cache directory &amp; run layout</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../../cli/">CLI reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../tpu/">Google TPUs (experimental)</a></li>
 </ul>
 <p aria-level="2" class="caption" role="heading"><span class="caption-text">API</span></p>
 <ul class="nav bd-sidenav">
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../../api/backbone/">stable_pretraining.backbone</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
 <li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.backbone.MLP/">MLP</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.backbone.Resnet9/">Resnet9</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.backbone.NetworkInNetwork/">NetworkInNetwork</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.backbone.ConvMixer/">ConvMixer</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.backbone.Jet/">Jet</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.backbone.TS2VecEncoder/">TS2VecEncoder</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.backbone.capi_backbone/">capi_backbone</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.backbone.from_timm/">from_timm</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.backbone.from_torchvision/">from_torchvision</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.backbone.remap_vit_adamw_state/">remap_vit_adamw_state</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.backbone.set_embedding_dim/">set_embedding_dim</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.backbone.TeacherStudentWrapper/">TeacherStudentWrapper</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.backbone.DirectPredictor/">DirectPredictor</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.backbone.IterNorm/">IterNorm</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.backbone.EvalOnly/">EvalOnly</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.backbone.PointTokenizer/">PointTokenizer</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.backbone.PointSequencer/">PointSequencer</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.backbone.PointTokenTransformer/">PointTokenTransformer</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.backbone.DIMEmbedding/">DIMEmbedding</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.backbone.LocalGlobalCritic/">LocalGlobalCritic</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.backbone.farthest_point_indices/">farthest_point_indices</a></li>
 </ul>
 </details></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../../api/data/">stable_pretraining.data</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
@@ -254,6 +267,16 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.losses.NegativeCosineSimilarity/">NegativeCosineSimilarity</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.losses.VICRegLoss/">VICRegLoss</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.losses.BarlowTwinsLoss/">BarlowTwinsLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.losses.CLIPLoss/">CLIPLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.losses.LeWMLoss/">LeWMLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.losses.SigLIPLoss/">SigLIPLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.losses.SpectralContrastiveLoss/">SpectralContrastiveLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.losses.BYOLLoss/">BYOLLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.losses.DINOv2Loss/">DINOv2Loss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.losses.iBOTPatchLoss/">iBOTPatchLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.losses.MAELoss/">MAELoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.losses.SwAVLoss/">SwAVLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.losses.VCRegLoss/">VCRegLoss</a></li>
 </ul>
 </details></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../../api/manager/">stable_pretraining.manager</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
@@ -261,37 +284,116 @@
 </ul>
 </details></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../../api/methods/">stable_pretraining.methods</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
-<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.methods.SimCLR/">SimCLR</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.methods.BYOL/">BYOL</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.methods.NNCLR/">NNCLR</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.methods.MoCov2/">MoCov2</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.methods.MoCov3/">MoCov3</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.methods.SimSiam/">SimSiam</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.methods.PIRL/">PIRL</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.methods.TiCO/">TiCO</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.methods.VICReg/">VICReg</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.methods.VICRegL/">VICRegL</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.methods.BarlowTwins/">BarlowTwins</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.methods.WMSE/">WMSE</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.methods.DINO/">DINO</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.methods.DINOv2/">DINOv2</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.methods.DINOv3/">DINOv3</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.methods.iBOT/">iBOT</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.methods.SwAV/">SwAV</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.methods.MSN/">MSN</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.methods.Data2Vec/">Data2Vec</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.methods.MAE/">MAE</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.methods.BEiT/">BEiT</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.methods.CMAE/">CMAE</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.methods.MaskFeat/">MaskFeat</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.methods.SimMIM/">SimMIM</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.methods.MIMRefiner/">MIMRefiner</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.methods.iGPT/">iGPT</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.methods.IJEPA/">IJEPA</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.methods.LeJEPA/">LeJEPA</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.methods.VISReg/">VISReg</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.methods.SALT/">SALT</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.methods.NEPA/">NEPA</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../../../../api/methods/adnce/">ADNCE</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="../../../../api/methods/adnce_guide/">ADNCE: adaptive contrastive comparisons</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/align_uniform/">Alignment &amp; Uniformity</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../../../../api/methods/all4one/">All4One</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="../../../../api/methods/all4one_guide/">All4One training and reference audit</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/barlow_twins/">Barlow Twins</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/bayesncl/">BayesNCL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/beit/">BEiT</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/byol/">BYOL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/capi/">CAPI</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/cmae/">CMAE</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/cmc/">CMC</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/corinfomax/">CorInfoMax</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/costar/">COSTAR</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../../../../api/methods/cplearn/">CPLearn</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="../../../../api/methods/cplearn_guide/">CPLearn: collapse-proof non-contrastive learning</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/cross_mae/">CrossMAE</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/data2vec/">Data2Vec</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/dcl/">DCL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/densecl/">DenseCL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/diet/">DIET</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/dino/">DINO</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/dinov2/">DINOv2</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/dinov3/">DINOv3</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../../../../api/methods/directclr/">DirectCLR</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="../../../../api/methods/directclr_guide/">DirectCLR</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/directpred/">DirectPred</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/equimod/">EquiMod</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/flatnce/">FlatNCE</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../../../../api/methods/flip/">FLIP</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="../../../../api/methods/flip_guide/">FLIP: masked image-text pretraining</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/frossl/">FroSSL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/hcl/">HCL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/ijepa/">I-JEPA</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/ibot/">iBOT</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/igpt/">iGPT</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/iwm/">IWM</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/jem/">JEM</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/lehami/">LeHami</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/lejepa/">LeJEPA</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../../../../api/methods/levljepa/">LeVLJEPA</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="../../../../api/methods/levljepa_guide/">LeVLJEPA integration and validation</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/lewm/">LeWM</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/lfr/">LFR</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/dim/">Local DIM (JSD)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/mae/">MAE</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/maskfeat/">MaskFeat</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/mec/">MEC</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/mim_refiner/">MIMRefiner</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../../../../api/methods/mmcr/">MMCR</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="../../../../api/methods/mmcr_guide/">MMCR: maximum manifold capacity representations</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/mocov2/">MoCov2</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/mocov3/">MoCov3</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/msf/">MSF</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/msn/">MSN</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/nepa/">NEPA</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/nnclr/">NNCLR</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/pcl/">PCL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/pirl/">PIRL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/pmsn/">PMSN</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/point_jepa/">Point-JEPA</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/poly_view/">Poly-View</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/rcaux/">RC-aux</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/lpjepa/">Rectified LpJEPA</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/resa/">ReSA</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/ressl/">ReSSL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/rince/">RINCE</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/rotnet/">RotNet</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/salt/">SALT</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/sce/">SCE</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../../../../api/methods/sfrik/">SFRIK</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="../../../../api/methods/sfrik_guide/">SFRIK</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/siglip/">SigLIP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/simclr/">SimCLR</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../../../../api/methods/simco/">SimCo</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="../../../../api/methods/simco_guide/">SimCo on CIFAR-10 and CIFAR-100</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/simdinov2/">SimDINOv2</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/simmim/">SimMIM</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/simsiam/">SimSiam</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/spectral_cl/">SpectralCL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/ssley/">SSL-EY</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/subjepa/">Sub-JEPA</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/swav/">SwAV</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/tico/">TiCO</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/ts2vec/">TS2Vec</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/twist/">TWIST</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/vibcreg/">VIbCReg</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/vicreg/">VICReg</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/vicregl/">VICRegL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/visreg/">VISReg</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/wmse/">WMSE</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/methods/lambda_jepa/">λ-JEPA</a></li>
 </ul>
 </details></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../../api/module/">stable_pretraining.module</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
@@ -303,8 +405,11 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.callbacks.OnlineKNN/">OnlineKNN</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.callbacks.OnlineWriter/">OnlineWriter</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.callbacks.RankMe/">RankMe</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.callbacks.Sparsity/">Sparsity</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.callbacks.LiDAR/">LiDAR</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.callbacks.EarlyStopping/">EarlyStopping</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.callbacks.MFUMonitor/">MFUMonitor</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.callbacks.HardwareMonitor/">HardwareMonitor</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.callbacks.TrainerInfo/">TrainerInfo</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.callbacks.LoggingCallback/">LoggingCallback</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.callbacks.ModuleSummary/">ModuleSummary</a></li>
@@ -448,18 +553,21 @@
 
 <span class="sd">This module contains joint embedding methods that learn to embed different views</span>
 <span class="sd">of the same image close together in representation space. Includes both contrastive</span>
-<span class="sd">(NTXentLoss) and non-contrastive (BYOL, VICReg, Barlow Twins) methods.</span>
+<span class="sd">(NTXentLoss) and non-contrastive (BYOL, VICReg, Barlow Twins, CPLearn, SACReg, TWIST) methods.</span>
 <span class="sd">"""</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">importlib.util</span><span class="w"> </span><span class="kn">import</span> <span class="n">find_spec</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Optional</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">torch</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">torch.nn.functional</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">F</span>
-
 <span class="kn">from</span><span class="w"> </span><span class="nn">..utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">all_gather</span><span class="p">,</span> <span class="n">all_reduce</span><span class="p">,</span> <span class="n">get_rank</span><span class="p">,</span> <span class="n">get_world_size</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">off_diagonal</span><span class="p">,</span> <span class="n">VCRegLoss</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">..utils.distributed</span><span class="w"> </span><span class="kn">import</span> <span class="n">rank_zero_warn</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">VCRegLoss</span>
 
 
+<div class="viewcode-block" id="BYOLLoss">
+<a class="viewcode-back" href="../../../../api/gen_modules/stable_pretraining.losses.BYOLLoss/#stable_pretraining.losses.BYOLLoss">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">BYOLLoss</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">Module</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Normalized MSE objective used in BYOL :cite:`grill2020bootstrap`.</span>
 
@@ -467,6 +575,8 @@
 <span class="sd">    and L2-normalized target projections.</span>
 <span class="sd">    """</span>
 
+<div class="viewcode-block" id="BYOLLoss.forward">
+<a class="viewcode-back" href="../../../../api/gen_modules/stable_pretraining.losses.BYOLLoss/#stable_pretraining.losses.BYOLLoss.forward">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">forward</span><span class="p">(</span>
         <span class="bp">self</span><span class="p">,</span> <span class="n">online_pred</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">target_proj</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">:</span>
@@ -482,7 +592,12 @@
         <span class="n">online_pred</span> <span class="o">=</span> <span class="n">F</span><span class="o">.</span><span class="n">normalize</span><span class="p">(</span><span class="n">online_pred</span><span class="p">,</span> <span class="n">dim</span><span class="o">=-</span><span class="mi">1</span><span class="p">,</span> <span class="n">p</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
         <span class="n">target_proj</span> <span class="o">=</span> <span class="n">F</span><span class="o">.</span><span class="n">normalize</span><span class="p">(</span><span class="n">target_proj</span><span class="p">,</span> <span class="n">dim</span><span class="o">=-</span><span class="mi">1</span><span class="p">,</span> <span class="n">p</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
         <span class="n">loss</span> <span class="o">=</span> <span class="mi">2</span> <span class="o">-</span> <span class="mi">2</span> <span class="o">*</span> <span class="p">(</span><span class="n">online_pred</span> <span class="o">*</span> <span class="n">target_proj</span><span class="p">)</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">dim</span><span class="o">=-</span><span class="mi">1</span><span class="p">)</span>
-        <span class="k">return</span> <span class="n">loss</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span>
+        <span class="k">return</span> <span class="n">loss</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span></div>
+</div>
+
+
+
+<span class="n">_HAS_TRITON</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">version</span><span class="o">.</span><span class="n">cuda</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">find_spec</span><span class="p">(</span><span class="s2">"triton"</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
 
 
 <div class="viewcode-block" id="VICRegLoss">
@@ -499,6 +614,8 @@
 <span class="sd">            Default is 1.</span>
 <span class="sd">        epsilon (float, optional): Small value to avoid division by zero.</span>
 <span class="sd">            Default is 1e-4.</span>
+<span class="sd">        fused (bool, optional): Use first-order Triton regularization for supported</span>
+<span class="sd">            CUDA projections. Defaults to False. See the VICReg method guide.</span>
 <span class="sd">    """</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
@@ -507,10 +624,44 @@
         <span class="n">std_coeff</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">25</span><span class="p">,</span>
         <span class="n">cov_coeff</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">1</span><span class="p">,</span>
         <span class="n">epsilon</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">1e-4</span><span class="p">,</span>
+        <span class="n">fused</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="p">):</span>
         <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">()</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">sim_coeff</span> <span class="o">=</span> <span class="n">sim_coeff</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">vcreg_loss</span> <span class="o">=</span> <span class="n">VCRegLoss</span><span class="p">(</span><span class="n">std_coeff</span><span class="p">,</span> <span class="n">cov_coeff</span><span class="p">,</span> <span class="n">epsilon</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">fused</span> <span class="o">=</span> <span class="n">fused</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_warned_fallback</span> <span class="o">=</span> <span class="kc">False</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_fallback_reason</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Return why the fused path cannot run, or ``None`` if it can."""</span>
+        <span class="c1"># Constant strings only: formatting tensor metadata can break torch.compile.</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="n">x</span><span class="o">.</span><span class="n">is_cuda</span> <span class="ow">and</span> <span class="n">x</span><span class="o">.</span><span class="n">device</span> <span class="o">==</span> <span class="n">y</span><span class="o">.</span><span class="n">device</span><span class="p">):</span>
+            <span class="k">return</span> <span class="s2">"the projections are not on the same CUDA device"</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">_HAS_TRITON</span><span class="p">:</span>
+            <span class="k">return</span> <span class="s2">"Triton is not installed"</span>
+        <span class="k">if</span> <span class="n">torch</span><span class="o">.</span><span class="n">cuda</span><span class="o">.</span><span class="n">get_device_capability</span><span class="p">(</span><span class="n">x</span><span class="o">.</span><span class="n">device</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span> <span class="o">&lt;</span> <span class="mi">8</span><span class="p">:</span>
+            <span class="k">return</span> <span class="s2">"the GPU is older than NVIDIA Ampere"</span>
+        <span class="k">if</span> <span class="n">torch</span><span class="o">.</span><span class="n">backends</span><span class="o">.</span><span class="n">cuda</span><span class="o">.</span><span class="n">matmul</span><span class="o">.</span><span class="n">allow_tf32</span><span class="p">:</span>
+            <span class="k">return</span> <span class="p">(</span>
+                <span class="s2">"TF32 matmul is enabled, for example by "</span>
+                <span class="s1">'torch.set_float32_matmul_precision("high")'</span>
+            <span class="p">)</span>
+        <span class="k">if</span> <span class="n">x</span><span class="o">.</span><span class="n">ndim</span> <span class="o">!=</span> <span class="mi">2</span> <span class="ow">or</span> <span class="n">x</span><span class="o">.</span><span class="n">shape</span> <span class="o">!=</span> <span class="n">y</span><span class="o">.</span><span class="n">shape</span><span class="p">:</span>
+            <span class="k">return</span> <span class="s2">"the projections are not two matrices of the same shape"</span>
+        <span class="k">if</span> <span class="n">x</span><span class="o">.</span><span class="n">dtype</span> <span class="o">!=</span> <span class="n">y</span><span class="o">.</span><span class="n">dtype</span> <span class="ow">or</span> <span class="n">x</span><span class="o">.</span><span class="n">dtype</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span>
+            <span class="n">torch</span><span class="o">.</span><span class="n">float16</span><span class="p">,</span>
+            <span class="n">torch</span><span class="o">.</span><span class="n">bfloat16</span><span class="p">,</span>
+            <span class="n">torch</span><span class="o">.</span><span class="n">float32</span><span class="p">,</span>
+        <span class="p">):</span>
+            <span class="k">return</span> <span class="s2">"the projections are not both FP32, FP16 or BF16"</span>
+        <span class="k">if</span> <span class="n">x</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">*</span> <span class="n">get_world_size</span><span class="p">()</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="mi">256</span><span class="p">,</span> <span class="mi">512</span><span class="p">):</span>
+            <span class="k">return</span> <span class="s2">"the global batch size is not 256 or 512"</span>
+        <span class="k">if</span> <span class="n">x</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="mi">2048</span><span class="p">,</span> <span class="mi">4096</span><span class="p">,</span> <span class="mi">8192</span><span class="p">):</span>
+            <span class="k">return</span> <span class="s2">"the projection width is not 2048, 4096 or 8192"</span>
+        <span class="k">return</span> <span class="kc">None</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_can_fuse</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_fallback_reason</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">None</span>
 
 <div class="viewcode-block" id="VICRegLoss.forward">
 <a class="viewcode-back" href="../../../../api/gen_modules/stable_pretraining.losses.VICRegLoss/#stable_pretraining.losses.VICRegLoss.forward">[docs]</a>
@@ -525,6 +676,28 @@
 <span class="sd">            float: The computed loss.</span>
 <span class="sd">        """</span>
         <span class="n">repr_loss</span> <span class="o">=</span> <span class="n">F</span><span class="o">.</span><span class="n">mse_loss</span><span class="p">(</span><span class="n">z_i</span><span class="p">,</span> <span class="n">z_j</span><span class="p">)</span>
+
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">fused</span><span class="p">:</span>
+            <span class="n">reason</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_fallback_reason</span><span class="p">(</span><span class="n">z_i</span><span class="p">,</span> <span class="n">z_j</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">reason</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="kn">from</span><span class="w"> </span><span class="nn">._vicreg_triton</span><span class="w"> </span><span class="kn">import</span> <span class="n">_FusedVCReg</span>
+
+                <span class="c1"># Keep similarity local, exactly as in the unfused objective.</span>
+                <span class="n">x</span><span class="p">,</span> <span class="n">y</span> <span class="o">=</span> <span class="n">z_i</span><span class="o">.</span><span class="n">contiguous</span><span class="p">(),</span> <span class="n">z_j</span><span class="o">.</span><span class="n">contiguous</span><span class="p">()</span>
+                <span class="k">if</span> <span class="n">get_world_size</span><span class="p">()</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">:</span>
+                    <span class="n">x</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">(</span><span class="n">all_gather</span><span class="p">(</span><span class="n">x</span><span class="p">),</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+                    <span class="n">y</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">(</span><span class="n">all_gather</span><span class="p">(</span><span class="n">y</span><span class="p">),</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+                <span class="n">reg</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">vcreg_loss</span>
+                <span class="n">penalty</span> <span class="o">=</span> <span class="n">_FusedVCReg</span><span class="o">.</span><span class="n">apply</span><span class="p">(</span>
+                    <span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">reg</span><span class="o">.</span><span class="n">std_coeff</span><span class="p">,</span> <span class="n">reg</span><span class="o">.</span><span class="n">cov_coeff</span><span class="p">,</span> <span class="n">reg</span><span class="o">.</span><span class="n">epsilon</span>
+                <span class="p">)</span>
+                <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">sim_coeff</span> <span class="o">*</span> <span class="n">repr_loss</span> <span class="o">+</span> <span class="n">penalty</span>
+            <span class="c1"># Python warnings break fullgraph compilation on unsupported shapes.</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">torch</span><span class="o">.</span><span class="n">compiler</span><span class="o">.</span><span class="n">is_compiling</span><span class="p">()</span> <span class="ow">and</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">_warned_fallback</span><span class="p">:</span>
+                <span class="n">rank_zero_warn</span><span class="p">(</span>
+                    <span class="sa">f</span><span class="s2">"Fused VICReg is unavailable: </span><span class="si">{</span><span class="n">reason</span><span class="si">}</span><span class="s2">. Falling back to PyTorch."</span>
+                <span class="p">)</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_warned_fallback</span> <span class="o">=</span> <span class="kc">True</span>
 
         <span class="n">loss</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">sim_coeff</span> <span class="o">*</span> <span class="n">repr_loss</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">vcreg_loss</span><span class="p">(</span><span class="n">z_i</span><span class="p">)</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">vcreg_loss</span><span class="p">(</span><span class="n">z_j</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">loss</span></div>
@@ -576,14 +749,17 @@
         <span class="n">c</span> <span class="o">=</span> <span class="n">c</span> <span class="o">/</span> <span class="p">(</span><span class="n">z_i</span><span class="o">.</span><span class="n">size</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span> <span class="o">*</span> <span class="n">get_world_size</span><span class="p">())</span>
         <span class="n">c</span> <span class="o">=</span> <span class="n">all_reduce</span><span class="p">(</span><span class="n">c</span><span class="p">)</span>
 
-        <span class="n">on_diag</span> <span class="o">=</span> <span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">diagonal</span><span class="p">(</span><span class="n">c</span><span class="p">)</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">pow</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span>
-        <span class="n">off_diag</span> <span class="o">=</span> <span class="n">off_diagonal</span><span class="p">(</span><span class="n">c</span><span class="p">)</span><span class="o">.</span><span class="n">pow</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span>
+        <span class="n">diag</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">diagonal</span><span class="p">(</span><span class="n">c</span><span class="p">)</span>
+        <span class="n">on_diag</span> <span class="o">=</span> <span class="p">(</span><span class="n">diag</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">square</span><span class="p">()</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span>
+        <span class="n">off_diag</span> <span class="o">=</span> <span class="n">c</span><span class="o">.</span><span class="n">square</span><span class="p">()</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span> <span class="o">-</span> <span class="n">diag</span><span class="o">.</span><span class="n">square</span><span class="p">()</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span>
         <span class="n">loss</span> <span class="o">=</span> <span class="n">on_diag</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">lambd</span> <span class="o">*</span> <span class="n">off_diag</span>
         <span class="k">return</span> <span class="n">loss</span></div>
 </div>
 
 
 
+<div class="viewcode-block" id="SwAVLoss">
+<a class="viewcode-back" href="../../../../api/gen_modules/stable_pretraining.losses.SwAVLoss/#stable_pretraining.losses.SwAVLoss">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">SwAVLoss</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">Module</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Computes the SwAV loss, optionally using a feature queue.</span>
 
@@ -614,6 +790,8 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">sinkhorn_iterations</span> <span class="o">=</span> <span class="n">sinkhorn_iterations</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">epsilon</span> <span class="o">=</span> <span class="n">epsilon</span>
 
+<div class="viewcode-block" id="SwAVLoss.forward">
+<a class="viewcode-back" href="../../../../api/gen_modules/stable_pretraining.losses.SwAVLoss/#stable_pretraining.losses.SwAVLoss.forward">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">forward</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">proj1</span><span class="p">,</span> <span class="n">proj2</span><span class="p">,</span> <span class="n">prototypes</span><span class="p">,</span> <span class="n">queue_feats</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">"""Compute the SwAV loss.</span>
 
@@ -651,30 +829,48 @@
         <span class="n">loss</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">swapped_prediction</span><span class="p">(</span><span class="n">scores1</span><span class="p">,</span> <span class="n">q2</span><span class="p">)</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">swapped_prediction</span><span class="p">(</span>
             <span class="n">scores2</span><span class="p">,</span> <span class="n">q1</span>
         <span class="p">)</span>
-        <span class="k">return</span> <span class="n">loss</span> <span class="o">/</span> <span class="mf">2.0</span>
+        <span class="k">return</span> <span class="n">loss</span> <span class="o">/</span> <span class="mf">2.0</span></div>
 
+
+<div class="viewcode-block" id="SwAVLoss.swapped_prediction">
+<a class="viewcode-back" href="../../../../api/gen_modules/stable_pretraining.losses.SwAVLoss/#stable_pretraining.losses.SwAVLoss.swapped_prediction">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">swapped_prediction</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">scores</span><span class="p">,</span> <span class="n">q</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">"""Computes the cross-entropy loss for the swapped prediction task."""</span>
         <span class="n">scores</span> <span class="o">=</span> <span class="n">scores</span><span class="o">.</span><span class="n">float</span><span class="p">()</span>
         <span class="n">loss</span> <span class="o">=</span> <span class="o">-</span><span class="n">torch</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span>
             <span class="n">torch</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">q</span> <span class="o">*</span> <span class="n">F</span><span class="o">.</span><span class="n">log_softmax</span><span class="p">(</span><span class="n">scores</span> <span class="o">/</span> <span class="bp">self</span><span class="o">.</span><span class="n">temperature</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="mi">1</span><span class="p">),</span> <span class="n">dim</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
         <span class="p">)</span>
-        <span class="k">return</span> <span class="n">loss</span>
+        <span class="k">return</span> <span class="n">loss</span></div>
 
+
+<div class="viewcode-block" id="SwAVLoss.sinkhorn">
+<a class="viewcode-back" href="../../../../api/gen_modules/stable_pretraining.losses.SwAVLoss/#stable_pretraining.losses.SwAVLoss.sinkhorn">[docs]</a>
     <span class="nd">@torch</span><span class="o">.</span><span class="n">no_grad</span><span class="p">()</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">sinkhorn</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">scores</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">"""Applies the Sinkhorn-Knopp algorithm."""</span>
-        <span class="n">scores</span> <span class="o">=</span> <span class="n">scores</span><span class="o">.</span><span class="n">float</span><span class="p">()</span>
-        <span class="n">Q</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="n">scores</span> <span class="o">/</span> <span class="bp">self</span><span class="o">.</span><span class="n">epsilon</span><span class="p">)</span><span class="o">.</span><span class="n">T</span>
-        <span class="n">Q</span> <span class="o">/=</span> <span class="n">torch</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">Q</span><span class="p">)</span>
-        <span class="n">K</span><span class="p">,</span> <span class="n">B</span> <span class="o">=</span> <span class="n">Q</span><span class="o">.</span><span class="n">shape</span>
-        <span class="n">r</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">ones</span><span class="p">(</span><span class="n">K</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">Q</span><span class="o">.</span><span class="n">device</span><span class="p">)</span> <span class="o">/</span> <span class="n">K</span>
-        <span class="n">c</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">ones</span><span class="p">(</span><span class="n">B</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">Q</span><span class="o">.</span><span class="n">device</span><span class="p">)</span> <span class="o">/</span> <span class="n">B</span>
-        <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">sinkhorn_iterations</span><span class="p">):</span>
-            <span class="n">u</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">Q</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
-            <span class="n">Q</span> <span class="o">*=</span> <span class="p">(</span><span class="n">r</span> <span class="o">/</span> <span class="n">u</span><span class="p">)</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
-            <span class="n">Q</span> <span class="o">*=</span> <span class="p">(</span><span class="n">c</span> <span class="o">/</span> <span class="n">torch</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">Q</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">))</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
-        <span class="k">return</span> <span class="p">(</span><span class="n">Q</span> <span class="o">/</span> <span class="n">torch</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">Q</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">keepdim</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span><span class="o">.</span><span class="n">T</span>
+        <span class="n">Q</span> <span class="o">=</span> <span class="n">scores</span><span class="o">.</span><span class="n">float</span><span class="p">()</span>
+        <span class="k">if</span> <span class="n">Q</span><span class="o">.</span><span class="n">numel</span><span class="p">()</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">Q</span><span class="o">.</span><span class="n">clone</span><span class="p">()</span> <span class="k">if</span> <span class="n">Q</span> <span class="ow">is</span> <span class="n">scores</span> <span class="k">else</span> <span class="n">Q</span>
+        <span class="n">max_val</span> <span class="o">=</span> <span class="n">Q</span><span class="o">.</span><span class="n">max</span><span class="p">()</span>
+        <span class="k">if</span> <span class="n">Q</span> <span class="ow">is</span> <span class="n">scores</span><span class="p">:</span>
+            <span class="n">Q</span> <span class="o">=</span> <span class="n">Q</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="n">max_val</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">Q</span><span class="o">.</span><span class="n">sub_</span><span class="p">(</span><span class="n">max_val</span><span class="p">)</span>
+        <span class="n">Q</span><span class="o">.</span><span class="n">div_</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">epsilon</span><span class="p">)</span><span class="o">.</span><span class="n">exp_</span><span class="p">()</span>
+        <span class="n">B</span><span class="p">,</span> <span class="n">K</span> <span class="o">=</span> <span class="n">Q</span><span class="o">.</span><span class="n">shape</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">sinkhorn_iterations</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="n">Q</span><span class="o">.</span><span class="n">div_</span><span class="p">(</span><span class="n">Q</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">dim</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">keepdim</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
+            <span class="k">return</span> <span class="n">Q</span>
+        <span class="n">u</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">ones</span><span class="p">(</span><span class="n">B</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">Q</span><span class="o">.</span><span class="n">device</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">Q</span><span class="o">.</span><span class="n">dtype</span><span class="p">)</span>
+        <span class="k">with</span> <span class="n">torch</span><span class="o">.</span><span class="n">autocast</span><span class="p">(</span><span class="n">device_type</span><span class="o">=</span><span class="n">Q</span><span class="o">.</span><span class="n">device</span><span class="o">.</span><span class="n">type</span><span class="p">,</span> <span class="n">enabled</span><span class="o">=</span><span class="kc">False</span><span class="p">):</span>
+            <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">sinkhorn_iterations</span><span class="p">):</span>
+                <span class="n">v</span> <span class="o">=</span> <span class="p">(</span><span class="n">u</span> <span class="o">@</span> <span class="n">Q</span><span class="p">)</span><span class="o">.</span><span class="n">mul_</span><span class="p">(</span><span class="n">K</span><span class="p">)</span><span class="o">.</span><span class="n">reciprocal_</span><span class="p">()</span>
+                <span class="n">u</span> <span class="o">=</span> <span class="p">(</span><span class="n">Q</span> <span class="o">@</span> <span class="n">v</span><span class="p">)</span><span class="o">.</span><span class="n">mul_</span><span class="p">(</span><span class="n">B</span><span class="p">)</span><span class="o">.</span><span class="n">reciprocal_</span><span class="p">()</span>
+        <span class="n">Q</span><span class="o">.</span><span class="n">mul_</span><span class="p">(</span><span class="n">u</span><span class="o">.</span><span class="n">mul_</span><span class="p">(</span><span class="n">B</span><span class="p">)</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span><span class="mi">1</span><span class="p">))</span>
+        <span class="n">Q</span><span class="o">.</span><span class="n">mul_</span><span class="p">(</span><span class="n">v</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span><span class="mi">0</span><span class="p">))</span>
+        <span class="k">return</span> <span class="n">Q</span></div>
+</div>
+
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">InfoNCELoss</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">Module</span><span class="p">):</span>
@@ -747,6 +943,45 @@
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_compute</span><span class="p">(</span><span class="n">anchors</span><span class="p">,</span> <span class="n">candidates</span><span class="p">,</span> <span class="n">targets</span><span class="p">,</span> <span class="n">mask</span><span class="p">,</span> <span class="n">logit_scale</span><span class="p">)</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_gather_paired_views</span><span class="p">(</span><span class="n">z_i</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">z_j</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Anchors, global candidates, positive indices and self-mask for two views.</span>
+
+<span class="sd">    The local anchors ``[z_i; z_j]`` are scored against the candidates gathered</span>
+<span class="sd">    from every process (autograd-aware), so each anchor is contrasted against</span>
+<span class="sd">    the global set of negatives. The positive indices and the self-mask are</span>
+<span class="sd">    offset by ``rank`` so they point at the right rows of the global candidate</span>
+<span class="sd">    set. In a single process the gather is a no-op and the offset is zero.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        z_i (torch.Tensor): First view, shape ``[N, D]``.</span>
+<span class="sd">        z_j (torch.Tensor): Second view, shape ``[N, D]``.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        tuple: ``(anchors [2N, D], candidates [2N * W, D], positives [2N],</span>
+<span class="sd">        self_mask [2N, 2N * W])``, where ``positives[a]`` is the column of</span>
+<span class="sd">        anchor ``a``'s other view and ``self_mask`` is ``True`` only at each</span>
+<span class="sd">        anchor's own copy.</span>
+<span class="sd">    """</span>
+    <span class="n">anchors</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">([</span><span class="n">z_i</span><span class="p">,</span> <span class="n">z_j</span><span class="p">],</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>  <span class="c1"># local: [2N, D]</span>
+    <span class="n">candidates</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">(</span><span class="n">all_gather</span><span class="p">(</span><span class="n">anchors</span><span class="p">),</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>  <span class="c1"># global: [2N * W, D]</span>
+
+    <span class="n">two_n</span> <span class="o">=</span> <span class="n">anchors</span><span class="o">.</span><span class="n">size</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+    <span class="n">offset</span> <span class="o">=</span> <span class="n">get_rank</span><span class="p">()</span> <span class="o">*</span> <span class="n">two_n</span>  <span class="c1"># where this rank's block sits in `candidates`</span>
+    <span class="n">device</span> <span class="o">=</span> <span class="n">z_i</span><span class="o">.</span><span class="n">device</span>
+
+    <span class="c1"># Positive of local anchor a is its other view; in the global candidate</span>
+    <span class="c1"># block for this rank that is index ``offset + (a + N) % 2N``.</span>
+    <span class="n">local_idx</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">two_n</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">device</span><span class="p">)</span>
+    <span class="n">n</span> <span class="o">=</span> <span class="n">z_i</span><span class="o">.</span><span class="n">size</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+    <span class="n">positives</span> <span class="o">=</span> <span class="n">offset</span> <span class="o">+</span> <span class="p">(</span><span class="n">local_idx</span> <span class="o">+</span> <span class="n">n</span><span class="p">)</span> <span class="o">%</span> <span class="n">two_n</span>
+
+    <span class="c1"># Exclude only the anchor's own copy (global index ``offset + a``) — not</span>
+    <span class="c1"># its positive.</span>
+    <span class="n">own_idx</span> <span class="o">=</span> <span class="n">offset</span> <span class="o">+</span> <span class="n">local_idx</span>
+    <span class="n">self_mask</span> <span class="o">=</span> <span class="n">own_idx</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">]</span> <span class="o">==</span> <span class="n">torch</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">candidates</span><span class="o">.</span><span class="n">size</span><span class="p">(</span><span class="mi">0</span><span class="p">),</span> <span class="n">device</span><span class="o">=</span><span class="n">device</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">anchors</span><span class="p">,</span> <span class="n">candidates</span><span class="p">,</span> <span class="n">positives</span><span class="p">,</span> <span class="n">self_mask</span>
+
+
 <div class="viewcode-block" id="NTXEntLoss">
 <a class="viewcode-back" href="../../../../api/gen_modules/stable_pretraining.losses.NTXEntLoss/#stable_pretraining.losses.NTXEntLoss">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">NTXEntLoss</span><span class="p">(</span><span class="n">InfoNCELoss</span><span class="p">):</span>
@@ -783,30 +1018,16 @@
 <span class="sd">        Returns:</span>
 <span class="sd">            float: The computed contrastive loss.</span>
 <span class="sd">        """</span>
-        <span class="n">anchors</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">([</span><span class="n">z_i</span><span class="p">,</span> <span class="n">z_j</span><span class="p">],</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>  <span class="c1"># local: [2N, D]</span>
-        <span class="c1"># Gather every rank's anchors as candidates (autograd-aware), so each</span>
-        <span class="c1"># local anchor is contrasted against the GLOBAL set of negatives.</span>
-        <span class="n">candidates</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">(</span><span class="n">all_gather</span><span class="p">(</span><span class="n">anchors</span><span class="p">),</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>  <span class="c1"># global: [2N * W, D]</span>
-
-        <span class="n">two_n</span> <span class="o">=</span> <span class="n">anchors</span><span class="o">.</span><span class="n">size</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
-        <span class="n">offset</span> <span class="o">=</span> <span class="n">get_rank</span><span class="p">()</span> <span class="o">*</span> <span class="n">two_n</span>  <span class="c1"># where this rank's block sits in `candidates`</span>
-        <span class="n">device</span> <span class="o">=</span> <span class="n">z_i</span><span class="o">.</span><span class="n">device</span>
-
-        <span class="c1"># Positive of local anchor a is its other view; in the global candidate</span>
-        <span class="c1"># block for this rank that is index ``offset + (a + N) % 2N``.</span>
-        <span class="n">local_idx</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">two_n</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">device</span><span class="p">)</span>
-        <span class="n">n</span> <span class="o">=</span> <span class="n">z_i</span><span class="o">.</span><span class="n">size</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
-        <span class="n">targets</span> <span class="o">=</span> <span class="n">offset</span> <span class="o">+</span> <span class="p">(</span><span class="n">local_idx</span> <span class="o">+</span> <span class="n">n</span><span class="p">)</span> <span class="o">%</span> <span class="n">two_n</span>
-
-        <span class="c1"># Exclude only the anchor's own copy (global index ``offset + a``) — not</span>
-        <span class="c1"># its positive. ``masked_fill`` with this boolean mask sends those logits</span>
-        <span class="c1"># to ``-inf``.</span>
-        <span class="n">mask</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">two_n</span><span class="p">,</span> <span class="n">candidates</span><span class="o">.</span><span class="n">size</span><span class="p">(</span><span class="mi">0</span><span class="p">),</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">bool</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">device</span><span class="p">)</span>
-        <span class="n">mask</span><span class="p">[</span><span class="n">local_idx</span><span class="p">,</span> <span class="n">offset</span> <span class="o">+</span> <span class="n">local_idx</span><span class="p">]</span> <span class="o">=</span> <span class="kc">True</span>
-
+        <span class="n">anchors</span><span class="p">,</span> <span class="n">candidates</span><span class="p">,</span> <span class="n">targets</span><span class="p">,</span> <span class="n">mask</span> <span class="o">=</span> <span class="n">_gather_paired_views</span><span class="p">(</span><span class="n">z_i</span><span class="p">,</span> <span class="n">z_j</span><span class="p">)</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_compute</span><span class="p">(</span><span class="n">anchors</span><span class="p">,</span> <span class="n">candidates</span><span class="p">,</span> <span class="n">targets</span><span class="p">,</span> <span class="n">mask</span><span class="o">=</span><span class="n">mask</span><span class="p">)</span></div>
 </div>
 
+
+
+<span class="c1"># Names that moved into method folders stay importable from here.</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">stable_pretraining._compat</span><span class="w"> </span><span class="kn">import</span> <span class="n">moved_names_getattr</span> <span class="k">as</span> <span class="n">_moved_names_getattr</span>  <span class="c1"># noqa: E402</span>
+
+<span class="fm">__getattr__</span> <span class="o">=</span> <span class="n">_moved_names_getattr</span><span class="p">(</span><span class="vm">__name__</span><span class="p">)</span>
 </pre></div>
 
                 </article>

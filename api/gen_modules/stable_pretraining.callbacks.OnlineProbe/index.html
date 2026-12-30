@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>OnlineProbe &#8212; stable-pretraining 0.1.dev1+ge10d4279c documentation</title>
+    <title>OnlineProbe &#8212; stable-pretraining 0.1.dev1+ga9fc47c8e documentation</title>
   
   
   
@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../../_static/documentation_options.js?v=efe9d119"></script>
+    <script src="../../../_static/documentation_options.js?v=da827cf7"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -181,7 +181,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+ge10d4279c documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+ga9fc47c8e documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -210,19 +210,32 @@
 <li class="toctree-l1"><a class="reference internal" href="../../../guides/agents/">Use stable-pretraining with a coding agent</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../cache_dir/">Cache directory &amp; run layout</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../cli/">CLI reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../tpu/">Google TPUs (experimental)</a></li>
 </ul>
 <p aria-level="2" class="caption" role="heading"><span class="caption-text">API</span></p>
 <ul class="current nav bd-sidenav">
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../backbone/">stable_pretraining.backbone</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.backbone.MLP/">MLP</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.backbone.Resnet9/">Resnet9</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.backbone.NetworkInNetwork/">NetworkInNetwork</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.backbone.ConvMixer/">ConvMixer</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.backbone.Jet/">Jet</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.backbone.TS2VecEncoder/">TS2VecEncoder</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.backbone.capi_backbone/">capi_backbone</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.backbone.from_timm/">from_timm</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.backbone.from_torchvision/">from_torchvision</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.backbone.remap_vit_adamw_state/">remap_vit_adamw_state</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.backbone.set_embedding_dim/">set_embedding_dim</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.backbone.TeacherStudentWrapper/">TeacherStudentWrapper</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.backbone.DirectPredictor/">DirectPredictor</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.backbone.IterNorm/">IterNorm</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.backbone.EvalOnly/">EvalOnly</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.backbone.PointTokenizer/">PointTokenizer</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.backbone.PointSequencer/">PointSequencer</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.backbone.PointTokenTransformer/">PointTokenTransformer</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.backbone.DIMEmbedding/">DIMEmbedding</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.backbone.LocalGlobalCritic/">LocalGlobalCritic</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.backbone.farthest_point_indices/">farthest_point_indices</a></li>
 </ul>
 </details></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../data/">stable_pretraining.data</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
@@ -259,6 +272,16 @@
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.NegativeCosineSimilarity/">NegativeCosineSimilarity</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.VICRegLoss/">VICRegLoss</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.BarlowTwinsLoss/">BarlowTwinsLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.CLIPLoss/">CLIPLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.LeWMLoss/">LeWMLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.SigLIPLoss/">SigLIPLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.SpectralContrastiveLoss/">SpectralContrastiveLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.BYOLLoss/">BYOLLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.DINOv2Loss/">DINOv2Loss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.iBOTPatchLoss/">iBOTPatchLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.MAELoss/">MAELoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.SwAVLoss/">SwAVLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.VCRegLoss/">VCRegLoss</a></li>
 </ul>
 </details></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../manager/">stable_pretraining.manager</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
@@ -266,37 +289,116 @@
 </ul>
 </details></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../methods/">stable_pretraining.methods</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
-<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.SimCLR/">SimCLR</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.BYOL/">BYOL</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.NNCLR/">NNCLR</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.MoCov2/">MoCov2</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.MoCov3/">MoCov3</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.SimSiam/">SimSiam</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.PIRL/">PIRL</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.TiCO/">TiCO</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.VICReg/">VICReg</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.VICRegL/">VICRegL</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.BarlowTwins/">BarlowTwins</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.WMSE/">WMSE</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.DINO/">DINO</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.DINOv2/">DINOv2</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.DINOv3/">DINOv3</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.iBOT/">iBOT</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.SwAV/">SwAV</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.MSN/">MSN</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.Data2Vec/">Data2Vec</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.MAE/">MAE</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.BEiT/">BEiT</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.CMAE/">CMAE</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.MaskFeat/">MaskFeat</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.SimMIM/">SimMIM</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.MIMRefiner/">MIMRefiner</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.iGPT/">iGPT</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.IJEPA/">IJEPA</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.LeJEPA/">LeJEPA</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.VISReg/">VISReg</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.SALT/">SALT</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.NEPA/">NEPA</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../../methods/adnce/">ADNCE</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="../../methods/adnce_guide/">ADNCE: adaptive contrastive comparisons</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/align_uniform/">Alignment &amp; Uniformity</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../../methods/all4one/">All4One</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="../../methods/all4one_guide/">All4One training and reference audit</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/barlow_twins/">Barlow Twins</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/bayesncl/">BayesNCL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/beit/">BEiT</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/byol/">BYOL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/capi/">CAPI</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/cmae/">CMAE</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/cmc/">CMC</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/corinfomax/">CorInfoMax</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/costar/">COSTAR</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../../methods/cplearn/">CPLearn</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="../../methods/cplearn_guide/">CPLearn: collapse-proof non-contrastive learning</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/cross_mae/">CrossMAE</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/data2vec/">Data2Vec</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/dcl/">DCL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/densecl/">DenseCL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/diet/">DIET</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/dino/">DINO</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/dinov2/">DINOv2</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/dinov3/">DINOv3</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../../methods/directclr/">DirectCLR</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="../../methods/directclr_guide/">DirectCLR</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/directpred/">DirectPred</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/equimod/">EquiMod</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/flatnce/">FlatNCE</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../../methods/flip/">FLIP</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="../../methods/flip_guide/">FLIP: masked image-text pretraining</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/frossl/">FroSSL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/hcl/">HCL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/ijepa/">I-JEPA</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/ibot/">iBOT</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/igpt/">iGPT</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/iwm/">IWM</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/jem/">JEM</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/lehami/">LeHami</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/lejepa/">LeJEPA</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../../methods/levljepa/">LeVLJEPA</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="../../methods/levljepa_guide/">LeVLJEPA integration and validation</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/lewm/">LeWM</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/lfr/">LFR</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/dim/">Local DIM (JSD)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/mae/">MAE</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/maskfeat/">MaskFeat</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/mec/">MEC</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/mim_refiner/">MIMRefiner</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../../methods/mmcr/">MMCR</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="../../methods/mmcr_guide/">MMCR: maximum manifold capacity representations</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/mocov2/">MoCov2</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/mocov3/">MoCov3</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/msf/">MSF</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/msn/">MSN</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/nepa/">NEPA</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/nnclr/">NNCLR</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/pcl/">PCL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/pirl/">PIRL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/pmsn/">PMSN</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/point_jepa/">Point-JEPA</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/poly_view/">Poly-View</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/rcaux/">RC-aux</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/lpjepa/">Rectified LpJEPA</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/resa/">ReSA</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/ressl/">ReSSL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/rince/">RINCE</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/rotnet/">RotNet</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/salt/">SALT</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/sce/">SCE</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../../methods/sfrik/">SFRIK</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="../../methods/sfrik_guide/">SFRIK</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/siglip/">SigLIP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/simclr/">SimCLR</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../../methods/simco/">SimCo</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="../../methods/simco_guide/">SimCo on CIFAR-10 and CIFAR-100</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/simdinov2/">SimDINOv2</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/simmim/">SimMIM</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/simsiam/">SimSiam</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/spectral_cl/">SpectralCL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/ssley/">SSL-EY</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/subjepa/">Sub-JEPA</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/swav/">SwAV</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/tico/">TiCO</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/ts2vec/">TS2Vec</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/twist/">TWIST</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/vibcreg/">VIbCReg</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/vicreg/">VICReg</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/vicregl/">VICRegL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/visreg/">VISReg</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/wmse/">WMSE</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../methods/lambda_jepa/">λ-JEPA</a></li>
 </ul>
 </details></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../module/">stable_pretraining.module</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
@@ -308,8 +410,11 @@
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.callbacks.OnlineKNN/">OnlineKNN</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.callbacks.OnlineWriter/">OnlineWriter</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.callbacks.RankMe/">RankMe</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.callbacks.Sparsity/">Sparsity</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.callbacks.LiDAR/">LiDAR</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.callbacks.EarlyStopping/">EarlyStopping</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.callbacks.MFUMonitor/">MFUMonitor</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.callbacks.HardwareMonitor/">HardwareMonitor</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.callbacks.TrainerInfo/">TrainerInfo</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.callbacks.LoggingCallback/">LoggingCallback</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.callbacks.ModuleSummary/">ModuleSummary</a></li>
@@ -513,7 +618,7 @@
 <h1>OnlineProbe<a class="headerlink" href="#onlineprobe" title="Link to this heading">#</a></h1>
 <dl class="py class">
 <dt class="sig sig-object py" id="stable_pretraining.callbacks.OnlineProbe">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">stable_pretraining.callbacks.</span></span><span class="sig-name descname"><span class="pre">OnlineProbe</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">module</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://lightning.ai/docs/pytorch/stable/optional-api/api/lightning.pytorch.core.LightningModule#lightning.pytorch.core.LightningModule" title="(in PyTorch Lightning v2.6.6)"><span class="pre">LightningModule</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">input</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">target</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">probe</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.pytorch.org/docs/stable/generated/torch.nn.Module.html#torch.nn.Module" title="(in PyTorch v2.15)"><span class="pre">Module</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">loss</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">callable</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">optimizer</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">partial</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.pytorch.org/docs/stable/optim.html#torch.optim.Optimizer" title="(in PyTorch v2.15)"><span class="pre">Optimizer</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">scheduler</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">partial</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.pytorch.org/docs/stable/generated/torch.optim.lr_scheduler.LRScheduler.html#torch.optim.lr_scheduler.LRScheduler" title="(in PyTorch v2.15)"><span class="pre">LRScheduler</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">accumulate_grad_batches</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gradient_clip_val</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gradient_clip_algorithm</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'norm'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">metrics</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Metric</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">verbose</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../../_modules/stable_pretraining/callbacks/probe/#OnlineProbe"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#stable_pretraining.callbacks.OnlineProbe" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">stable_pretraining.callbacks.</span></span><span class="sig-name descname"><span class="pre">OnlineProbe</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">module</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://lightning.ai/docs/pytorch/stable/optional-api/api/lightning.pytorch.core.LightningModule#lightning.pytorch.core.LightningModule" title="(in PyTorch Lightning v2.6.6)"><span class="pre">LightningModule</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">input</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">target</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">probe</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.pytorch.org/docs/stable/generated/torch.nn.Module.html#torch.nn.Module" title="(in PyTorch v2.16)"><span class="pre">Module</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">loss</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">callable</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">optimizer</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">partial</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.pytorch.org/docs/stable/optim.html#torch.optim.Optimizer" title="(in PyTorch v2.16)"><span class="pre">Optimizer</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">scheduler</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">partial</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.pytorch.org/docs/stable/generated/torch.optim.lr_scheduler.LRScheduler.html#torch.optim.lr_scheduler.LRScheduler" title="(in PyTorch v2.16)"><span class="pre">LRScheduler</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">accumulate_grad_batches</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gradient_clip_val</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gradient_clip_algorithm</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'norm'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">metrics</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Metric</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">verbose</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">log_on</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Literal" title="(in Python v3.15)"><span class="pre">Literal</span></a><span class="p"><span class="pre">[</span></span><span class="s"><span class="pre">'step'</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="s"><span class="pre">'epoch'</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="s"><span class="pre">'both'</span></span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'both'</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../../_modules/stable_pretraining/callbacks/probe/#OnlineProbe"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#stable_pretraining.callbacks.OnlineProbe" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">TrainableCallback</span></code></p>
 <p>Online probe for evaluating learned representations during self-supervised training.</p>
 <p>This callback implements the standard linear evaluation protocol by training a probe
@@ -561,6 +666,9 @@ optimizer step. Default is 1 (no accumulation).</p></li>
 or single metric instance.</p></li>
 <li><p><strong>verbose</strong> – If <code class="docutils literal notranslate"><span class="pre">True</span></code>, log extra per-step detail. <code class="docutils literal notranslate"><span class="pre">None</span></code> inherits the
 global <code class="docutils literal notranslate"><span class="pre">spt</span></code> verbosity setting.</p></li>
+<li><p><strong>log_on</strong> – When to log the probe loss and metrics: <code class="docutils literal notranslate"><span class="pre">&quot;step&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;epoch&quot;</span></code> or
+<code class="docutils literal notranslate"><span class="pre">&quot;both&quot;</span></code> (default). With <code class="docutils literal notranslate"><span class="pre">&quot;both&quot;</span></code>, Lightning adds a <code class="docutils literal notranslate"><span class="pre">_step</span></code> and an
+<code class="docutils literal notranslate"><span class="pre">_epoch</span></code> suffix to the logged names; otherwise the names have no suffix.</p></li>
 </ul>
 </dd>
 </dl>
@@ -576,7 +684,7 @@ global <code class="docutils literal notranslate"><span class="pre">spt</span></
 </div>
 <dl class="py method">
 <dt class="sig sig-object py" id="stable_pretraining.callbacks.OnlineProbe.configure_model">
-<span class="sig-name descname"><span class="pre">configure_model</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">pl_module</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://lightning.ai/docs/pytorch/stable/optional-api/api/lightning.pytorch.core.LightningModule#lightning.pytorch.core.LightningModule" title="(in PyTorch Lightning v2.6.6)"><span class="pre">LightningModule</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.pytorch.org/docs/stable/generated/torch.nn.Module.html#torch.nn.Module" title="(in PyTorch v2.15)"><span class="pre">Module</span></a></span></span><a class="reference internal" href="../../../_modules/stable_pretraining/callbacks/probe/#OnlineProbe.configure_model"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#stable_pretraining.callbacks.OnlineProbe.configure_model" title="Link to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">configure_model</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">pl_module</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://lightning.ai/docs/pytorch/stable/optional-api/api/lightning.pytorch.core.LightningModule#lightning.pytorch.core.LightningModule" title="(in PyTorch Lightning v2.6.6)"><span class="pre">LightningModule</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.pytorch.org/docs/stable/generated/torch.nn.Module.html#torch.nn.Module" title="(in PyTorch v2.16)"><span class="pre">Module</span></a></span></span><a class="reference internal" href="../../../_modules/stable_pretraining/callbacks/probe/#OnlineProbe.configure_model"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#stable_pretraining.callbacks.OnlineProbe.configure_model" title="Link to this definition">#</a></dt>
 <dd><p>Initialize the probe module from configuration.</p>
 </dd></dl>
 
