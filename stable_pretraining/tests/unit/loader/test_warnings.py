@@ -44,7 +44,8 @@ from stable_pretraining.data.pipeline.kernels import registry, trailing
 from stable_pretraining.data.pipeline.kernels.views import runners
 import sys
 import stable_pretraining.data.pipeline as T
-from stable_datasets.core.schema import ClassLabel, Features, Image
+from stable_datasets.core.schema import ClassLabel, Features
+from stable_datasets.core.schema import Image as ImageFeature
 from stable_pretraining.data.loader import PlanLoader
 from stable_pretraining.tests.unit.loader.test_plan_loader_unified import (
     _make_lance_dataset,
@@ -573,10 +574,11 @@ def test_explain_lists_the_fallbacks_active_in_one_place(records, no_compiler):
             fix="pip install triton",
         )
         report = loader.explain(analyze=True)
+    # explain() lists stable_datasets fallbacks first, then this package's.
     assert [k for k, _ in report.fallbacks] == [
-        "fast:demo.gpu_view",
         "native:pread_many",
         "native:jpeg_restart:decode",
+        "fast:demo.gpu_view",
     ]
     text = str(report)
     assert (
@@ -605,7 +607,7 @@ def test_loader_batches_are_identical_with_the_pread_fallback(records, no_compil
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", PerformanceWarning)
         got = next(iter(make_loader(records)))
-    assert "native:pread_many" in active_fallbacks()
+    assert "native:pread_many" in _all_active_fallbacks()
     assert set(got) == set(want)
     for k in want:
         if isinstance(want[k], torch.Tensor):
@@ -616,7 +618,10 @@ def test_loader_batches_are_identical_with_the_pread_fallback(records, no_compil
 def ds(tmp_path):
     rng = np.random.default_rng(0)
     features = Features(
-        {"image": Image(encode_format="PNG"), "label": ClassLabel(names=["cat", "dog"])}
+        {
+            "image": ImageFeature(encode_format="PNG"),
+            "label": ClassLabel(names=["cat", "dog"]),
+        }
     )
     rows = [
         {"image": rng.integers(0, 256, (32, 32, 3), dtype=np.uint8), "label": i % 2}

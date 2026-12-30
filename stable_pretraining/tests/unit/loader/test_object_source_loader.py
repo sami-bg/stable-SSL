@@ -244,8 +244,13 @@ def test_prefetch_does_not_outlive_an_epoch(jpegs, remote):
 
 def test_a_staged_pack_is_read_back_with_the_same_pixels(tmp_path, monkeypatch):
     from stable_datasets.storage import ResizedImageStorage
-    from stable_datasets.storage.packed import pack_loader, stage_pack
+    from stable_datasets.storage.packed import stage_pack
     from stable_pretraining.tests.support.resized_storage_fixtures import build
+
+    packed = pytest.importorskip("stable_datasets.storage.packed")
+    pack_loader = getattr(packed, "pack_loader", None)
+    if pack_loader is None:
+        pytest.skip("stable-datasets pin does not export pack_loader")
 
     monkeypatch.setenv("SDS_INDEX_DIR", str(tmp_path / "indexes"))
     ds = build(

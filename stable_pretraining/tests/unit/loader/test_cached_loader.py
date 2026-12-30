@@ -521,8 +521,12 @@ def test_pack_loader_and_dataset_loader_coalesce_reads_by_default(
     tmp_path, monkeypatch
 ):
     from stable_datasets.storage import ResizedImageStorage
-    from stable_datasets.storage.packed import pack_loader
     from stable_pretraining.tests.support.resized_storage_fixtures import build
+
+    packed = pytest.importorskip("stable_datasets.storage.packed")
+    pack_loader = getattr(packed, "pack_loader", None)
+    if pack_loader is None:
+        pytest.skip("stable-datasets pin does not export pack_loader")
 
     monkeypatch.setenv("SDS_INDEX_DIR", str(tmp_path / "indexes"))
     ds = build(tmp_path / "ds", ResizedImageStorage(max_side=128), size=(128, 96), n=16)

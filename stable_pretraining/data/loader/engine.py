@@ -494,7 +494,7 @@ class LoaderExplainReport:
             )
             for key, message in self.fallbacks:
                 lines.append(
-                    f"    - [{key}] {message.removeprefix('stable_pretraining: ')}"
+                    f"    - [{key}] {message.removeprefix('stable_pretraining: ').removeprefix('stable_datasets: ')}"
                 )
         if self.tip is not None:
             lines.append(f"  {self.tip}")
