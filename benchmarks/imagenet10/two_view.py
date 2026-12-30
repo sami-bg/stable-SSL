@@ -1,8 +1,7 @@
-"""Shared helpers for two-view (SimCLR/VICReg/Barlow/BYOL) ImageNet-10 recipes.
+"""Shared two-view ImageNet-10 (Imagenette) recipe helpers.
 
-Centralises the dataloader, augmentations, callbacks, and forward dispatcher so
-each method script is a thin configuration file. Designed for short
-verification runs (20 epochs, 1 GPU, no W&B).
+Centralizes dataloaders, augmentations, callbacks, and forward dispatch for
+short verification runs.
 """
 
 from pathlib import Path
@@ -17,8 +16,10 @@ import torchmetrics
 import stable_pretraining as spt
 from stable_pretraining.data import transforms
 
-sys.path.append(str(Path(__file__).parent.parent))
-from utils import imagenette  # noqa: E402
+_ROOT = Path(__file__).resolve().parents[2]
+if str(_ROOT) not in sys.path:
+    sys.path.insert(0, str(_ROOT))
+from benchmarks.imagenette import ImagenetteDictDataset  # noqa: E402
 
 
 def two_view_train_transform():
@@ -64,7 +65,7 @@ def val_transform():
 def make_imagenette_data(batch_size: int = 256, train_transform=None, **loader_options):
     return spt.data.DataModule(
         train=torch.utils.data.DataLoader(
-            dataset=imagenette(
+            dataset=ImagenetteDictDataset(
                 "train",
                 transform=train_transform or two_view_train_transform(),
             ),
@@ -74,10 +75,7 @@ def make_imagenette_data(batch_size: int = 256, train_transform=None, **loader_o
             shuffle=True,
         ),
         val=torch.utils.data.DataLoader(
-            dataset=imagenette(
-                "validation",
-                transform=val_transform(),
-            ),
+            dataset=ImagenetteDictDataset("validation", transform=val_transform()),
             batch_size=batch_size,
             **loader_options,
         ),

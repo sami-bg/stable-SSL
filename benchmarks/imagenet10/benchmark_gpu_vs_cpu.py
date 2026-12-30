@@ -1,24 +1,11 @@
-"""Head-to-head benchmark: CPU torchvision aug vs GPU kornia aug on Imagenette.
+"""Benchmark CPU, GPU, and PlanLoader augmentation throughput on Imagenette.
 
-Measures **end-to-end training throughput** (samples/sec) of the BarlowTwins
-ViT-S/16 two-view recipe with two augmentation pipelines:
+Measures BarlowTwins ViT-S/16 two-view samples/sec for ``cpu`` (:mod:`two_view`),
+``gpu`` (:mod:`two_view_gpu`), and ``plan`` (fused ``PlanLoader`` on Imagenette rows).
 
-1. ``cpu`` — the existing :mod:`two_view` pipeline: full torchvision
-   augmentation in DataLoader workers.
-2. ``gpu`` — the new :mod:`two_view_gpu` pipeline: minimal CPU prep
-   (resize+ToImage), kornia augmentation on GPU via
-   ``Module.on_after_batch_transfer``, with ``torch.compile`` on the
-   deterministic ops.
+Example::
 
-Run::
-
-    # CPU baseline
-    srun --gpus=1 python benchmarks/imagenet10/benchmark_gpu_vs_cpu.py --mode cpu --steps 50
-    # GPU augmentation
-    srun --gpus=1 python benchmarks/imagenet10/benchmark_gpu_vs_cpu.py --mode gpu --steps 50
-
-Both modes use the same batch size, num_workers, model, and number of steps
-so the only thing that varies is where augmentation happens.
+    srun --gpus=1 python benchmarks/imagenet10/benchmark_gpu_vs_cpu.py --mode plan --steps 50
 """
 
 import argparse
@@ -29,6 +16,9 @@ from pathlib import Path
 import lightning as pl
 import torch
 
+_ROOT = Path(__file__).resolve().parents[2]
+if str(_ROOT) not in sys.path:
+    sys.path.insert(0, str(_ROOT))
 sys.path.insert(0, str(Path(__file__).parent))
 
 import stable_pretraining as spt  # noqa: E402
@@ -88,6 +78,33 @@ def build_gpu(
     return module, data
 
 
+def build_plan(batch_size, num_workers, encoder="vit_small_patch16_224"):
+    from benchmarks.imagenette import train_sample_count
+    from benchmarks.imagenette_sds import make_imagenette_plan_datamodule
+    from two_view import attach_forward_and_optim
+
+    data = make_imagenette_plan_datamodule(
+        batch_size=batch_size,
+        num_workers=num_workers,
+        device="cuda",
+    )
+    module = BarlowTwins(
+        encoder_name=encoder,
+        projector_dims=(2048, 2048, 2048),
+        lambd=5.1e-3,
+    )
+    attach_forward_and_optim(
+        module,
+        BarlowTwins,
+        optim={
+            "optimizer": {"type": "AdamW", "lr": 5e-4, "weight_decay": 0.05},
+            "scheduler": {"type": "ConstantLR"},
+            "interval": "step",
+        },
+    )
+    return module, data, train_sample_count()
+
+
 def run_benchmark(
     mode,
     batch_size,
@@ -100,9 +117,10 @@ def run_benchmark(
     compile_model=False,
     encoder="vit_small_patch16_224",
 ):
+    train_n = 9469
     if mode == "cpu":
         module, data = build_cpu(batch_size, num_workers, encoder=encoder)
-    else:
+    elif mode == "gpu":
         module, data = build_gpu(
             batch_size,
             num_workers,
@@ -110,6 +128,10 @@ def run_benchmark(
             stacked=stacked,
             encoder=encoder,
         )
+    elif mode == "plan":
+        module, data, train_n = build_plan(batch_size, num_workers, encoder=encoder)
+    else:
+        raise ValueError(f"unknown mode {mode!r}")
 
     if compile_model:
         # ``torch.compile`` the user-attached forward. Works in eager mode
@@ -131,7 +153,9 @@ def run_benchmark(
     )
     spt.Manager(trainer=trainer, module=module, data=data)()
     timer = trainer.callbacks[0]
-    return timer.report(batch_size)
+    out = timer.report(batch_size)
+    out["train_samples"] = train_n
+    return out
 
 
 class _StepTimer(pl.Callback):
@@ -175,7 +199,7 @@ class _StepTimer(pl.Callback):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--mode", choices=["cpu", "gpu"], required=True)
+    p.add_argument("--mode", choices=["cpu", "gpu", "plan"], required=True)
     p.add_argument("--batch-size", type=int, default=256)
     p.add_argument("--num-workers", type=int, default=8)
     p.add_argument("--steps", type=int, default=50)
@@ -227,7 +251,7 @@ def main():
         compile_model=args.compile_model,
         encoder=args.encoder,
     )
-    imagenette_train = 9469  # Imagenette ``train`` split size
+    imagenette_train = out.get("train_samples", 9469)
     epoch_s = imagenette_train / out["samples_per_sec"]
     print(
         f"  steps timed     : {out['n']}\n"

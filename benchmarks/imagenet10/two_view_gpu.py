@@ -1,26 +1,8 @@
-"""GPU-augmented two-view pipeline for ImageNet-10 (Imagenette).
+"""GPU two-view ImageNet-10 (Imagenette) training helpers.
 
-Drop-in replacement for :mod:`two_view` that moves all randomized
-augmentation off the DataLoader workers and onto the GPU via
-:mod:`stable_pretraining.data.gpu_transforms` (kornia + ``torch.compile``).
-
-What lives where
-----------------
-- **CPU workers** (DataLoader): PIL → uint8 tensor → resize to 256×256 →
-  ToImage (uint8→float, no normalize). This is the cheapest CPU work that
-  still produces a same-shape batchable tensor. No per-sample random aug.
-- **GPU** (via ``Module.on_after_batch_transfer``): RandomResizedCrop,
-  HorizontalFlip, ColorJitter, GaussianBlur, RandomGrayscale, optional
-  RandomSolarize, and final Normalize. Each view goes through one chain
-  call, so per-sample randomness is independent across views.
-
-Multi-view shape
-----------------
-The CPU dataloader emits a SINGLE 256×256 image per sample (no
-MultiViewTransform fan-out on CPU). The GPU pipeline duplicates the
-batch tensor across views and applies the augmentation chain N times to
-produce N independent views. This is fundamentally cheaper than the CPU
-two-view path, which loaded → cropped → augmented twice per sample.
+CPU workers emit fixed-shape tensors; randomized augmentation runs on the GPU
+via :mod:`stable_pretraining.data.gpu_transforms`. Drop-in replacement for
+:mod:`two_view`.
 """
 
 from pathlib import Path
@@ -35,8 +17,10 @@ import torchmetrics
 import stable_pretraining as spt
 from stable_pretraining.data import gpu_transforms as gt, transforms
 
-sys.path.append(str(Path(__file__).parent.parent))
-from utils import imagenette  # noqa: E402
+_ROOT = Path(__file__).resolve().parents[2]
+if str(_ROOT) not in sys.path:
+    sys.path.insert(0, str(_ROOT))
+from benchmarks.imagenette import ImagenetteDictDataset  # noqa: E402
 
 
 def cpu_train_transform():
@@ -130,15 +114,12 @@ def make_imagenette_data_gpu(
     batch_size: int = 256, num_workers: int = 8, gpu_transform=None
 ):
     """DataModule with minimal CPU transforms; ``gpu_transform`` is attached to the train dataset."""
-    train_ds = imagenette(
+    train_ds = ImagenetteDictDataset(
         "train",
         transform=cpu_train_transform(),
         gpu_transform=gpu_transform,
     )
-    val_ds = imagenette(
-        "validation",
-        transform=val_transform(),
-    )
+    val_ds = ImagenetteDictDataset("validation", transform=val_transform())
     return spt.data.DataModule(
         train=torch.utils.data.DataLoader(
             dataset=train_ds,

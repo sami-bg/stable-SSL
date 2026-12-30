@@ -1,15 +1,11 @@
 #!/usr/bin/env python
-"""Benchmark script comparing RoundRobin vs MultiViewTransform data loading approaches.
+"""Compare RoundRobin, MultiViewTransform, and PlanLoader loading throughput.
 
-This script compares two approaches:
-1. Round-robin: Uses RoundRobinMultiViewTransform with RepeatedRandomSampler (loads same image multiple times)
-2. MultiViewTransform: Loads each image once, applies multiple transforms (more memory efficient)
+Usage::
 
-The script automatically tests multiple batch sizes and shows performance metrics.
-
-Usage:
-    python examples/benchmark_data_loading.py
-    python examples/benchmark_data_loading.py --batch-sizes 256 1024
+    python benchmarks/data_loader/benchmark_data_loading.py
+    python benchmarks/data_loader/benchmark_data_loading.py --batch-sizes 256 1024
+    python benchmarks/data_loader/benchmark_data_loading.py --dataset synthetic --device cpu
 """
 
 import time
@@ -22,18 +18,25 @@ import numpy as np
 from collections import defaultdict
 import gc
 
-# Add parent directory to path to import stable_pretraining
-sys.path.append(str(Path(__file__).parent.parent))
-sys.path.append(str(Path(__file__).parent.parent / "benchmarks"))
+_ROOT = Path(__file__).resolve().parents[2]
+if str(_ROOT) not in sys.path:
+    sys.path.insert(0, str(_ROOT))
 
 import stable_pretraining as spt
+import stable_pretraining.data.pipeline as T
 from stable_pretraining.data import transforms
+from stable_pretraining.data.loader import PlanLoader
 from stable_pretraining.data.sampler import RepeatedRandomSampler
-from utils import get_data_dir
+from benchmarks.bench_helpers import (
+    batch_image_counts,
+    build_data,
+    transfer_batch_tensors,
+)
+from benchmarks.utils import get_data_dir
 
 
 def create_augmentation_pipeline():
-    """Create a standard augmentation pipeline for benchmarking."""
+    """Standard two-view augmentation pipeline for throughput benchmarks."""
     return transforms.Compose(
         transforms.RGB(),
         transforms.RandomResizedCrop((224, 224), scale=(0.08, 1.0)),
@@ -48,19 +51,115 @@ def create_augmentation_pipeline():
 
 
 def create_multiview_transform(n_views=2):
-    """Create MultiViewTransform with n_views."""
+    """``MultiViewTransform`` with ``n_views`` independent branches."""
     transform_list = [create_augmentation_pipeline() for _ in range(n_views)]
     return transforms.MultiViewTransform(transform_list)
 
 
 def create_roundrobin_transform(n_views=2):
-    """Create RoundRobinMultiViewTransform with n_views."""
+    """``RoundRobinMultiViewTransform`` with ``n_views`` branches."""
     transform_list = [create_augmentation_pipeline() for _ in range(n_views)]
     return transforms.RoundRobinMultiViewTransform(transform_list)
 
 
+def create_plan_augmentation_pipeline():
+    mean = (0.485, 0.456, 0.406)
+    std = (0.229, 0.224, 0.225)
+    return T.Compose(
+        T.RandomResizedCrop((224, 224), scale=(0.08, 1.0)),
+        T.ColorJitter(0.4, 0.4, 0.2, 0.1, p=0.8),
+        T.Grayscale(p=0.2),
+        T.GaussianBlur(kernel_size=23, sigma=(0.1, 2.0), p=1.0),
+        T.Flip(p=0.5),
+        T.Normalize(mean=mean, std=std),
+    )
+
+
+def create_plan_multiview_transform(n_views=2):
+    branches = [create_plan_augmentation_pipeline() for _ in range(n_views)]
+    return T.MultiView(branches)
+
+
+class _MapDataset(torch.utils.data.Dataset):
+    """Apply a torchvision-style transform to any map-style backend."""
+
+    def __init__(self, dataset, transform=None):
+        self._dataset = dataset
+        self.transform = transform
+
+    def __len__(self) -> int:
+        return len(self._dataset)
+
+    def __getitem__(self, idx: int):
+        row = self._dataset[idx]
+        sample = dict(row) if not isinstance(row, dict) else row
+        if self.transform is not None:
+            return self.transform(sample)
+        return sample
+
+
+def resolve_training_dataset(dataset_name: str, *, synthetic_size: int = 4096):
+    """Return a map-style dataset for benchmarking (no download when ``synthetic``)."""
+    if dataset_name == "synthetic":
+        root = get_data_dir("benchmark_synthetic") / f"n{synthetic_size}"
+        return build_data(root, synthetic_size).plain
+    data_dir = get_data_dir("imagenet100")
+    return spt.data.HFDataset(
+        dataset_name,
+        split="train",
+        cache_dir=str(data_dir),
+    )
+
+
+def torch_training_dataset(dataset_name: str, transform, *, synthetic_size: int = 4096):
+    if dataset_name == "synthetic":
+        backend = resolve_training_dataset(dataset_name, synthetic_size=synthetic_size)
+        return _MapDataset(backend, transform)
+    data_dir = get_data_dir("imagenet100")
+    return spt.data.HFDataset(
+        dataset_name,
+        split="train",
+        cache_dir=str(data_dir),
+        transform=transform,
+    )
+
+
+def benchmark_planloader_multiview_approach(
+    dataset_name="synthetic",
+    batch_size=64,
+    n_views=2,
+    num_workers=4,
+    num_iterations=50,
+    device="cuda",
+    verbose=True,
+    *,
+    synthetic_size: int = 4096,
+):
+    if verbose:
+        print("\n" + "=" * 60)
+        print(f"PlanLoader + MultiView - Batch Size: {batch_size}")
+        print("  - Fused decode + augmentation in PlanLoader")
+        print(f"  - Applies {n_views} transforms per unique image")
+        print("=" * 60)
+
+    backend = resolve_training_dataset(dataset_name, synthetic_size=synthetic_size)
+    loader = PlanLoader.from_dataset(
+        backend,
+        batch_size,
+        transforms=create_plan_multiview_transform(n_views),
+        workers=num_workers,
+        shuffle=True,
+        device=device,
+        drop_last=True,
+        persistent_workers=num_workers > 0,
+    )
+    return benchmark_dataloader(
+        loader, num_iterations, device, n_views, verbose=verbose
+    )
+
+
 def benchmark_multiview_approach(
-    dataset_name="clane9/imagenet-100",
+    dataset_name="synthetic",
     batch_size=64,
     n_views=2,
     num_workers=4,
@@ -76,23 +175,14 @@ def benchmark_multiview_approach(
         print(f"  - Applies {n_views} transforms to create views")
         print("=" * 60)
 
-    data_dir = get_data_dir("imagenet100")
+    dataset = torch_training_dataset(dataset_name, create_multiview_transform(n_views))
 
-    # Create dataset with MultiViewTransform
-    dataset = spt.data.HFDataset(
-        dataset_name,
-        split="train",
-        cache_dir=str(data_dir),
-        transform=create_multiview_transform(n_views),
-    )
-
-    # Standard DataLoader with shuffle
     dataloader = torch.utils.data.DataLoader(
         dataset=dataset,
         batch_size=batch_size,
         num_workers=num_workers,
         drop_last=True,
-        persistent_workers=True,
+        persistent_workers=num_workers > 0,
         shuffle=True,
         pin_memory=True,
     )
@@ -103,7 +193,7 @@ def benchmark_multiview_approach(
 
 
 def benchmark_roundrobin_approach(
-    dataset_name="clane9/imagenet-100",
+    dataset_name="synthetic",
     batch_size=64,
     n_views=2,
     num_workers=4,
@@ -119,28 +209,17 @@ def benchmark_roundrobin_approach(
         print("  - RoundRobinMultiViewTransform cycles through transforms")
         print("=" * 60)
 
-    data_dir = get_data_dir("imagenet100")
+    dataset = torch_training_dataset(dataset_name, create_roundrobin_transform(n_views))
 
-    # Create dataset with RoundRobinMultiViewTransform
-    dataset = spt.data.HFDataset(
-        dataset_name,
-        split="train",
-        cache_dir=str(data_dir),
-        transform=create_roundrobin_transform(n_views),
-    )
-
-    # Use RepeatedRandomSampler
     sampler = RepeatedRandomSampler(dataset, n_views=n_views)
-
-    # DataLoader with custom sampler
-    # Note: batch_size here is total augmented samples
+    # batch_size counts augmented samples, not unique images.
     dataloader = torch.utils.data.DataLoader(
         dataset=dataset,
         batch_size=batch_size * n_views,
         sampler=sampler,
         num_workers=num_workers,
         drop_last=True,
-        persistent_workers=True,
+        persistent_workers=num_workers > 0,
         pin_memory=True,
     )
 
@@ -167,31 +246,19 @@ def benchmark_dataloader(
         unique_batch_size: Actual number of unique images (for RepeatedSampler approaches)
         verbose: Whether to print progress
     """
-    # Warmup
     if verbose:
         print("  Warming up...")
     dataloader_iter = iter(dataloader)
     for _ in range(min(5, num_iterations // 2)):
         batch = next(dataloader_iter)
         if device == "cuda":
-            if expected_views > 1 and isinstance(batch, list):
-                # MultiViewTransform returns list of view dicts
-                for view in batch:
-                    view["image"].to(device, non_blocking=True)
-            elif expected_views > 1 and isinstance(batch.get("image"), list):
-                # Alternative format: dict with list of images
-                for img in batch["image"]:
-                    img.to(device, non_blocking=True)
-            else:
-                batch["image"].to(device, non_blocking=True)
+            transfer_batch_tensors(batch, device, expected_views)
+            torch.cuda.synchronize()
 
-    # Reset iterator for actual benchmark
     dataloader_iter = iter(dataloader)
 
-    # Metrics storage
     metrics = defaultdict(list)
 
-    # Benchmark loop
     if verbose:
         print(f"  Running {num_iterations} iterations...")
     torch.cuda.synchronize() if device == "cuda" else None
@@ -199,71 +266,30 @@ def benchmark_dataloader(
     total_start = time.perf_counter()
 
     for i in range(num_iterations):
-        # Time data loading
         iter_start = time.perf_counter()
         batch = next(dataloader_iter)
         load_time = time.perf_counter() - iter_start
 
-        # Time GPU transfer
         transfer_start = time.perf_counter()
         if device == "cuda":
-            if expected_views > 1 and isinstance(batch, list):
-                # MultiViewTransform returns list of view dicts
-                for view in batch:
-                    view["image"].to(device, non_blocking=True)
-                torch.cuda.synchronize()
-                batch_size = batch[0]["image"].shape[0]  # Unique images
-                total_samples = batch_size * len(batch)  # Total augmented samples
-            elif expected_views > 1 and isinstance(batch.get("image"), list):
-                # Alternative format: dict with list of images
-                for img in batch["image"]:
-                    img.to(device, non_blocking=True)
-                torch.cuda.synchronize()
-                batch_size = batch["image"][0].shape[0]
-                total_samples = batch_size * len(batch["image"])
-            else:
-                # RepeatedSampler or single view
-                batch["image"].to(device, non_blocking=True)
-                torch.cuda.synchronize()
-                if unique_batch_size is not None:
-                    # For RepeatedSampler: we know the actual unique images
-                    batch_size = unique_batch_size
-                    total_samples = batch["image"].shape[
-                        0
-                    ]  # This is batch_size * n_views
-                else:
-                    batch_size = batch["image"].shape[0]
-                    total_samples = batch_size
-        else:
-            if expected_views > 1 and isinstance(batch, list):
-                batch_size = batch[0]["image"].shape[0]
-                total_samples = batch_size * len(batch)
-            elif expected_views > 1 and isinstance(batch.get("image"), list):
-                batch_size = batch["image"][0].shape[0]
-                total_samples = batch_size * len(batch["image"])
-            else:
-                if unique_batch_size is not None:
-                    batch_size = unique_batch_size
-                    total_samples = batch["image"].shape[0]
-                else:
-                    batch_size = batch["image"].shape[0]
-                    total_samples = batch_size
+            transfer_batch_tensors(batch, device, expected_views)
+            torch.cuda.synchronize()
+        batch_size, total_samples = batch_image_counts(
+            batch, expected_views, unique_batch_size=unique_batch_size
+        )
 
         transfer_time = time.perf_counter() - transfer_start
 
-        # Store metrics
         metrics["load_time"].append(load_time)
         metrics["transfer_time"].append(transfer_time)
         metrics["batch_size"].append(batch_size)
         metrics["total_samples"].append(total_samples)
 
-        # Progress
         if verbose and (i + 1) % max(1, num_iterations // 5) == 0:
             print(f"    Iteration {i + 1}/{num_iterations}")
 
     total_time = time.perf_counter() - total_start
 
-    # Calculate statistics
     results = {
         "total_time": total_time,
         "avg_load_time": np.mean(metrics["load_time"]),
@@ -275,7 +301,6 @@ def benchmark_dataloader(
         + np.mean(metrics["transfer_time"]),
     }
 
-    # Print results
     if verbose:
         print("\n  Results:")
         print(
@@ -323,8 +348,22 @@ def main():
     parser.add_argument(
         "--dataset",
         type=str,
-        default="clane9/imagenet-100",
-        help="HuggingFace dataset to use",
+        default="synthetic",
+        help=(
+            "Training data source: 'synthetic' (default, no download) or a "
+            "HuggingFace dataset id such as clane9/imagenet-100"
+        ),
+    )
+    parser.add_argument(
+        "--synthetic-size",
+        type=int,
+        default=4096,
+        help="Number of JPEG rows when --dataset synthetic",
+    )
+    parser.add_argument(
+        "--skip-planloader",
+        action="store_true",
+        help="Skip the PlanLoader + stable_datasets arm",
     )
     parser.add_argument(
         "--verbose", action="store_true", default=True, help="Print detailed progress"
@@ -332,13 +371,12 @@ def main():
 
     args = parser.parse_args()
 
-    # Check CUDA availability
     if args.device == "cuda" and not torch.cuda.is_available():
         print("CUDA not available, falling back to CPU")
         args.device = "cpu"
 
     print("\n" + "=" * 70)
-    print("DATA LOADING BENCHMARK: RoundRobin vs MultiViewTransform")
+    print("DATA LOADING BENCHMARK: RoundRobin vs MultiView vs PlanLoader")
     print("=" * 70)
     print("Configuration:")
     print(f"  Dataset: {args.dataset}")
@@ -351,19 +389,17 @@ def main():
 
     multiview_results = []
     roundrobin_results = []
+    planloader_results = []
 
-    # Test each batch size
     for batch_size in args.batch_sizes:
         print(f"\n{'=' * 70}")
         print(f"TESTING BATCH SIZE: {batch_size}")
         print(f"{'=' * 70}")
 
-        # Clean up between runs
         gc.collect()
         torch.cuda.empty_cache() if args.device == "cuda" else None
 
-        # Benchmark MultiViewTransform
-        mv_result = benchmark_multiview_approach(
+        common = dict(
             dataset_name=args.dataset,
             batch_size=batch_size,
             n_views=args.n_views,
@@ -372,24 +408,23 @@ def main():
             device=args.device,
             verbose=args.verbose,
         )
+        mv_result = benchmark_multiview_approach(**common)
         multiview_results.append(mv_result)
 
         gc.collect()
         torch.cuda.empty_cache() if args.device == "cuda" else None
 
-        # Benchmark RoundRobin
-        rr_result = benchmark_roundrobin_approach(
-            dataset_name=args.dataset,
-            batch_size=batch_size,
-            n_views=args.n_views,
-            num_workers=args.num_workers,
-            num_iterations=args.num_iterations,
-            device=args.device,
-            verbose=args.verbose,
-        )
+        rr_result = benchmark_roundrobin_approach(**common)
         roundrobin_results.append(rr_result)
 
-    # Summary comparison
+        if not args.skip_planloader:
+            gc.collect()
+            torch.cuda.empty_cache() if args.device == "cuda" else None
+            pl_result = benchmark_planloader_multiview_approach(
+                **common, synthetic_size=args.synthetic_size
+            )
+            planloader_results.append(pl_result)
+
     print("\n" + "=" * 70)
     print("SUMMARY RESULTS")
     print("=" * 70)
@@ -399,7 +434,6 @@ def main():
     print("-" * 80)
 
     for i, batch_size in enumerate(args.batch_sizes):
-        # MultiView results
         mv = multiview_results[i]
         print(
             f"{batch_size:<10} {'MultiViewTransform':<20} "
@@ -408,7 +442,6 @@ def main():
             f"{mv['unique_images_per_second']:>10.1f}"
         )
 
-        # RoundRobin results
         rr = roundrobin_results[i]
         print(
             f"{batch_size:<10} {'RoundRobin':<20} "
@@ -417,30 +450,35 @@ def main():
             f"{rr['unique_images_per_second']:>10.1f}"
         )
 
-        # Speedup
+        if planloader_results:
+            pl = planloader_results[i]
+            print(
+                f"{batch_size:<10} {'PlanLoader':<20} "
+                f"{pl['avg_load_time'] * 1000:>8.2f} ± {pl['std_load_time'] * 1000:>4.2f}    "
+                f"{pl['avg_transfer_time'] * 1000:>8.2f} ± {pl['std_transfer_time'] * 1000:>4.2f}    "
+                f"{pl['unique_images_per_second']:>10.1f}"
+            )
         speedup = mv["unique_images_per_second"] / rr["unique_images_per_second"]
         winner = "MultiView" if speedup > 1 else "RoundRobin"
-        print(f"{'':10} {f'→ {winner} is {abs(speedup - 1) * 100:.1f}% faster':<20}")
+        print(
+            f"{'':10} {f'→ {winner} is {abs(speedup - 1) * 100:.1f}% faster vs RoundRobin':<20}"
+        )
         print("-" * 80)
 
-    # Find overall winner
-    avg_mv_throughput = np.mean(
-        [r["unique_images_per_second"] for r in multiview_results]
-    )
-    avg_rr_throughput = np.mean(
-        [r["unique_images_per_second"] for r in roundrobin_results]
-    )
-
     print("\n" + "=" * 70)
-    if avg_mv_throughput > avg_rr_throughput:
-        speedup = avg_mv_throughput / avg_rr_throughput
-        print("🏆 WINNER: MultiViewTransform")
-        print(f"   Average {speedup:.2f}x faster across all batch sizes")
-        print("   Better memory efficiency (loads each image once)")
-    else:
-        speedup = avg_rr_throughput / avg_mv_throughput
-        print("🏆 WINNER: RoundRobin")
-        print(f"   Average {speedup:.2f}x faster across all batch sizes")
+    rows = [
+        ("MultiViewTransform", multiview_results),
+        ("RoundRobin", roundrobin_results),
+    ]
+    if planloader_results:
+        rows.append(("PlanLoader", planloader_results))
+    best_name, best_avg = None, -1.0
+    for name, res in rows:
+        avg = float(np.mean([r["unique_images_per_second"] for r in res]))
+        print(f"  {name} average throughput: {avg:.1f} unique images/s")
+        if avg > best_avg:
+            best_avg, best_name = avg, name
+    print(f"Fastest arm on average: {best_name}")
     print("=" * 70)
 
 
