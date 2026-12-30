@@ -27,7 +27,6 @@ import os
 import subprocess
 import sys
 
-pytest.importorskip("triton")
 pytest.importorskip("torchvision")
 
 
@@ -740,7 +739,7 @@ LEVELS = torch.arange(256, dtype=torch.uint8)
 THRESHOLDS = [0.0, 1 / 255, 0.25, 0.5, 100 / 255, 128 / 255, 200 / 255, 254 / 255, 1.0]
 
 
-def _image(dtype):
+def _solarize_levels(dtype):
     x = LEVELS.repeat(3, 1).reshape(3, 16, 16)
     return x if dtype == torch.uint8 else x.to(dtype) / 255
 
@@ -749,11 +748,11 @@ def _image(dtype):
 def test_uint8_and_float_inputs_invert_the_same_pixels(threshold):
     op = T.Solarize(threshold, p=1.0)
     params = op.draw(np.random.default_rng(0), np.array([[16, 16]]))
-    u8 = op.apply(_image(torch.uint8), params, 0)
-    fl = op.apply(_image(torch.float32), params, 0)
+    u8 = op.apply(_solarize_levels(torch.uint8), params, 0)
+    fl = op.apply(_solarize_levels(torch.float32), params, 0)
     assert u8.dtype == torch.uint8 and fl.dtype == torch.float32
     assert torch.equal((fl * 255).round().to(torch.uint8), u8)
-    assert (u8 != _image(torch.uint8)).any()
+    assert (u8 != _solarize_levels(torch.uint8)).any()
 
 
 @pytest.mark.parametrize("threshold", THRESHOLDS)
@@ -761,7 +760,7 @@ def test_uint8_and_float_inputs_invert_the_same_pixels(threshold):
 def test_batched_matches_per_sample(threshold, dtype):
     op = T.Solarize(threshold, p=0.6)
     params = op.draw(np.random.default_rng(3), np.full((6, 2), 16))
-    xs = torch.stack([_image(dtype)] * 6)
+    xs = torch.stack([_solarize_levels(dtype)] * 6)
     got = op.apply_batch_tensor(xs, params)
     want = torch.stack([op.apply(xs[i], params, i) for i in range(6)])
     assert torch.equal(got, want)
@@ -770,7 +769,7 @@ def test_batched_matches_per_sample(threshold, dtype):
 def test_a_uint8_level_is_threshold_over_255_on_every_dtype():
     op = T.Solarize(128 / 255, p=1.0)
     params = op.draw(np.random.default_rng(0), np.array([[16, 16]]))
-    out = op.apply(_image(torch.uint8), params, 0)
+    out = op.apply(_solarize_levels(torch.uint8), params, 0)
     flipped = LEVELS.repeat(3, 1).reshape(3, 16, 16)
     assert torch.equal(out, torch.where(flipped >= 128, 255 - flipped, flipped))
 
@@ -791,7 +790,7 @@ def test_jax_matches_the_reference_on_uint8_and_float(threshold, layout):
     op = T.Solarize(threshold, p=0.7)
     params = op.draw(np.random.default_rng(1), np.full((5, 2), 16))
     for dtype in (torch.uint8, torch.float32):
-        xs = torch.stack([_image(dtype)] * 5)
+        xs = torch.stack([_solarize_levels(dtype)] * 5)
         want = op.apply_batch_tensor(xs, params)
         arr = xs if layout == "NCHW" else xs.permute(0, 2, 3, 1)
         got = np.asarray(
@@ -805,7 +804,7 @@ def test_jax_matches_the_reference_on_uint8_and_float(threshold, layout):
         np.testing.assert_array_equal(got, want.numpy())
 
 
-def _image(dtype):
+def _normalize_levels(dtype):
     x = torch.arange(256, dtype=torch.uint8).repeat(3, 1).reshape(3, 16, 16)
     return x if dtype == torch.uint8 else x.to(dtype)
 
@@ -816,14 +815,14 @@ def _apply(op, x):
 
 
 def test_uint8_is_scaled_to_the_unit_range_before_normalizing():
-    out = _apply(T.Normalize(mean=0.5, std=0.5), _image(torch.uint8))
+    out = _apply(T.Normalize(mean=0.5, std=0.5), _normalize_levels(torch.uint8))
     assert out.dtype == torch.float32 and out.min() == -1.0 and out.max() == 1.0
 
 
 def test_uint8_and_its_float_scaling_normalize_identically():
     op = T.Normalize(mean=(0.485, 0.456, 0.406), std=(0.229, 0.224, 0.225))
-    u8 = _apply(op, _image(torch.uint8))
-    fl = _apply(op, _image(torch.float32) / 255)
+    u8 = _apply(op, _normalize_levels(torch.uint8))
+    fl = _apply(op, _normalize_levels(torch.float32) / 255)
     torch.testing.assert_close(u8, fl, atol=1e-6, rtol=0)
 
 
@@ -831,14 +830,15 @@ def test_float_and_other_integer_dtypes_are_not_rescaled():
     op = T.Normalize(mean=10.0, std=2.0)
     for dtype in (torch.float32, torch.int16, torch.int32):
         torch.testing.assert_close(
-            _apply(op, _image(dtype)), (_image(torch.float32) - 10.0) / 2.0
+            _apply(op, _normalize_levels(dtype)),
+            (_normalize_levels(torch.float32) - 10.0) / 2.0,
         )
 
 
 def test_batched_matches_per_sample_normalize_uint8():
     op = T.Normalize(mean=(0.5, 0.4, 0.3), std=(0.2, 0.3, 0.4))
     params = op.draw(np.random.default_rng(0), np.full((4, 2), 16))
-    xs = torch.stack([_image(torch.uint8)] * 4)
+    xs = torch.stack([_normalize_levels(torch.uint8)] * 4)
     want = torch.stack([op.apply(xs[i], params, i) for i in range(4)])
     torch.testing.assert_close(op.apply_batch_tensor(xs, params), want)
 
@@ -851,7 +851,7 @@ def test_jax_trailing_matches_the_reference(layout):
 
     op = T.Normalize(mean=(0.5, 0.4, 0.3), std=(0.2, 0.3, 0.4))
     params = op.draw(np.random.default_rng(0), np.full((3, 2), 16))
-    xs = torch.stack([_image(torch.uint8)] * 3)
+    xs = torch.stack([_normalize_levels(torch.uint8)] * 3)
     want = op.apply_batch_tensor(xs, params).numpy()
     arr = xs if layout == "NCHW" else xs.permute(0, 2, 3, 1)
     got = np.asarray(
@@ -1337,6 +1337,7 @@ def test_an_op_after_to_image_still_trails_the_fused_view():
 
 
 def test_the_kernels_agree_with_torch_in_the_triton_interpreter():
+    pytest.importorskip("triton")
     code = "from stable_pretraining.tests.unit.kernels import _image_triton_checks as c; c.run_all('cpu')"
     p = subprocess.run(
         [sys.executable, "-c", code],
@@ -1356,6 +1357,7 @@ def test_the_kernels_agree_with_torch_on_cuda():
 
 
 def test_the_kernels_take_only_what_triton_runs(monkeypatch):
+    pytest.importorskip("triton")
     monkeypatch.delenv("TRITON_INTERPRET", raising=False)
     assert not image_triton.usable(torch.zeros(2, 3))
     monkeypatch.setenv("TRITON_INTERPRET", "1")
