@@ -1,5 +1,6 @@
 """Numerical and distributed checks for VICReg."""
 
+import time
 from datetime import timedelta
 from unittest.mock import patch
 
@@ -202,11 +203,24 @@ def _check_vicreg(rank, rendezvous, backend, dtype):
 @pytest.mark.unit
 @pytest.mark.skipif(not dist.is_gloo_available(), reason="Gloo unavailable")
 def test_vicreg_ddp_matches_global_batch(tmp_path):
-    torch.multiprocessing.spawn(
+    # A stuck gloo worker otherwise blocks spawn's join until the CI job
+    # timeout cancels the shard and skips the coverage gate.
+    workers = torch.multiprocessing.spawn(
         _check_vicreg,
         args=((tmp_path / "gloo").as_uri(), "gloo", torch.float64),
         nprocs=2,
+        join=False,
     )
+    # join(timeout) returns after the first worker exits, so keep waiting
+    # until every worker has been joined or the deadline passes.
+    deadline = time.monotonic() + 90
+    while not workers.join(timeout=1):
+        if time.monotonic() > deadline:
+            for proc in workers.processes:
+                if proc.is_alive():
+                    proc.terminate()
+            workers.join(timeout=10)
+            raise TimeoutError("VICReg DDP workers did not finish within 90s")
 
 
 @pytest.mark.ddp
